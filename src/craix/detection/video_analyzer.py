@@ -1,0 +1,235 @@
+"""
+Analisis de un video con MegaDetector.
+
+Es la misma logica que ya estaba en produccion (Testing_model/scripts/utils/video_classifier.py):
+  * un hilo lee frames en segundo plano y salta frames de forma dinamica;
+  * el salto aumenta cuando no hay animales (videos largos vacios terminan rapido)
+    y vuelve al valor inicial cuando aparece un animal;
+  * se requieren N detecciones de animal para confirmar el video;
+  * tras confirmar, se sigue buscando durante un periodo de gracia el mejor ROI
+    (score = confianza x area relativa de la caja);
+  * si aparece una persona se detiene el analisis y el video no cuenta como fauna.
+Conteo de individuos (video.count_individuals, activo por defecto): en vez de parar tras el periodo de
+gracia se recorre el video completo, se sigue a cada animal entre cuadros (tracking.py) y se guarda el
+mejor recorte de cada uno; el conteo es el maximo de animales vistos a la vez.
+La unica diferencia es que, en vez de abrir una ventana de OpenCV, el frame anotado
+se entrega a un callback para mostrarlo dentro de la interfaz.
+"""
+
+from __future__ import annotations
+
+import queue
+import threading
+import time
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Callable
+
+import cv2
+import numpy as np
+from PIL import Image
+
+from ..logging_setup import get_logger
+from .drawing import draw_boxes
+from .megadetector import ANIMAL, Detector
+from .tracking import Track, Tracker, dedupe, max_simultaneous
+
+logger = get_logger(__name__)
+
+FrameCallback = Callable[[np.ndarray, list[dict], int, int], None]  # frame, detecciones, n_frame, total
+
+
+@dataclass
+class BestDetection:
+    frame: np.ndarray | None = None
+    detection: dict | None = None
+    frame_number: int = -1
+    score: float = 0.0
+
+
+@dataclass
+class VideoAnalysis:
+    opened: bool
+    has_animals: bool = False
+    animal_detections: int = 0
+    human_detections: int = 0
+    frames_analyzed: int = 0
+    total_frames: int = 0
+    best: BestDetection = field(default_factory=BestDetection)
+    cancelled: bool = False
+    # conteo de individuos
+    animals: list[Track] = field(default_factory=list)   # una trayectoria por animal, mejor recorte primero
+    counts: list[int] = field(default_factory=list)      # animales por cuadro analizado
+    max_simultaneous: int = 0
+    frame_max_simultaneous: int = -1
+    fps: float = 0.0
+
+
+def _reader(cap, frames: queue.Queue, stop: threading.Event, skip_rate: list[int], max_queue: int) -> None:
+    """
+    Lee frames en segundo plano y conserva el numero real de cada frame.
+    Los frames que se saltan solo se avanzan con grab() (sin convertirlos a imagen), y la conversion
+    a RGB/PIL se hace aqui, en paralelo con la inferencia, igual que en la version original.
+    """
+    counter = 0
+    while not stop.is_set():
+        if frames.qsize() >= max_queue:
+            time.sleep(0.005)
+            continue
+        if not cap.grab():
+            break
+        counter += 1
+        if counter % skip_rate[0] != 0:
+            continue
+        ok, frame = cap.retrieve()
+        if not ok:
+            break
+        rgb = Image.fromarray(cv2.cvtColor(frame, cv2.COLOR_BGR2RGB))
+        frames.put((frame, rgb, counter))
+    stop.set()
+
+
+class VideoAnalyzer:
+    def __init__(self, detector: Detector, video_cfg: dict):
+        self.detector = detector
+        self.initial_skip = int(video_cfg["initial_skip_rate"])
+        self.max_skip = int(video_cfg["max_skip_rate"])
+        self.frames_to_increase = int(video_cfg["frames_to_increase_skip"])
+        self.detections_to_confirm = int(video_cfg["detections_to_confirm"])
+        self.grace_seconds = float(video_cfg["grace_period_seconds"])
+        self.queue_size = int(video_cfg["queue_size"])
+        self.count_individuals = bool(video_cfg.get("count_individuals", True))
+        self.track_gap_seconds = float(video_cfg.get("track_max_gap_seconds", 1.5))
+        self.track_min_hits = int(video_cfg.get("track_min_hits", 2))
+        self.count_min_frames = int(video_cfg.get("count_min_frames", 2))
+        self.dedupe_containment = float(video_cfg.get("dedupe_containment", 0.9))
+        # Mientras el numero de animales no cambia, el salto crece (un animal quieto 30 s no necesita
+        # analizarse 1 de cada 3 cuadros); vuelve al inicial apenas cambia el conteo o entra un animal.
+        self.count_max_skip = int(video_cfg.get("count_max_skip_rate", 15))
+        self.count_stable_frames = int(video_cfg.get("count_stable_frames", 5))
+
+    def analyze(self, video_path: Path, on_frame: FrameCallback | None = None,
+                cancel: threading.Event | None = None) -> VideoAnalysis:
+        cap = cv2.VideoCapture(str(video_path), cv2.CAP_FFMPEG)
+        if not cap.isOpened():
+            logger.error(f"No se pudo abrir el video: {video_path.name}")
+            return VideoAnalysis(opened=False)
+
+        fps = cap.get(cv2.CAP_PROP_FPS) or 30
+        result = VideoAnalysis(opened=True, total_frames=int(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0), fps=fps)
+        grace_frames = int(self.grace_seconds * fps)
+        tracker = Tracker(max_gap_frames=int(self.track_gap_seconds * fps), min_hits=self.track_min_hits)
+        frame_numbers: list[int] = []
+        last_count, stable = -1, 0
+
+        skip_rate = [self.initial_skip]
+        empty_streak = 0
+        confirmed_at = -1
+
+        frames: queue.Queue = queue.Queue(maxsize=self.queue_size)
+        stop = threading.Event()
+        reader = threading.Thread(target=_reader, args=(cap, frames, stop, skip_rate, self.queue_size), daemon=True)
+        reader.start()
+
+        try:
+            while reader.is_alive() or not frames.empty():
+                if cancel is not None and cancel.is_set():
+                    result.cancelled = True
+                    break
+                try:
+                    frame, rgb, frame_no = frames.get(timeout=1)
+                except queue.Empty:
+                    continue
+
+                if (not self.count_individuals and confirmed_at != -1
+                        and frame_no > confirmed_at + grace_frames):
+                    break
+
+                det = self.detector.detect(rgb, video_path.name)
+                result.frames_analyzed += 1
+                shown = det.detections
+                if self.count_individuals:
+                    animals = dedupe(det.animals(), self.dedupe_containment)
+                    result.counts.append(len(animals))
+                    frame_numbers.append(frame_no)
+                    pairs = tracker.update(animals, frame_no, frame)
+                    labelled = [{**d, "track": t.id} for d, t in pairs]
+                    shown = labelled + [d for d in det.detections if d["category"] != ANIMAL]
+                    new_animal = any(t.hits == 1 for _, t in pairs)
+                    n = len(animals)
+                    if n and n == last_count and not new_animal:
+                        stable += 1
+                        if stable >= self.count_stable_frames:
+                            skip_rate[0] = min(skip_rate[0] + self.initial_skip, self.count_max_skip)
+                            stable = 0
+                    elif n:
+                        skip_rate[0] = self.initial_skip
+                        stable = 0
+                    last_count = n
+
+                if det.has_animal:
+                    result.animal_detections += 1
+                    if not self.count_individuals:   # en modo conteo el salto lo maneja el bloque de arriba
+                        skip_rate[0] = self.initial_skip
+                    empty_streak = 0
+
+                    if result.animal_detections >= self.detections_to_confirm and confirmed_at == -1:
+                        confirmed_at = frame_no
+                        logger.debug(f"Animal confirmado en frame ~{frame_no}; periodo de gracia.")
+
+                    if confirmed_at != -1:
+                        for d in det.animals():
+                            _, _, w_rel, h_rel = d["bbox"]
+                            score = d["conf"] * (w_rel * h_rel)
+                            if score > result.best.score:
+                                result.best = BestDetection(frame=frame, detection=d,
+                                                            frame_number=frame_no, score=score)
+                else:
+                    empty_streak += 1
+                    if empty_streak >= self.frames_to_increase:
+                        skip_rate[0] = min(skip_rate[0] + 1, self.max_skip)
+                        empty_streak = 0
+
+                if on_frame is not None:
+                    on_frame(frame, shown, frame_no, result.total_frames)
+
+                if det.has_person:
+                    result.human_detections += 1
+                    if confirmed_at == -1:
+                        # la persona aparece antes de confirmar un animal: es un video de personas
+                        result.animal_detections = 0
+                        logger.info(f"Persona detectada en {video_path.name} (frame ~{frame_no}); se detiene el analisis.")
+                    else:
+                        # el animal ya estaba confirmado: el video sigue siendo de fauna (marcado con persona)
+                        logger.info(f"Persona detectada en {video_path.name} (frame ~{frame_no}) despues de confirmar "
+                                    "un animal; se detiene el analisis y el video queda con animales.")
+                    break
+        finally:
+            stop.set()
+            reader.join(timeout=5)
+            cap.release()
+
+        result.has_animals = (result.animal_detections >= self.detections_to_confirm and not result.cancelled)
+        if self.count_individuals and result.has_animals:
+            self._finish_count(result, tracker, frame_numbers)
+        return result
+
+    def _finish_count(self, result: VideoAnalysis, tracker: Tracker, frame_numbers: list[int]) -> None:
+        tracks = tracker.confirmed()
+        if not tracks:  # animal confirmado pero sin trayectoria estable: se usa la mejor caja vista
+            tracks = sorted((t for t in tracker.tracks if t.best_detection is not None),
+                            key=lambda t: -t.best_score)[:1]
+        tracks.sort(key=lambda t: -t.best_score)  # a1 = mejor recorte del video (como antes)
+        result.animals = tracks
+        result.max_simultaneous = max(1, max_simultaneous(result.counts, self.count_min_frames))
+        for n, frame_no in zip(result.counts, frame_numbers):
+            if n >= result.max_simultaneous:
+                result.frame_max_simultaneous = frame_no
+                break
+        best = tracks[0]
+        result.best = BestDetection(frame=best.best_image, detection=best.best_detection,
+                                    frame_number=best.best_frame_number, score=best.best_score)
+
+
+def annotate(frame: np.ndarray, detections: list[dict]) -> np.ndarray:
+    return draw_boxes(frame.copy(), detections)

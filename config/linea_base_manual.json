@@ -1,0 +1,458 @@
+{
+ "version": 3,
+ "fecha": "2026-11-26T13:55:23",
+ "cambio": "Se aplicó la configuración estándar crAIX (supuestos sin calibrar)",
+ "alcance_tareas": "Resultado equivalente por archivo: revisar presencia/ausencia, identificar la especie y contar los individuos cuando corresponde, registrar los datos en la tabla y completar la verificación.",
+ "categorias": [
+  {
+   "id": "img_vacia",
+   "nombre": "Imagen sin animales",
+   "tipo": "imagen",
+   "animales": false,
+   "dur_min": null,
+   "dur_max": null,
+   "ind_min": null,
+   "segundos": 10,
+   "procedencia": "supuesto",
+   "referencia": null,
+   "seccion": "",
+   "tareas_incluidas": "Abrir y mirar el archivo completo, confirmar que no hay animales y registrarlo en la tabla.",
+   "tareas_excluidas": "Organización de carpetas, consultas taxonómicas o de conservación compartidas y preparación de la tabla final (se registran como tareas por lote para no cobrarlas por archivo).",
+   "herramienta": "Revisión manual: visor de archivos y hoja de cálculo",
+   "medicion": null
+  },
+  {
+   "id": "img_grupo",
+   "nombre": "Imagen con 5 o más individuos",
+   "tipo": "imagen",
+   "animales": true,
+   "dur_min": null,
+   "dur_max": null,
+   "ind_min": 5,
+   "segundos": 75,
+   "procedencia": "supuesto",
+   "referencia": null,
+   "seccion": "",
+   "tareas_incluidas": "Lo mismo que un archivo con animales, más volver a mirar para contar un grupo numeroso (5 o más individuos visibles a la vez).",
+   "tareas_excluidas": "Organización de carpetas, consultas taxonómicas o de conservación compartidas y preparación de la tabla final (se registran como tareas por lote para no cobrarlas por archivo).",
+   "herramienta": "Revisión manual: visor de archivos y hoja de cálculo",
+   "medicion": null
+  },
+  {
+   "id": "img_animales",
+   "nombre": "Imagen con animales",
+   "tipo": "imagen",
+   "animales": true,
+   "dur_min": null,
+   "dur_max": null,
+   "ind_min": null,
+   "segundos": 45,
+   "procedencia": "supuesto",
+   "referencia": null,
+   "seccion": "",
+   "tareas_incluidas": "Abrir y mirar el archivo completo, identificar la especie, contar los individuos visibles a la vez y registrar especie, conteo, fecha y cámara en la tabla.",
+   "tareas_excluidas": "Organización de carpetas, consultas taxonómicas o de conservación compartidas y preparación de la tabla final (se registran como tareas por lote para no cobrarlas por archivo).",
+   "herramienta": "Revisión manual: visor de archivos y hoja de cálculo",
+   "medicion": null
+  },
+  {
+   "id": "vid_vacio_0_9",
+   "nombre": "Video sin animales, menos de 10 s",
+   "tipo": "video",
+   "animales": false,
+   "dur_min": 0,
+   "dur_max": 9,
+   "ind_min": null,
+   "segundos": 15,
+   "procedencia": "supuesto",
+   "referencia": null,
+   "seccion": "",
+   "tareas_incluidas": "Abrir y mirar el archivo completo, confirmar que no hay animales y registrarlo en la tabla.",
+   "tareas_excluidas": "Organización de carpetas, consultas taxonómicas o de conservación compartidas y preparación de la tabla final (se registran como tareas por lote para no cobrarlas por archivo).",
+   "herramienta": "Revisión manual: visor de archivos y hoja de cálculo",
+   "medicion": null
+  },
+  {
+   "id": "vid_vacio_10_20",
+   "nombre": "Video sin animales, 10–20 s",
+   "tipo": "video",
+   "animales": false,
+   "dur_min": 10,
+   "dur_max": 20,
+   "ind_min": null,
+   "segundos": 20,
+   "procedencia": "supuesto",
+   "referencia": null,
+   "seccion": "",
+   "tareas_incluidas": "Abrir y mirar el archivo completo, confirmar que no hay animales y registrarlo en la tabla.",
+   "tareas_excluidas": "Organización de carpetas, consultas taxonómicas o de conservación compartidas y preparación de la tabla final (se registran como tareas por lote para no cobrarlas por archivo).",
+   "herramienta": "Revisión manual: visor de archivos y hoja de cálculo",
+   "medicion": null
+  },
+  {
+   "id": "vid_vacio_21_60",
+   "nombre": "Video sin animales, 21–60 s",
+   "tipo": "video",
+   "animales": false,
+   "dur_min": 21,
+   "dur_max": 60,
+   "ind_min": null,
+   "segundos": 50,
+   "procedencia": "supuesto",
+   "referencia": null,
+   "seccion": "",
+   "tareas_incluidas": "Abrir y mirar el archivo completo, confirmar que no hay animales y registrarlo en la tabla.",
+   "tareas_excluidas": "Organización de carpetas, consultas taxonómicas o de conservación compartidas y preparación de la tabla final (se registran como tareas por lote para no cobrarlas por archivo).",
+   "herramienta": "Revisión manual: visor de archivos y hoja de cálculo",
+   "medicion": null
+  },
+  {
+   "id": "vid_vacio_61_120",
+   "nombre": "Video sin animales, 61–120 s",
+   "tipo": "video",
+   "animales": false,
+   "dur_min": 61,
+   "dur_max": 120,
+   "ind_min": null,
+   "segundos": 100,
+   "procedencia": "supuesto",
+   "referencia": null,
+   "seccion": "",
+   "tareas_incluidas": "Abrir y mirar el archivo completo, confirmar que no hay animales y registrarlo en la tabla.",
+   "tareas_excluidas": "Organización de carpetas, consultas taxonómicas o de conservación compartidas y preparación de la tabla final (se registran como tareas por lote para no cobrarlas por archivo).",
+   "herramienta": "Revisión manual: visor de archivos y hoja de cálculo",
+   "medicion": null
+  },
+  {
+   "id": "vid_grupo_0_20",
+   "nombre": "Video con 5 o más individuos, hasta 20 s",
+   "tipo": "video",
+   "animales": true,
+   "dur_min": 0,
+   "dur_max": 20,
+   "ind_min": 5,
+   "segundos": 150,
+   "procedencia": "supuesto",
+   "referencia": null,
+   "seccion": "",
+   "tareas_incluidas": "Lo mismo que un archivo con animales, más volver a mirar para contar un grupo numeroso (5 o más individuos visibles a la vez).",
+   "tareas_excluidas": "Organización de carpetas, consultas taxonómicas o de conservación compartidas y preparación de la tabla final (se registran como tareas por lote para no cobrarlas por archivo).",
+   "herramienta": "Revisión manual: visor de archivos y hoja de cálculo",
+   "medicion": null
+  },
+  {
+   "id": "vid_grupo_21_120",
+   "nombre": "Video con 5 o más individuos, 21–120 s",
+   "tipo": "video",
+   "animales": true,
+   "dur_min": 21,
+   "dur_max": 120,
+   "ind_min": 5,
+   "segundos": 300,
+   "procedencia": "supuesto",
+   "referencia": null,
+   "seccion": "",
+   "tareas_incluidas": "Lo mismo que un archivo con animales, más volver a mirar para contar un grupo numeroso (5 o más individuos visibles a la vez).",
+   "tareas_excluidas": "Organización de carpetas, consultas taxonómicas o de conservación compartidas y preparación de la tabla final (se registran como tareas por lote para no cobrarlas por archivo).",
+   "herramienta": "Revisión manual: visor de archivos y hoja de cálculo",
+   "medicion": null
+  },
+  {
+   "id": "vid_animales_0_9",
+   "nombre": "Video con animales, menos de 10 s",
+   "tipo": "video",
+   "animales": true,
+   "dur_min": 0,
+   "dur_max": 9,
+   "ind_min": null,
+   "segundos": 70,
+   "procedencia": "supuesto",
+   "referencia": null,
+   "seccion": "",
+   "tareas_incluidas": "Abrir y mirar el archivo completo, identificar la especie, contar los individuos visibles a la vez y registrar especie, conteo, fecha y cámara en la tabla.",
+   "tareas_excluidas": "Organización de carpetas, consultas taxonómicas o de conservación compartidas y preparación de la tabla final (se registran como tareas por lote para no cobrarlas por archivo).",
+   "herramienta": "Revisión manual: visor de archivos y hoja de cálculo",
+   "medicion": null
+  },
+  {
+   "id": "vid_animales_10_20",
+   "nombre": "Video con animales, 10–20 s",
+   "tipo": "video",
+   "animales": true,
+   "dur_min": 10,
+   "dur_max": 20,
+   "ind_min": null,
+   "segundos": 90,
+   "procedencia": "supuesto",
+   "referencia": null,
+   "seccion": "",
+   "tareas_incluidas": "Abrir y mirar el archivo completo, identificar la especie, contar los individuos visibles a la vez y registrar especie, conteo, fecha y cámara en la tabla.",
+   "tareas_excluidas": "Organización de carpetas, consultas taxonómicas o de conservación compartidas y preparación de la tabla final (se registran como tareas por lote para no cobrarlas por archivo).",
+   "herramienta": "Revisión manual: visor de archivos y hoja de cálculo",
+   "medicion": null
+  },
+  {
+   "id": "vid_animales_21_60",
+   "nombre": "Video con animales, 21–60 s",
+   "tipo": "video",
+   "animales": true,
+   "dur_min": 21,
+   "dur_max": 60,
+   "ind_min": null,
+   "segundos": 150,
+   "procedencia": "supuesto",
+   "referencia": null,
+   "seccion": "",
+   "tareas_incluidas": "Abrir y mirar el archivo completo, identificar la especie, contar los individuos visibles a la vez y registrar especie, conteo, fecha y cámara en la tabla.",
+   "tareas_excluidas": "Organización de carpetas, consultas taxonómicas o de conservación compartidas y preparación de la tabla final (se registran como tareas por lote para no cobrarlas por archivo).",
+   "herramienta": "Revisión manual: visor de archivos y hoja de cálculo",
+   "medicion": null
+  },
+  {
+   "id": "vid_animales_61_120",
+   "nombre": "Video con animales, 61–120 s",
+   "tipo": "video",
+   "animales": true,
+   "dur_min": 61,
+   "dur_max": 120,
+   "ind_min": null,
+   "segundos": 240,
+   "procedencia": "supuesto",
+   "referencia": null,
+   "seccion": "",
+   "tareas_incluidas": "Abrir y mirar el archivo completo, identificar la especie, contar los individuos visibles a la vez y registrar especie, conteo, fecha y cámara en la tabla.",
+   "tareas_excluidas": "Organización de carpetas, consultas taxonómicas o de conservación compartidas y preparación de la tabla final (se registran como tareas por lote para no cobrarlas por archivo).",
+   "herramienta": "Revisión manual: visor de archivos y hoja de cálculo",
+   "medicion": null
+  }
+ ],
+ "tareas_lote": [
+  {
+   "nombre": "Organizar e importar los archivos del lote",
+   "segundos": 900,
+   "unidad": "lote",
+   "procedencia": "supuesto",
+   "nota": "Copiar de las memorias, ordenar por cámara y preparar la hoja de cálculo."
+  },
+  {
+   "nombre": "Revisar fecha, hora y datos de la cámara",
+   "segundos": 120,
+   "unidad": "camara",
+   "procedencia": "supuesto",
+   "nota": "Confirmar que el reloj de la cámara y su código son correctos."
+  },
+  {
+   "nombre": "Consulta taxonómica y de conservación",
+   "segundos": 180,
+   "unidad": "especie",
+   "procedencia": "supuesto",
+   "nota": "Una vez por especie: nombre científico, categoría de amenaza y verificación con la guía."
+  },
+  {
+   "nombre": "Preparar y controlar la tabla final",
+   "segundos": 1200,
+   "unidad": "lote",
+   "procedencia": "supuesto",
+   "nota": "Unificar, revisar errores de digitación y dejar la tabla lista para el informe."
+  }
+ ],
+ "escenarios": [
+  {
+   "nombre": "Revisión rápida (× 0,6)",
+   "factor": 0.6
+  },
+  {
+   "nombre": "Estándar",
+   "factor": 1.0
+  },
+  {
+   "nombre": "Revisión detallada (× 1,5)",
+   "factor": 1.5
+  }
+ ],
+ "mediciones": [],
+ "historial": [
+  {
+   "version": 1,
+   "fecha": "2026-11-26T00:35:51",
+   "cambio": "Supuestos iniciales sin calibrar",
+   "alcance_tareas": "Resultado equivalente por archivo: revisar presencia/ausencia, identificar la especie y contar los individuos cuando corresponde, registrar los datos en la tabla y completar la verificación.",
+   "categorias": [
+    {
+     "id": "img_vacia",
+     "nombre": "Imagen sin animales",
+     "tipo": "imagen",
+     "animales": false,
+     "dur_min": null,
+     "dur_max": null,
+     "ind_min": null,
+     "segundos": 10,
+     "procedencia": "supuesto",
+     "referencia": null,
+     "seccion": "",
+     "tareas_incluidas": "Abrir y mirar el archivo completo, confirmar que no hay animales y registrarlo en la tabla.",
+     "tareas_excluidas": "Organización de carpetas, consultas taxonómicas o de conservación compartidas y preparación de la tabla final (se registran como tareas por lote para no cobrarlas por archivo).",
+     "herramienta": "Revisión manual: visor de archivos y hoja de cálculo",
+     "medicion": null
+    },
+    {
+     "id": "img_animales",
+     "nombre": "Imagen con animales",
+     "tipo": "imagen",
+     "animales": true,
+     "dur_min": null,
+     "dur_max": null,
+     "ind_min": null,
+     "segundos": 45,
+     "procedencia": "supuesto",
+     "referencia": null,
+     "seccion": "",
+     "tareas_incluidas": "Abrir y mirar el archivo completo, identificar la especie, contar los individuos visibles a la vez y registrar especie, conteo, fecha y cámara en la tabla.",
+     "tareas_excluidas": "Organización de carpetas, consultas taxonómicas o de conservación compartidas y preparación de la tabla final (se registran como tareas por lote para no cobrarlas por archivo).",
+     "herramienta": "Revisión manual: visor de archivos y hoja de cálculo",
+     "medicion": null
+    },
+    {
+     "id": "vid_vacio_10_20",
+     "nombre": "Video sin animales, 10–20 s",
+     "tipo": "video",
+     "animales": false,
+     "dur_min": 10,
+     "dur_max": 20,
+     "ind_min": null,
+     "segundos": 20,
+     "procedencia": "supuesto",
+     "referencia": null,
+     "seccion": "",
+     "tareas_incluidas": "Abrir y mirar el archivo completo, confirmar que no hay animales y registrarlo en la tabla.",
+     "tareas_excluidas": "Organización de carpetas, consultas taxonómicas o de conservación compartidas y preparación de la tabla final (se registran como tareas por lote para no cobrarlas por archivo).",
+     "herramienta": "Revisión manual: visor de archivos y hoja de cálculo",
+     "medicion": null
+    },
+    {
+     "id": "vid_animales_10_20",
+     "nombre": "Video con animales, 10–20 s",
+     "tipo": "video",
+     "animales": true,
+     "dur_min": 10,
+     "dur_max": 20,
+     "ind_min": null,
+     "segundos": 90,
+     "procedencia": "supuesto",
+     "referencia": null,
+     "seccion": "",
+     "tareas_incluidas": "Abrir y mirar el archivo completo, identificar la especie, contar los individuos visibles a la vez y registrar especie, conteo, fecha y cámara en la tabla.",
+     "tareas_excluidas": "Organización de carpetas, consultas taxonómicas o de conservación compartidas y preparación de la tabla final (se registran como tareas por lote para no cobrarlas por archivo).",
+     "herramienta": "Revisión manual: visor de archivos y hoja de cálculo",
+     "medicion": null
+    }
+   ],
+   "tareas_lote": [],
+   "escenarios": [
+    {
+     "nombre": "Supuestos × 0,5",
+     "factor": 0.5
+    },
+    {
+     "nombre": "Supuestos",
+     "factor": 1.0
+    },
+    {
+     "nombre": "Supuestos × 1,5",
+     "factor": 1.5
+    }
+   ]
+  },
+  {
+   "version": 2,
+   "fecha": "2026-11-26T00:35:51",
+   "cambio": "Cambio en la línea base",
+   "alcance_tareas": "Resultado equivalente por archivo: revisar presencia/ausencia, identificar la especie y contar los individuos cuando corresponde, registrar los datos en la tabla y completar la verificación.",
+   "categorias": [
+    {
+     "id": "img_vacia",
+     "nombre": "Imagen sin animales",
+     "tipo": "imagen",
+     "animales": false,
+     "dur_min": null,
+     "dur_max": null,
+     "ind_min": null,
+     "segundos": 10,
+     "procedencia": "supuesto",
+     "referencia": null,
+     "seccion": "",
+     "tareas_incluidas": "Abrir y mirar el archivo completo, confirmar que no hay animales y registrarlo en la tabla.",
+     "tareas_excluidas": "Organización de carpetas, consultas taxonómicas o de conservación compartidas y preparación de la tabla final (se registran como tareas por lote para no cobrarlas por archivo).",
+     "herramienta": "Revisión manual: visor de archivos y hoja de cálculo",
+     "medicion": null
+    },
+    {
+     "id": "img_animales",
+     "nombre": "Imagen con animales",
+     "tipo": "imagen",
+     "animales": true,
+     "dur_min": null,
+     "dur_max": null,
+     "ind_min": null,
+     "segundos": 45,
+     "procedencia": "supuesto",
+     "referencia": null,
+     "seccion": "",
+     "tareas_incluidas": "Abrir y mirar el archivo completo, identificar la especie, contar los individuos visibles a la vez y registrar especie, conteo, fecha y cámara en la tabla.",
+     "tareas_excluidas": "Organización de carpetas, consultas taxonómicas o de conservación compartidas y preparación de la tabla final (se registran como tareas por lote para no cobrarlas por archivo).",
+     "herramienta": "Revisión manual: visor de archivos y hoja de cálculo",
+     "medicion": null
+    },
+    {
+     "id": "vid_vacio_10_20",
+     "nombre": "Video sin animales, 10–20 s",
+     "tipo": "video",
+     "animales": false,
+     "dur_min": 10,
+     "dur_max": 20,
+     "ind_min": null,
+     "segundos": 20,
+     "procedencia": "supuesto",
+     "referencia": null,
+     "seccion": "",
+     "tareas_incluidas": "Abrir y mirar el archivo completo, confirmar que no hay animales y registrarlo en la tabla.",
+     "tareas_excluidas": "Organización de carpetas, consultas taxonómicas o de conservación compartidas y preparación de la tabla final (se registran como tareas por lote para no cobrarlas por archivo).",
+     "herramienta": "Revisión manual: visor de archivos y hoja de cálculo",
+     "medicion": null
+    },
+    {
+     "id": "vid_animales_10_20",
+     "nombre": "Video con animales, 10–20 s",
+     "tipo": "video",
+     "animales": true,
+     "dur_min": 10,
+     "dur_max": 20,
+     "ind_min": null,
+     "segundos": 90,
+     "procedencia": "supuesto",
+     "referencia": null,
+     "seccion": "",
+     "tareas_incluidas": "Abrir y mirar el archivo completo, identificar la especie, contar los individuos visibles a la vez y registrar especie, conteo, fecha y cámara en la tabla.",
+     "tareas_excluidas": "Organización de carpetas, consultas taxonómicas o de conservación compartidas y preparación de la tabla final (se registran como tareas por lote para no cobrarlas por archivo).",
+     "herramienta": "Revisión manual: visor de archivos y hoja de cálculo",
+     "medicion": null
+    }
+   ],
+   "tareas_lote": [],
+   "escenarios": [
+    {
+     "nombre": "Supuestos × 0,5",
+     "factor": 0.5
+    },
+    {
+     "nombre": "Supuestos",
+     "factor": 1
+    },
+    {
+     "nombre": "Supuestos × 1,5",
+     "factor": 1.5
+    }
+   ]
+  }
+ ]
+}

@@ -1,0 +1,38 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "craix"
+version = "0.3.0"
+description = "crAIX - clasificacion de camaras trampa con IA (Mineros)"
+readme = "README.md"
+authors = [{ name = "Juan Diego Sanchez Cardona" }]
+requires-python = ">=3.10,<3.13"
+dependencies = [
+  "megadetector==10.0.8",
+  "opencv-contrib-python==4.9.0.80",
+  "numpy==1.26.4",
+  "Pillow>=10",
+  "pymediainfo>=6.1",
+  "psutil>=5.9",
+  "PyYAML>=6",
+  "fastapi>=0.110",
+  "uvicorn>=0.29",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "httpx>=0.27"]
+
+[project.scripts]
+craix = "craix.__main__:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+craix = ["ecology/data/*", "api/static/*", "api/static/anim/*", "api/static/vendor/*/*", "api/static/vendor/*/images/*"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]

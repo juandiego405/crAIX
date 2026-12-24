@@ -1,0 +1,1177 @@
+{
+ "version": 1,
+ "campanas": [
+  {
+   "id": "PRY-1E07CC059C",
+   "registrada": "2026-11-29T13:45:33",
+   "eventos": [
+    {
+     "fecha": "2026-11-29T13:45:33",
+     "tipo": "registro",
+     "detalle": "Campaña registrada al abrir la carpeta madre."
+    },
+    {
+     "fecha": "2026-11-29T13:47:01",
+     "tipo": "deteccion",
+     "detalle": "Detección: 32 archivos procesados en 1 de 12 cámaras."
+    },
+    {
+     "fecha": "2026-11-29T13:48:11",
+     "tipo": "revision",
+     "detalle": "Revisión al día."
+    },
+    {
+     "fecha": "2026-11-29T13:49:41",
+     "tipo": "identificacion",
+     "detalle": "Identificación de especies al día."
+    },
+    {
+     "fecha": "2026-11-29T14:01:22",
+     "tipo": "entrega",
+     "detalle": "Entrega SiB: 7 registros (encuentros), versión de datos 8a67ee1f033b.",
+     "carpeta": "20261129_140118_sib",
+     "version_datos": "8a67ee1f033b"
+    },
+    {
+     "fecha": "2026-11-29T14:33:12",
+     "tipo": "deteccion",
+     "detalle": "Detección: 46 archivos procesados en 2 de 12 cámaras."
+    },
+    {
+     "fecha": "2026-11-29T14:34:29",
+     "tipo": "revision",
+     "detalle": "Revisión al día."
+    },
+    {
+     "fecha": "2026-11-29T14:40:01",
+     "tipo": "identificacion",
+     "detalle": "Identificación de especies al día."
+    },
+    {
+     "fecha": "2026-11-29T16:02:22",
+     "tipo": "deteccion",
+     "detalle": "Detección: 187 archivos procesados en 11 de 12 cámaras."
+    },
+    {
+     "fecha": "2026-11-29T16:02:22",
+     "tipo": "revision",
+     "detalle": "Revisión: quedaron archivos nuevos por revisar."
+    },
+    {
+     "fecha": "2026-11-29T16:02:22",
+     "tipo": "identificacion",
+     "detalle": "Identificación de especies: quedaron archivos nuevos por revisar."
+    },
+    {
+     "fecha": "2026-11-29T16:09:11",
+     "tipo": "revision",
+     "detalle": "Revisión al día."
+    },
+    {
+     "fecha": "2026-11-29T16:17:24",
+     "tipo": "identificacion",
+     "detalle": "Identificación de especies al día."
+    },
+    {
+     "fecha": "2026-11-29T16:22:09",
+     "tipo": "entrega",
+     "detalle": "Entrega SiB: 73 registros (encuentros), versión de datos c9dafe549e65.",
+     "carpeta": "20261129_162207_sib",
+     "version_datos": "c9dafe549e65"
+    },
+    {
+     "fecha": "2026-11-29T21:22:59",
+     "tipo": "restablecer",
+     "detalle": "Carpeta restablecida a su estructura original; copia de la Analítica en C:\\Users\\juand\\OneDrive\\Documentos\\Mineros\\Proyectos\\Camaras trampa\\crAIX\\respaldos_restablecer\\Natalia segundo cambio procesado_analitica_20261129_212258.zip",
+     "copia": "C:\\Users\\juand\\OneDrive\\Documentos\\Mineros\\Proyectos\\Camaras trampa\\crAIX\\respaldos_restablecer\\Natalia segundo cambio procesado_analitica_20261129_212258.zip"
+    },
+    {
+     "fecha": "2026-11-29T21:41:00",
+     "tipo": "reemplazo",
+     "detalle": "La carpeta se abrió como una campaña nueva (PRY-D2C9D82784): probablemente se restableció."
+    }
+   ],
+   "estado_registro": "reemplazada",
+   "nombre": "Natalia segundo cambio procesado",
+   "nombre_carpeta": "Natalia segundo cambio procesado",
+   "carpeta": "C:\\Users\\juand\\OneDrive\\Documentos\\Mineros\\Proyectos\\Camaras trampa\\TRAP_CAMERA_AI_VISION\\Natalia segundo cambio procesado",
+   "ruta_clave": "c:\\users\\juand\\onedrive\\documentos\\mineros\\proyectos\\camaras trampa\\trap_camera_ai_vision\\natalia segundo cambio procesado",
+   "proyecto_red": "",
+   "institucion": "Mineros aluvial SAS",
+   "camaras": 12,
+   "ultima_apertura": "2026-11-29T13:45:33",
+   "etapas": {
+    "deteccion": {
+     "procesados": 187,
+     "pendientes": 0,
+     "camaras": 12,
+     "camaras_procesadas": 11,
+     "estado": "al_dia"
+    },
+    "revision": {
+     "pendientes": 0,
+     "total": 187,
+     "estado": "al_dia"
+    },
+    "identificacion": {
+     "pendientes": 0,
+     "estado": "al_dia"
+    }
+   },
+   "etapas_actualizado": "2026-11-29T16:17:24",
+   "resumen": {
+    "periodo_desde": "2022-02-02T20:48:18-05:00",
+    "periodo_hasta": "2025-06-11T11:24:06-05:00",
+    "archivos": 187,
+    "archivos_con_animales": 118,
+    "camaras": 12,
+    "camaras_ubicadas": 12,
+    "camaras_con_fechas": 0,
+    "especies": [
+     "Crax alberti",
+     "Cuniculus paca",
+     "Dasyprocta punctata",
+     "Dasypus novemcinctus",
+     "Marmosa robinsoni",
+     "Pecari tajacu",
+     "Penelope jacquacu",
+     "Procyon cancrivorus",
+     "Puma concolor",
+     "Sciurus granatensis",
+     "Sciurus igniventris",
+     "Tinamus major"
+    ],
+    "n_especies": 12,
+    "encuentros": 73,
+    "dias_camara": null,
+    "registros_fuera_de_fechas": 0,
+    "version_datos": "c9dafe549e65",
+    "actualizado": "2026-11-29T16:17:55"
+   },
+   "informes": 0,
+   "entregas": 2,
+   "restablecida": "2026-11-29T21:22:59",
+   "reemplazada_por": "PRY-D2C9D82784"
+  },
+  {
+   "id": "PRY-E06FAED3AD",
+   "registrada": "2026-11-29T16:23:35",
+   "eventos": [
+    {
+     "fecha": "2026-11-29T16:23:35",
+     "tipo": "registro",
+     "detalle": "Campaña registrada al abrir la carpeta madre."
+    },
+    {
+     "fecha": "2026-11-29T16:23:40",
+     "tipo": "deteccion",
+     "detalle": "Detección: 1521 archivos procesados en 7 de 8 cámaras."
+    },
+    {
+     "fecha": "2026-11-29T16:23:40",
+     "tipo": "revision",
+     "detalle": "Revisión al día."
+    },
+    {
+     "fecha": "2026-11-29T16:24:49",
+     "tipo": "restablecer",
+     "detalle": "Carpeta restablecida a su estructura original; copia de la Analítica en C:\\Users\\juand\\OneDrive\\Documentos\\Mineros\\Proyectos\\Camaras trampa\\crAIX\\respaldos_restablecer\\Campamento tercer cambio sin procesar_analitica_20261129_162449.zip",
+     "copia": "C:\\Users\\juand\\OneDrive\\Documentos\\Mineros\\Proyectos\\Camaras trampa\\crAIX\\respaldos_restablecer\\Campamento tercer cambio sin procesar_analitica_20261129_162449.zip"
+    },
+    {
+     "fecha": "2026-11-29T16:25:28",
+     "tipo": "reemplazo",
+     "detalle": "La carpeta se abrió como una campaña nueva (PRY-5B73140B5D): probablemente se restableció."
+    }
+   ],
+   "estado_registro": "reemplazada",
+   "nombre": "Campamento tercer cambio sin procesar",
+   "nombre_carpeta": "Campamento tercer cambio sin procesar",
+   "carpeta": "C:\\Users\\juand\\OneDrive\\Documentos\\Mineros\\Proyectos\\Camaras trampa\\TRAP_CAMERA_AI_VISION\\Campamento tercer cambio sin procesar",
+   "ruta_clave": "c:\\users\\juand\\onedrive\\documentos\\mineros\\proyectos\\camaras trampa\\trap_camera_ai_vision\\campamento tercer cambio sin procesar",
+   "proyecto_red": "",
+   "institucion": "",
+   "camaras": 8,
+   "ultima_apertura": "2026-11-29T16:23:35",
+   "etapas": {
+    "deteccion": {
+     "procesados": 1521,
+     "pendientes": 0,
+     "camaras": 8,
+     "camaras_procesadas": 7,
+     "estado": "al_dia"
+    },
+    "revision": {
+     "pendientes": 0,
+     "total": 1521,
+     "estado": "al_dia"
+    },
+    "identificacion": {
+     "pendientes": 251,
+     "estado": "pendiente"
+    }
+   },
+   "etapas_actualizado": "2026-11-29T16:23:40",
+   "restablecida": "2026-11-29T16:24:49",
+   "reemplazada_por": "PRY-5B73140B5D"
+  },
+  {
+   "id": "PRY-5B73140B5D",
+   "registrada": "2026-11-29T16:25:28",
+   "eventos": [
+    {
+     "fecha": "2026-11-29T16:25:28",
+     "tipo": "registro",
+     "detalle": "Campaña registrada al abrir la carpeta madre."
+    },
+    {
+     "fecha": "2026-11-29T17:20:28",
+     "tipo": "deteccion",
+     "detalle": "Detección: 1521 archivos procesados en 7 de 8 cámaras."
+    },
+    {
+     "fecha": "2026-11-29T17:32:40",
+     "tipo": "deteccion",
+     "detalle": "Detección: 1522 archivos procesados en 7 de 8 cámaras."
+    },
+    {
+     "fecha": "2026-11-29T17:32:49",
+     "tipo": "deteccion",
+     "detalle": "Detección: 1523 archivos procesados en 7 de 8 cámaras."
+    },
+    {
+     "fecha": "2026-11-29T17:33:20",
+     "tipo": "deteccion",
+     "detalle": "Detección: 1524 archivos procesados en 7 de 8 cámaras."
+    },
+    {
+     "fecha": "2026-11-29T17:33:26",
+     "tipo": "deteccion",
+     "detalle": "Detección: 1525 archivos procesados en 7 de 8 cámaras."
+    },
+    {
+     "fecha": "2026-11-29T17:34:06",
+     "tipo": "deteccion",
+     "detalle": "Detección: 1526 archivos procesados en 7 de 8 cámaras."
+    },
+    {
+     "fecha": "2026-11-29T17:39:51",
+     "tipo": "deteccion",
+     "detalle": "Detección: 1547 archivos procesados en 7 de 8 cámaras."
+    },
+    {
+     "fecha": "2026-11-29T17:44:43",
+     "tipo": "revision",
+     "detalle": "Revisión al día."
+    },
+    {
+     "fecha": "2026-11-29T18:10:25",
+     "tipo": "identificacion",
+     "detalle": "Identificación de especies al día."
+    },
+    {
+     "fecha": "2026-11-29T22:19:25",
+     "tipo": "informe",
+     "detalle": "Informe generado: 196 encuentros, 23 especies, versión de datos 84c0b4370bb9.",
+     "carpeta": "20261129_221925",
+     "version_datos": "84c0b4370bb9"
+    },
+    {
+     "fecha": "2026-11-29T22:55:47",
+     "tipo": "entrega",
+     "detalle": "Entrega SiB: 196 registros (encuentros), versión de datos fe70e38d9b7d.",
+     "carpeta": "20261129_225544_sib",
+     "version_datos": "fe70e38d9b7d"
+    },
+    {
+     "fecha": "2026-11-29T22:56:20",
+     "tipo": "entrega",
+     "detalle": "Paquete Camtrap DP: 196 registros (encuentros), versión de datos fe70e38d9b7d.",
+     "carpeta": "20261129_225620_camtrap",
+     "version_datos": "fe70e38d9b7d"
+    },
+    {
+     "fecha": "2026-11-29T22:56:25",
+     "tipo": "exportacion",
+     "detalle": "Archivo para Timelapse: 1547 archivos, 321 recuadros.",
+     "carpeta": "20261129_225625_timelapse"
+    }
+   ],
+   "estado_registro": "activa",
+   "nombre": "Campamento tercer cambio sin procesar",
+   "nombre_carpeta": "Campamento tercer cambio sin procesar",
+   "carpeta": "C:\\Users\\juand\\OneDrive\\Documentos\\Mineros\\Proyectos\\Camaras trampa\\TRAP_CAMERA_AI_VISION\\Campamento tercer cambio sin procesar",
+   "ruta_clave": "c:\\users\\juand\\onedrive\\documentos\\mineros\\proyectos\\camaras trampa\\trap_camera_ai_vision\\campamento tercer cambio sin procesar",
+   "proyecto_red": "",
+   "institucion": "",
+   "camaras": 8,
+   "ultima_apertura": "2026-12-01T11:37:12",
+   "etapas": {
+    "deteccion": {
+     "procesados": 1547,
+     "pendientes": 0,
+     "camaras": 8,
+     "camaras_procesadas": 7,
+     "estado": "al_dia"
+    },
+    "revision": {
+     "pendientes": 0,
+     "total": 1547,
+     "estado": "al_dia"
+    },
+    "identificacion": {
+     "pendientes": 0,
+     "estado": "al_dia"
+    }
+   },
+   "etapas_actualizado": "2026-11-29T18:10:25",
+   "resumen": {
+    "periodo_desde": "2025-05-16T11:25:32-05:00",
+    "periodo_hasta": "2025-09-01T16:12:13-05:00",
+    "archivos": 1518,
+    "archivos_con_animales": 254,
+    "camaras": 8,
+    "camaras_ubicadas": 8,
+    "camaras_con_fechas": 0,
+    "especies": [
+     "Buteogallus urubitinga",
+     "Canis familiaris",
+     "Cerdocyon thous",
+     "Dasyprocta punctata",
+     "Dasypus novemcinctus",
+     "Didelphis marsupialis",
+     "Felis catus",
+     "Leopardus pardalis",
+     "Melanerpes carolinus",
+     "Meleagris gallopavo",
+     "Nasua nasua",
+     "Pecari tajacu",
+     "Procyon cancrivorus",
+     "Puma concolor",
+     "Sciurus granatensis",
+     "Sciurus igniventris",
+     "Sciurus niger",
+     "Sundasciurus juvencus",
+     "Tamandua tetradactyla",
+     "Tamiasciurus hudsonicus",
+     "Tapirus terrestris",
+     "Tigrisoma lineatum",
+     "Urocyon cinereoargenteus"
+    ],
+    "n_especies": 23,
+    "encuentros": 196,
+    "dias_camara": null,
+    "registros_fuera_de_fechas": 0,
+    "version_datos": "fe70e38d9b7d",
+    "actualizado": "2026-11-29T22:19:58"
+   },
+   "informes": 1,
+   "entregas": 2
+  },
+  {
+   "id": "PRY-D2C9D82784",
+   "registrada": "2026-11-29T21:41:00",
+   "eventos": [
+    {
+     "fecha": "2026-11-29T21:41:00",
+     "tipo": "registro",
+     "detalle": "Campaña registrada al abrir la carpeta madre."
+    },
+    {
+     "fecha": "2026-11-29T21:48:57",
+     "tipo": "deteccion",
+     "detalle": "Detección: 66 archivos procesados en 4 de 12 cámaras."
+    },
+    {
+     "fecha": "2026-11-29T21:51:10",
+     "tipo": "revision",
+     "detalle": "Revisión al día."
+    },
+    {
+     "fecha": "2026-11-29T21:56:57",
+     "tipo": "identificacion",
+     "detalle": "Identificación de especies al día."
+    },
+    {
+     "fecha": "2026-11-29T22:05:02",
+     "tipo": "deteccion",
+     "detalle": "Detección: 79 archivos procesados en 5 de 12 cámaras."
+    },
+    {
+     "fecha": "2026-11-29T22:05:02",
+     "tipo": "revision",
+     "detalle": "Revisión: quedaron archivos nuevos por revisar."
+    },
+    {
+     "fecha": "2026-11-29T22:05:02",
+     "tipo": "identificacion",
+     "detalle": "Identificación de especies: quedaron archivos nuevos por revisar."
+    },
+    {
+     "fecha": "2026-11-29T22:07:43",
+     "tipo": "revision",
+     "detalle": "Revisión al día."
+    },
+    {
+     "fecha": "2026-11-29T22:14:38",
+     "tipo": "identificacion",
+     "detalle": "Identificación de especies al día."
+    },
+    {
+     "fecha": "2026-12-01T11:37:55",
+     "tipo": "restablecer",
+     "detalle": "Carpeta restablecida a su estructura original; copia de la Analítica en C:\\Users\\juand\\OneDrive\\Documentos\\Mineros\\Proyectos\\Camaras trampa\\crAIX\\respaldos_restablecer\\Natalia segundo cambio procesado_analitica_20261201_113755.zip",
+     "copia": "C:\\Users\\juand\\OneDrive\\Documentos\\Mineros\\Proyectos\\Camaras trampa\\crAIX\\respaldos_restablecer\\Natalia segundo cambio procesado_analitica_20261201_113755.zip"
+    },
+    {
+     "fecha": "2026-12-01T11:49:50",
+     "tipo": "reemplazo",
+     "detalle": "La carpeta se abrió como una campaña nueva (PRY-E166CB44D6): probablemente se restableció."
+    }
+   ],
+   "estado_registro": "reemplazada",
+   "nombre": "Natalia segundo cambio procesado",
+   "nombre_carpeta": "Natalia segundo cambio procesado",
+   "carpeta": "C:\\Users\\juand\\OneDrive\\Documentos\\Mineros\\Proyectos\\Camaras trampa\\TRAP_CAMERA_AI_VISION\\Natalia segundo cambio procesado",
+   "ruta_clave": "c:\\users\\juand\\onedrive\\documentos\\mineros\\proyectos\\camaras trampa\\trap_camera_ai_vision\\natalia segundo cambio procesado",
+   "proyecto_red": "",
+   "institucion": "",
+   "camaras": 12,
+   "ultima_apertura": "2026-11-29T21:41:00",
+   "etapas": {
+    "deteccion": {
+     "procesados": 79,
+     "pendientes": 108,
+     "camaras": 12,
+     "camaras_procesadas": 5,
+     "estado": "pendiente"
+    },
+    "revision": {
+     "pendientes": 0,
+     "total": 79,
+     "estado": "al_dia"
+    },
+    "identificacion": {
+     "pendientes": 0,
+     "estado": "al_dia"
+    }
+   },
+   "etapas_actualizado": "2026-11-29T22:14:38",
+   "resumen": {
+    "periodo_desde": "2022-02-02T20:48:18-05:00",
+    "periodo_hasta": "2025-06-11T11:24:06-05:00",
+    "archivos": 187,
+    "archivos_con_animales": 42,
+    "camaras": 12,
+    "camaras_ubicadas": 0,
+    "camaras_con_fechas": 0,
+    "especies": [
+     "Cuniculus paca",
+     "Dasyprocta punctata",
+     "Dasypus novemcinctus",
+     "Marmosa robinsoni",
+     "Pecari tajacu",
+     "Penelope jacquacu",
+     "Procyon cancrivorus",
+     "Puma concolor",
+     "Sciurus granatensis",
+     "Tinamus major"
+    ],
+    "n_especies": 10,
+    "encuentros": 24,
+    "dias_camara": null,
+    "registros_fuera_de_fechas": 0,
+    "version_datos": "bb73f44dfa88",
+    "actualizado": "2026-11-29T22:15:05"
+   },
+   "restablecida": "2026-12-01T11:37:55",
+   "reemplazada_por": "PRY-E166CB44D6"
+  },
+  {
+   "id": "PRY-E166CB44D6",
+   "registrada": "2026-12-01T11:49:50",
+   "eventos": [
+    {
+     "fecha": "2026-12-01T11:49:50",
+     "tipo": "registro",
+     "detalle": "Campaña registrada al abrir la carpeta madre."
+    },
+    {
+     "fecha": "2026-12-01T11:52:14",
+     "tipo": "deteccion",
+     "detalle": "Detección: 32 archivos procesados en 2 de 12 cámaras."
+    },
+    {
+     "fecha": "2026-12-01T11:59:07",
+     "tipo": "deteccion",
+     "detalle": "Detección: 36 archivos procesados en 3 de 12 cámaras."
+    },
+    {
+     "fecha": "2026-12-01T12:00:18",
+     "tipo": "revision",
+     "detalle": "Revisión al día."
+    },
+    {
+     "fecha": "2026-12-01T12:02:34",
+     "tipo": "identificacion",
+     "detalle": "Identificación de especies al día."
+    },
+    {
+     "fecha": "2026-12-01T12:39:56",
+     "tipo": "deteccion",
+     "detalle": "Detección: 187 archivos procesados en 11 de 12 cámaras."
+    },
+    {
+     "fecha": "2026-12-01T12:39:56",
+     "tipo": "revision",
+     "detalle": "Revisión: quedaron archivos nuevos por revisar."
+    },
+    {
+     "fecha": "2026-12-01T12:39:56",
+     "tipo": "identificacion",
+     "detalle": "Identificación de especies: quedaron archivos nuevos por revisar."
+    },
+    {
+     "fecha": "2026-12-01T12:54:58",
+     "tipo": "revision",
+     "detalle": "Revisión al día."
+    },
+    {
+     "fecha": "2026-12-01T13:22:46",
+     "tipo": "identificacion",
+     "detalle": "Identificación de especies al día."
+    },
+    {
+     "fecha": "2026-12-01T14:05:11",
+     "tipo": "restablecer",
+     "detalle": "Carpeta restablecida a su estructura original; copia de la Analítica en C:\\Users\\juand\\OneDrive\\Documentos\\Mineros\\Proyectos\\Camaras trampa\\crAIX\\respaldos_restablecer\\Natalia segundo cambio procesado_analitica_20261201_140511.zip",
+     "copia": "C:\\Users\\juand\\OneDrive\\Documentos\\Mineros\\Proyectos\\Camaras trampa\\crAIX\\respaldos_restablecer\\Natalia segundo cambio procesado_analitica_20261201_140511.zip"
+    },
+    {
+     "fecha": "2026-12-01T14:05:33",
+     "tipo": "reemplazo",
+     "detalle": "La carpeta se abrió como una campaña nueva (PRY-7A3678158E): probablemente se restableció."
+    }
+   ],
+   "estado_registro": "reemplazada",
+   "nombre": "Natalia segundo cambio procesado",
+   "nombre_carpeta": "Natalia segundo cambio procesado",
+   "carpeta": "C:\\Users\\juand\\OneDrive\\Documentos\\Mineros\\Proyectos\\Camaras trampa\\TRAP_CAMERA_AI_VISION\\Natalia segundo cambio procesado",
+   "ruta_clave": "c:\\users\\juand\\onedrive\\documentos\\mineros\\proyectos\\camaras trampa\\trap_camera_ai_vision\\natalia segundo cambio procesado",
+   "proyecto_red": "",
+   "institucion": "",
+   "camaras": 12,
+   "ultima_apertura": "2026-12-01T11:49:50",
+   "etapas": {
+    "deteccion": {
+     "procesados": 187,
+     "pendientes": 0,
+     "camaras": 12,
+     "camaras_procesadas": 11,
+     "estado": "al_dia"
+    },
+    "revision": {
+     "pendientes": 0,
+     "total": 187,
+     "estado": "al_dia"
+    },
+    "identificacion": {
+     "pendientes": 0,
+     "estado": "al_dia"
+    }
+   },
+   "etapas_actualizado": "2026-12-01T13:22:46",
+   "resumen": {
+    "periodo_desde": "2022-02-02T20:48:18-05:00",
+    "periodo_hasta": "2025-06-11T11:24:06-05:00",
+    "archivos": 187,
+    "archivos_con_animales": 114,
+    "camaras": 12,
+    "camaras_ubicadas": 0,
+    "camaras_con_fechas": 0,
+    "especies": [
+     "Crax alberti",
+     "Cuniculus paca",
+     "Dasyprocta punctata",
+     "Dasypus novemcinctus",
+     "Marmosa robinsoni",
+     "Pecari tajacu",
+     "Penelope jacquacu",
+     "Procyon cancrivorus",
+     "Puma concolor",
+     "Sciurus granatensis",
+     "Sciurus niger",
+     "Tinamus major"
+    ],
+    "n_especies": 12,
+    "encuentros": 71,
+    "dias_camara": null,
+    "registros_fuera_de_fechas": 0,
+    "version_datos": "cdb493c7ff5d",
+    "actualizado": "2026-12-01T13:23:22"
+   },
+   "restablecida": "2026-12-01T14:05:11",
+   "reemplazada_por": "PRY-7A3678158E"
+  },
+  {
+   "id": "PRY-7A3678158E",
+   "registrada": "2026-12-01T14:05:33",
+   "eventos": [
+    {
+     "fecha": "2026-12-01T14:05:33",
+     "tipo": "registro",
+     "detalle": "Campaña registrada al abrir la carpeta madre."
+    },
+    {
+     "fecha": "2026-12-01T14:06:10",
+     "tipo": "deteccion",
+     "detalle": "Detección: 2 archivos procesados en 1 de 12 cámaras."
+    },
+    {
+     "fecha": "2026-12-01T14:06:16",
+     "tipo": "revision",
+     "detalle": "Revisión al día."
+    },
+    {
+     "fecha": "2026-12-01T14:06:49",
+     "tipo": "deteccion",
+     "detalle": "Detección: 15 archivos procesados en 2 de 12 cámaras."
+    },
+    {
+     "fecha": "2026-12-01T14:06:49",
+     "tipo": "revision",
+     "detalle": "Revisión: quedaron archivos nuevos por revisar."
+    },
+    {
+     "fecha": "2026-12-01T14:06:54",
+     "tipo": "revision",
+     "detalle": "Revisión al día."
+    },
+    {
+     "fecha": "2026-12-01T14:16:37",
+     "tipo": "restablecer",
+     "detalle": "Carpeta restablecida a su estructura original; copia de la Analítica en C:\\Users\\juand\\OneDrive\\Documentos\\Mineros\\Proyectos\\Camaras trampa\\crAIX\\respaldos_restablecer\\Natalia segundo cambio procesado_analitica_20261201_141637.zip",
+     "copia": "C:\\Users\\juand\\OneDrive\\Documentos\\Mineros\\Proyectos\\Camaras trampa\\crAIX\\respaldos_restablecer\\Natalia segundo cambio procesado_analitica_20261201_141637.zip"
+    },
+    {
+     "fecha": "2026-12-01T14:17:09",
+     "tipo": "reemplazo",
+     "detalle": "La carpeta se abrió como una campaña nueva (PRY-431DDFD75C): probablemente se restableció."
+    }
+   ],
+   "estado_registro": "reemplazada",
+   "nombre": "Natalia segundo cambio procesado",
+   "nombre_carpeta": "Natalia segundo cambio procesado",
+   "carpeta": "C:\\Users\\juand\\OneDrive\\Documentos\\Mineros\\Proyectos\\Camaras trampa\\TRAP_CAMERA_AI_VISION\\Natalia segundo cambio procesado",
+   "ruta_clave": "c:\\users\\juand\\onedrive\\documentos\\mineros\\proyectos\\camaras trampa\\trap_camera_ai_vision\\natalia segundo cambio procesado",
+   "proyecto_red": "",
+   "institucion": "",
+   "camaras": 12,
+   "ultima_apertura": "2026-12-01T14:05:33",
+   "etapas": {
+    "deteccion": {
+     "procesados": 15,
+     "pendientes": 172,
+     "camaras": 12,
+     "camaras_procesadas": 2,
+     "estado": "pendiente"
+    },
+    "revision": {
+     "pendientes": 0,
+     "total": 15,
+     "estado": "al_dia"
+    },
+    "identificacion": {
+     "pendientes": 0,
+     "estado": "sin_iniciar"
+    }
+   },
+   "etapas_actualizado": "2026-12-01T14:06:54",
+   "restablecida": "2026-12-01T14:16:37",
+   "reemplazada_por": "PRY-431DDFD75C"
+  },
+  {
+   "id": "PRY-431DDFD75C",
+   "registrada": "2026-12-01T14:17:09",
+   "eventos": [
+    {
+     "fecha": "2026-12-01T14:17:09",
+     "tipo": "registro",
+     "detalle": "Campaña registrada al abrir la carpeta madre."
+    },
+    {
+     "fecha": "2026-12-01T14:19:16",
+     "tipo": "deteccion",
+     "detalle": "Detección: 32 archivos procesados en 2 de 12 cámaras."
+    },
+    {
+     "fecha": "2026-12-01T14:19:32",
+     "tipo": "revision",
+     "detalle": "Revisión al día."
+    },
+    {
+     "fecha": "2026-12-01T14:20:57",
+     "tipo": "identificacion",
+     "detalle": "Identificación de especies al día."
+    },
+    {
+     "fecha": "2026-12-01T14:21:58",
+     "tipo": "restablecer",
+     "detalle": "Carpeta restablecida a su estructura original; copia de la Analítica en C:\\Users\\juand\\OneDrive\\Documentos\\Mineros\\Proyectos\\Camaras trampa\\crAIX\\respaldos_restablecer\\Natalia segundo cambio procesado_analitica_20261201_142158.zip",
+     "copia": "C:\\Users\\juand\\OneDrive\\Documentos\\Mineros\\Proyectos\\Camaras trampa\\crAIX\\respaldos_restablecer\\Natalia segundo cambio procesado_analitica_20261201_142158.zip"
+    },
+    {
+     "fecha": "2026-12-01T14:22:18",
+     "tipo": "reemplazo",
+     "detalle": "La carpeta se abrió como una campaña nueva (PRY-D549D926D1): probablemente se restableció."
+    }
+   ],
+   "estado_registro": "reemplazada",
+   "nombre": "Natalia segundo cambio procesado",
+   "nombre_carpeta": "Natalia segundo cambio procesado",
+   "carpeta": "C:\\Users\\juand\\OneDrive\\Documentos\\Mineros\\Proyectos\\Camaras trampa\\TRAP_CAMERA_AI_VISION\\Natalia segundo cambio procesado",
+   "ruta_clave": "c:\\users\\juand\\onedrive\\documentos\\mineros\\proyectos\\camaras trampa\\trap_camera_ai_vision\\natalia segundo cambio procesado",
+   "proyecto_red": "",
+   "institucion": "",
+   "camaras": 12,
+   "ultima_apertura": "2026-12-01T14:17:09",
+   "etapas": {
+    "deteccion": {
+     "procesados": 32,
+     "pendientes": 155,
+     "camaras": 12,
+     "camaras_procesadas": 2,
+     "estado": "pendiente"
+    },
+    "revision": {
+     "pendientes": 0,
+     "total": 32,
+     "estado": "al_dia"
+    },
+    "identificacion": {
+     "pendientes": 0,
+     "estado": "al_dia"
+    }
+   },
+   "etapas_actualizado": "2026-12-01T14:20:57",
+   "resumen": {
+    "periodo_desde": "2022-02-02T20:48:18-05:00",
+    "periodo_hasta": "2025-06-11T11:24:06-05:00",
+    "archivos": 187,
+    "archivos_con_animales": 18,
+    "camaras": 12,
+    "camaras_ubicadas": 0,
+    "camaras_con_fechas": 0,
+    "especies": [
+     "Dasyprocta fuliginosa",
+     "Pecari tajacu",
+     "Puma concolor"
+    ],
+    "n_especies": 3,
+    "encuentros": 10,
+    "dias_camara": null,
+    "registros_fuera_de_fechas": 0,
+    "version_datos": "83d82897bac9",
+    "actualizado": "2026-12-01T14:21:53"
+   },
+   "restablecida": "2026-12-01T14:21:58",
+   "reemplazada_por": "PRY-D549D926D1"
+  },
+  {
+   "id": "PRY-D549D926D1",
+   "registrada": "2026-12-01T14:22:18",
+   "eventos": [
+    {
+     "fecha": "2026-12-01T14:22:18",
+     "tipo": "registro",
+     "detalle": "Campaña registrada al abrir la carpeta madre."
+    },
+    {
+     "fecha": "2026-12-01T14:24:40",
+     "tipo": "deteccion",
+     "detalle": "Detección: 2 archivos procesados en 1 de 12 cámaras."
+    },
+    {
+     "fecha": "2026-12-01T14:27:55",
+     "tipo": "deteccion",
+     "detalle": "Detección: 19 archivos procesados en 1 de 12 cámaras."
+    },
+    {
+     "fecha": "2026-12-01T14:41:22",
+     "tipo": "deteccion",
+     "detalle": "Detección: 84 archivos procesados en 5 de 12 cámaras."
+    },
+    {
+     "fecha": "2026-12-01T14:41:30",
+     "tipo": "restablecer",
+     "detalle": "Carpeta restablecida a su estructura original; copia de la Analítica en C:\\Users\\juand\\OneDrive\\Documentos\\Mineros\\Proyectos\\Camaras trampa\\crAIX\\respaldos_restablecer\\Natalia segundo cambio procesado_analitica_20261201_144130.zip",
+     "copia": "C:\\Users\\juand\\OneDrive\\Documentos\\Mineros\\Proyectos\\Camaras trampa\\crAIX\\respaldos_restablecer\\Natalia segundo cambio procesado_analitica_20261201_144130.zip"
+    },
+    {
+     "fecha": "2026-12-01T14:41:43",
+     "tipo": "reemplazo",
+     "detalle": "La carpeta se abrió como una campaña nueva (PRY-DCC9A08982): probablemente se restableció."
+    }
+   ],
+   "estado_registro": "reemplazada",
+   "nombre": "Natalia segundo cambio procesado",
+   "nombre_carpeta": "Natalia segundo cambio procesado",
+   "carpeta": "C:\\Users\\juand\\OneDrive\\Documentos\\Mineros\\Proyectos\\Camaras trampa\\TRAP_CAMERA_AI_VISION\\Natalia segundo cambio procesado",
+   "ruta_clave": "c:\\users\\juand\\onedrive\\documentos\\mineros\\proyectos\\camaras trampa\\trap_camera_ai_vision\\natalia segundo cambio procesado",
+   "proyecto_red": "",
+   "institucion": "",
+   "camaras": 12,
+   "ultima_apertura": "2026-12-01T14:22:18",
+   "etapas": {
+    "deteccion": {
+     "procesados": 84,
+     "pendientes": 103,
+     "camaras": 12,
+     "camaras_procesadas": 5,
+     "estado": "pendiente"
+    },
+    "revision": {
+     "pendientes": 84,
+     "total": 84,
+     "estado": "pendiente"
+    },
+    "identificacion": {
+     "pendientes": 99,
+     "estado": "pendiente"
+    }
+   },
+   "etapas_actualizado": "2026-12-01T14:41:22",
+   "restablecida": "2026-12-01T14:41:30",
+   "reemplazada_por": "PRY-DCC9A08982"
+  },
+  {
+   "id": "PRY-DCC9A08982",
+   "registrada": "2026-12-01T14:41:43",
+   "eventos": [
+    {
+     "fecha": "2026-12-01T14:41:43",
+     "tipo": "registro",
+     "detalle": "Campaña registrada al abrir la carpeta madre."
+    },
+    {
+     "fecha": "2026-12-01T14:43:19",
+     "tipo": "reemplazo",
+     "detalle": "La carpeta se abrió como una campaña nueva (PRY-7CF6F141B3): probablemente se restableció."
+    }
+   ],
+   "estado_registro": "reemplazada",
+   "nombre": "Natalia segundo cambio procesado",
+   "nombre_carpeta": "Natalia segundo cambio procesado",
+   "carpeta": "C:\\Users\\juand\\OneDrive\\Documentos\\Mineros\\Proyectos\\Camaras trampa\\TRAP_CAMERA_AI_VISION\\Natalia segundo cambio procesado",
+   "ruta_clave": "c:\\users\\juand\\onedrive\\documentos\\mineros\\proyectos\\camaras trampa\\trap_camera_ai_vision\\natalia segundo cambio procesado",
+   "proyecto_red": "",
+   "institucion": "",
+   "camaras": 12,
+   "ultima_apertura": "2026-12-01T14:41:43",
+   "etapas": {
+    "deteccion": {
+     "procesados": 0,
+     "pendientes": 187,
+     "camaras": 12,
+     "camaras_procesadas": 0,
+     "estado": "sin_iniciar"
+    },
+    "revision": {
+     "pendientes": 0,
+     "total": 0,
+     "estado": "sin_iniciar"
+    },
+    "identificacion": {
+     "pendientes": 0,
+     "estado": "sin_iniciar"
+    }
+   },
+   "etapas_actualizado": "2026-12-01T14:41:45",
+   "reemplazada_por": "PRY-7CF6F141B3"
+  },
+  {
+   "id": "PRY-7CF6F141B3",
+   "registrada": "2026-12-01T14:43:19",
+   "eventos": [
+    {
+     "fecha": "2026-12-01T14:43:19",
+     "tipo": "registro",
+     "detalle": "Campaña registrada al abrir la carpeta madre."
+    },
+    {
+     "fecha": "2026-12-01T14:49:37",
+     "tipo": "deteccion",
+     "detalle": "Detección: 14 archivos procesados en 1 de 12 cámaras."
+    },
+    {
+     "fecha": "2026-12-01T14:49:58",
+     "tipo": "restablecer",
+     "detalle": "Carpeta restablecida a su estructura original; copia de la Analítica en C:\\Users\\juand\\OneDrive\\Documentos\\Mineros\\Proyectos\\Camaras trampa\\crAIX\\respaldos_restablecer\\Natalia segundo cambio procesado_analitica_20261201_144958.zip",
+     "copia": "C:\\Users\\juand\\OneDrive\\Documentos\\Mineros\\Proyectos\\Camaras trampa\\crAIX\\respaldos_restablecer\\Natalia segundo cambio procesado_analitica_20261201_144958.zip"
+    },
+    {
+     "fecha": "2026-12-01T14:50:10",
+     "tipo": "reemplazo",
+     "detalle": "La carpeta se abrió como una campaña nueva (PRY-B2EE41E083): probablemente se restableció."
+    }
+   ],
+   "estado_registro": "reemplazada",
+   "nombre": "Natalia segundo cambio procesado",
+   "nombre_carpeta": "Natalia segundo cambio procesado",
+   "carpeta": "C:\\Users\\juand\\OneDrive\\Documentos\\Mineros\\Proyectos\\Camaras trampa\\TRAP_CAMERA_AI_VISION\\Natalia segundo cambio procesado",
+   "ruta_clave": "c:\\users\\juand\\onedrive\\documentos\\mineros\\proyectos\\camaras trampa\\trap_camera_ai_vision\\natalia segundo cambio procesado",
+   "proyecto_red": "",
+   "institucion": "",
+   "camaras": 12,
+   "ultima_apertura": "2026-12-01T14:43:19",
+   "etapas": {
+    "deteccion": {
+     "procesados": 14,
+     "pendientes": 173,
+     "camaras": 12,
+     "camaras_procesadas": 1,
+     "estado": "pendiente"
+    },
+    "revision": {
+     "pendientes": 14,
+     "total": 14,
+     "estado": "pendiente"
+    },
+    "identificacion": {
+     "pendientes": 6,
+     "estado": "pendiente"
+    }
+   },
+   "etapas_actualizado": "2026-12-01T14:49:37",
+   "restablecida": "2026-12-01T14:49:58",
+   "reemplazada_por": "PRY-B2EE41E083"
+  },
+  {
+   "id": "PRY-B2EE41E083",
+   "registrada": "2026-12-01T14:50:10",
+   "eventos": [
+    {
+     "fecha": "2026-12-01T14:50:10",
+     "tipo": "registro",
+     "detalle": "Campaña registrada al abrir la carpeta madre."
+    },
+    {
+     "fecha": "2026-12-01T14:52:00",
+     "tipo": "deteccion",
+     "detalle": "Detección: 19 archivos procesados en 1 de 12 cámaras."
+    },
+    {
+     "fecha": "2026-12-01T14:52:37",
+     "tipo": "restablecer",
+     "detalle": "Carpeta restablecida a su estructura original; copia de la Analítica en C:\\Users\\juand\\OneDrive\\Documentos\\Mineros\\Proyectos\\Camaras trampa\\crAIX\\respaldos_restablecer\\Natalia segundo cambio procesado_analitica_20261201_145237.zip",
+     "copia": "C:\\Users\\juand\\OneDrive\\Documentos\\Mineros\\Proyectos\\Camaras trampa\\crAIX\\respaldos_restablecer\\Natalia segundo cambio procesado_analitica_20261201_145237.zip"
+    },
+    {
+     "fecha": "2026-12-01T15:05:19",
+     "tipo": "reemplazo",
+     "detalle": "La carpeta se abrió como una campaña nueva (PRY-B0DE338915): probablemente se restableció."
+    }
+   ],
+   "estado_registro": "reemplazada",
+   "nombre": "Natalia segundo cambio procesado",
+   "nombre_carpeta": "Natalia segundo cambio procesado",
+   "carpeta": "C:\\Users\\juand\\OneDrive\\Documentos\\Mineros\\Proyectos\\Camaras trampa\\TRAP_CAMERA_AI_VISION\\Natalia segundo cambio procesado",
+   "ruta_clave": "c:\\users\\juand\\onedrive\\documentos\\mineros\\proyectos\\camaras trampa\\trap_camera_ai_vision\\natalia segundo cambio procesado",
+   "proyecto_red": "",
+   "institucion": "",
+   "camaras": 12,
+   "ultima_apertura": "2026-12-01T14:50:10",
+   "etapas": {
+    "deteccion": {
+     "procesados": 19,
+     "pendientes": 168,
+     "camaras": 12,
+     "camaras_procesadas": 1,
+     "estado": "pendiente"
+    },
+    "revision": {
+     "pendientes": 19,
+     "total": 19,
+     "estado": "pendiente"
+    },
+    "identificacion": {
+     "pendientes": 64,
+     "estado": "pendiente"
+    }
+   },
+   "etapas_actualizado": "2026-12-01T14:52:00",
+   "restablecida": "2026-12-01T14:52:37",
+   "reemplazada_por": "PRY-B0DE338915"
+  },
+  {
+   "id": "PRY-B0DE338915",
+   "registrada": "2026-12-01T15:05:19",
+   "eventos": [
+    {
+     "fecha": "2026-12-01T15:05:19",
+     "tipo": "registro",
+     "detalle": "Campaña registrada al abrir la carpeta madre."
+    },
+    {
+     "fecha": "2026-12-01T15:05:51",
+     "tipo": "deteccion",
+     "detalle": "Detección: 6 archivos procesados en 1 de 13 cámaras."
+    },
+    {
+     "fecha": "2026-12-01T15:33:13",
+     "tipo": "revision",
+     "detalle": "Revisión al día."
+    },
+    {
+     "fecha": "2026-12-01T15:37:32",
+     "tipo": "identificacion",
+     "detalle": "Identificación de especies al día."
+    },
+    {
+     "fecha": "2026-12-04T08:50:57",
+     "tipo": "restablecer",
+     "detalle": "Carpeta restablecida a su estructura original; copia de la Analítica en C:\\Users\\juand\\OneDrive\\Documentos\\Mineros\\Proyectos\\Camaras trampa\\crAIX\\respaldos_restablecer\\Natalia segundo cambio procesado_analitica_20261204_085057.zip",
+     "copia": "C:\\Users\\juand\\OneDrive\\Documentos\\Mineros\\Proyectos\\Camaras trampa\\crAIX\\respaldos_restablecer\\Natalia segundo cambio procesado_analitica_20261204_085057.zip"
+    },
+    {
+     "fecha": "2026-12-04T08:51:05",
+     "tipo": "reemplazo",
+     "detalle": "La carpeta se abrió como una campaña nueva (PRY-608B19B2FF): probablemente se restableció."
+    }
+   ],
+   "estado_registro": "reemplazada",
+   "nombre": "Natalia segundo cambio procesado",
+   "nombre_carpeta": "Natalia segundo cambio procesado",
+   "carpeta": "C:\\Users\\juand\\OneDrive\\Documentos\\Mineros\\Proyectos\\Camaras trampa\\TRAP_CAMERA_AI_VISION\\Natalia segundo cambio procesado",
+   "ruta_clave": "c:\\users\\juand\\onedrive\\documentos\\mineros\\proyectos\\camaras trampa\\trap_camera_ai_vision\\natalia segundo cambio procesado",
+   "proyecto_red": "",
+   "institucion": "",
+   "camaras": 13,
+   "ultima_apertura": "2026-12-04T08:50:43",
+   "etapas": {
+    "deteccion": {
+     "procesados": 6,
+     "pendientes": 187,
+     "camaras": 13,
+     "camaras_procesadas": 1,
+     "estado": "pendiente"
+    },
+    "revision": {
+     "pendientes": 0,
+     "total": 6,
+     "estado": "al_dia"
+    },
+    "identificacion": {
+     "pendientes": 0,
+     "estado": "al_dia"
+    }
+   },
+   "etapas_actualizado": "2026-12-01T15:37:32",
+   "resumen": {
+    "periodo_desde": "2022-02-02T20:48:18-05:00",
+    "periodo_hasta": "2025-06-11T11:24:06-05:00",
+    "archivos": 193,
+    "archivos_con_animales": 2,
+    "camaras": 13,
+    "camaras_ubicadas": 1,
+    "camaras_con_fechas": 0,
+    "especies": [
+     "Pecari tajacu",
+     "Puma concolor"
+    ],
+    "n_especies": 2,
+    "encuentros": 2,
+    "dias_camara": null,
+    "registros_fuera_de_fechas": 0,
+    "version_datos": "f2690c485117",
+    "actualizado": "2026-12-01T15:39:18"
+   },
+   "restablecida": "2026-12-04T08:50:57",
+   "reemplazada_por": "PRY-608B19B2FF"
+  },
+  {
+   "id": "PRY-608B19B2FF",
+   "registrada": "2026-12-04T08:51:05",
+   "eventos": [
+    {
+     "fecha": "2026-12-04T08:51:05",
+     "tipo": "registro",
+     "detalle": "Campaña registrada al abrir la carpeta madre."
+    },
+    {
+     "fecha": "2026-12-04T08:56:02",
+     "tipo": "deteccion",
+     "detalle": "Detección: 32 archivos procesados en 2 de 13 cámaras."
+    },
+    {
+     "fecha": "2026-12-04T09:00:28",
+     "tipo": "revision",
+     "detalle": "Revisión al día."
+    },
+    {
+     "fecha": "2026-12-04T09:07:10",
+     "tipo": "identificacion",
+     "detalle": "Identificación de especies al día."
+    },
+    {
+     "fecha": "2026-12-04T09:24:22",
+     "tipo": "entrega",
+     "detalle": "Entrega SiB: 5 registros (encuentros), versión de datos 4e605b0ef038.",
+     "carpeta": "20261204_092421_sib",
+     "version_datos": "4e605b0ef038"
+    }
+   ],
+   "estado_registro": "activa",
+   "nombre": "Natalia segundo cambio procesado",
+   "nombre_carpeta": "Natalia segundo cambio procesado",
+   "carpeta": "C:\\Users\\juand\\OneDrive\\Documentos\\Mineros\\Proyectos\\Camaras trampa\\TRAP_CAMERA_AI_VISION\\Natalia segundo cambio procesado",
+   "ruta_clave": "c:\\users\\juand\\onedrive\\documentos\\mineros\\proyectos\\camaras trampa\\trap_camera_ai_vision\\natalia segundo cambio procesado",
+   "proyecto_red": "",
+   "institucion": "",
+   "camaras": 13,
+   "ultima_apertura": "2026-12-04T08:51:05",
+   "etapas": {
+    "deteccion": {
+     "procesados": 32,
+     "pendientes": 161,
+     "camaras": 13,
+     "camaras_procesadas": 2,
+     "estado": "pendiente"
+    },
+    "revision": {
+     "pendientes": 0,
+     "total": 32,
+     "estado": "al_dia"
+    },
+    "identificacion": {
+     "pendientes": 0,
+     "estado": "al_dia"
+    }
+   },
+   "etapas_actualizado": "2026-12-04T09:07:10",
+   "resumen": {
+    "periodo_desde": "2022-02-02T20:48:18-05:00",
+    "periodo_hasta": "2025-06-11T11:24:06-05:00",
+    "archivos": 193,
+    "archivos_con_animales": 19,
+    "camaras": 13,
+    "camaras_ubicadas": 10,
+    "camaras_con_fechas": 0,
+    "especies": [
+     "Dasyprocta punctata",
+     "Pecari tajacu",
+     "Procyon cancrivorus",
+     "Puma concolor"
+    ],
+    "n_especies": 4,
+    "encuentros": 5,
+    "dias_camara": null,
+    "registros_fuera_de_fechas": 0,
+    "version_datos": "4e605b0ef038",
+    "actualizado": "2026-12-04T09:14:23"
+   },
+   "informes": 0,
+   "entregas": 1
+  }
+ ]
+}

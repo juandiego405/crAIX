@@ -1,0 +1,91 @@
+# ============================================================
+# crAIX - Configuracion de la Etapa 1 (deteccion y separacion)
+# ============================================================
+# Las rutas relativas se resuelven desde la carpeta raiz del proyecto.
+# La carpeta madre con las camaras ya NO va aqui: se elige desde la interfaz.
+
+server:
+  host: "127.0.0.1"
+  port: 8765              # Si esta ocupado, se usa el siguiente libre
+  open_browser: true
+  preload_model: true     # Carga MegaDetector al abrir crAIX (Iniciar deteccion arranca de inmediato)
+  auto_exit_minutes: 3    # Sin pestañas abiertas y sin trabajo en curso, crAIX se cierra solo (0 = nunca)
+
+detector:
+  model_path: "models/md_v5a.0.0.pt"   # MegaDetector v5a
+  confidence_threshold: 0.5            # Confianza minima para aceptar una deteccion
+  force_cpu: false
+
+video:
+  extensions: [".mp4", ".mov", ".avi"]
+  initial_skip_rate: 3          # Analiza 1 de cada N frames al inicio
+  max_skip_rate: 15             # Salto maximo cuando no hay animales
+  frames_to_increase_skip: 3    # Frames vacios seguidos antes de aumentar el salto
+  detections_to_confirm: 2      # Detecciones de animal para confirmar el video
+  grace_period_seconds: 3       # Tiempo extra para buscar el mejor ROI tras confirmar (solo si count_individuals es false)
+  queue_size: 16
+  # Conteo de individuos: recorre el video completo, sigue a cada animal y guarda un recorte por animal.
+  count_individuals: true
+  track_max_gap_seconds: 1.5    # Tiempo maximo que un animal puede "desaparecer" y seguir siendo el mismo
+  track_min_hits: 2             # Cuadros minimos para aceptar un animal (descarta detecciones sueltas)
+  count_min_frames: 2           # El conteo debe verse en al menos N cuadros (evita cajas duplicadas)
+  dedupe_containment: 0.9       # Cajas casi contenidas en otra se toman como el mismo animal
+  count_stable_frames: 5        # Cuadros con el mismo numero de animales antes de acelerar
+  count_max_skip_rate: 15       # Salto maximo mientras el conteo no cambia (vuelve a 3 si cambia)
+  summary_track_step: 2         # Resumen: MegaDetector cada 2 cuadros para que el recuadro siga al animal (GPU)
+  summary_track_step_cpu: 4     # lo mismo sin GPU (mas lento)
+
+image:
+  extensions: [".jpg", ".jpeg", ".png"]
+  save_roi: true                # Tambien recorta el animal en imagenes
+
+roi:
+  scale_factor: 1.5             # Amplia el recorte alrededor de la caja
+
+preview:
+  # La vista en vivo muestra cada frame que analiza el modelo, apenas lo analiza.
+  max_width: 960                # Ancho de la imagen que se envia a la interfaz
+  jpeg_quality: 75
+
+output:
+  # Nombres de carpetas que se crean dentro de cada camara (compatibles con SpeciesNet)
+  detected_videos: "detected_videos"
+  no_animals_videos: "no_animals_videos"
+  detected_images: "detected_images"
+  no_animals_images: "no_animals_images"
+  roi_images: "ROI_animal_images"
+  detections_json: "video_detections.json"   # Contrato de entrada para la Etapa 2
+  summary_csv: "resumen_etapa1.csv"
+  logs_folder: "_craix_logs"
+  rejected_roi: "ROI_descartados"            # Recortes de videos que la revision humana paso a "sin animales"
+  review_log: "revision_humana.csv"          # Trazabilidad de la revision humana (no se edita a mano)
+
+monitoring:
+  resources: false              # Registra CPU/RAM/GPU en la carpeta de logs
+
+# Etapa 3: identificacion de especies con SpeciesNet (Google, licencia Apache 2.0)
+species:
+  model_dir: "models/speciesnet/v4.0.3a"   # info.json, clasificador .pt, etiquetas y taxonomia en espanol, geocerca
+  country: "COL"                # Pais por defecto para la geocerca (codigo ISO de 3 letras)
+  threshold: 0.65               # Confianza minima para aceptar una especie; si no, sube a genero/familia/orden
+  batch_size: 16
+  force_cpu: false
+  export_csv: "identificacion_especies.csv"
+  review_log: "revision_especies.csv"
+  local_names: "config/nombres_locales.csv"   # nombres locales (saino, guatin...) para la busqueda; editable
+  custom_species: "config/especies_agregadas.csv"   # especies agregadas a mano desde el diccionario de crAIX
+
+# Modulo de Analitica: mapa base y fuentes externas. Nada se consulta sin que la persona lo pida.
+analitica:
+  mapa:
+    proveedor: ""            # nombre del proveedor autorizado (vacio = esquema local sin mapa base)
+    url_teselas: ""          # p. ej. https://.../{z}/{x}/{y}.png?key={key}  ({key} sale de la variable de entorno)
+    atribucion: ""           # texto de atribucion exigido por el proveedor
+    variable_clave: ""       # nombre de la variable de entorno con la clave (nunca la clave aqui)
+    fecha_imagen: ""         # fecha de la imagen satelital si el proveedor la informa
+  uicn:
+    variable_token: "IUCN_API_TOKEN"
+    licencia_confirmada: false   # true solo con una licencia valida para uso empresarial (p. ej. IBAT)
+    permite_cache: false
+  species_plus:
+    variable_token: "SPECIESPLUS_TOKEN"

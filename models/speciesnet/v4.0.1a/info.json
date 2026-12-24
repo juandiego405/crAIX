@@ -1,0 +1,9 @@
+{
+  "version": "4.0.1a",
+  "type": "always_crop",
+  "classifier": "always_crop_99710272_22x8_v12_epoch_00148.pt",
+  "classifier_labels": "always_crop_99710272_22x8_v12_epoch_00148.labels_spanish.txt",
+  "taxonomy": "taxonomy_release_spanish.txt",
+  "geofence": "geofence_release.2025.02.27.0702.json",
+  "fuente": "Google SpeciesNet (github.com/google/cameratrapai), licencia Apache 2.0. Etiquetas y taxonomia con nombres comunes en espanol (adaptacion Mineros)."
+}

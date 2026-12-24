@@ -1,0 +1,83 @@
+﻿crAIX - Camaras trampa con IA
+Version 0.3.0
+Mineros Aluvial S.A.S. BIC - Ecosistemas y Desarrollo Tecnologico
+=====================================================================
+
+QUE HACE
+  Revisa los videos e imagenes de las camaras trampa, separa los que tienen
+  animales de los que no y recorta el animal para identificar la especie.
+  Incluye la revision humana: aprobar, corregir y deshacer, con trazabilidad.
+
+REQUISITOS DEL EQUIPO
+  - Windows 10 u 11 de 64 bits.
+  - Recomendado: tarjeta NVIDIA (RTX 3060 o superior) con el driver actualizado.
+    Sin tarjeta NVIDIA tambien funciona, pero mas lento.
+  - 16 GB de RAM y unos 10 GB libres en disco.
+  - No necesita internet ni instalar Python.
+
+INSTALACION EN OTRO PC
+  - Con instalador: copie JUNTOS crAIX_Setup_0.3.0.exe y todos los archivos
+    .bin que lo acompañan (es un solo instalador repartido en partes) y
+    ejecute el .exe. No pide permisos de administrador.
+  - Sin instalador: copie la carpeta crAIX completa a una carpeta propia
+    (por ejemplo Documentos\crAIX, no en Archivos de programa) y abra crAIX.exe.
+  - La primera vez Windows puede mostrar "Windows protegio su PC": pulse
+    "Mas informacion" y luego "Ejecutar de todas formas".
+  - Compruebe la instalacion con:  crAIX.exe --verificar
+
+COMO SE USA
+  1. Abra crAIX con el icono del ave en el Escritorio (o escriba "crAIX" en el
+     menu Inicio). Se abre en el navegador, sin ventana de consola.
+     MegaDetector se carga solo al abrir: arriba a la derecha dice
+     "MegaDetector listo" cuando ya puede iniciar la deteccion.
+     Para apagar crAIX use el boton redondo de la esquina superior derecha.
+     Si solo cierra el navegador, crAIX se apaga solo a los 3 minutos (nunca
+     mientras esta procesando).
+  2. Pestaña PROCESAR
+     - Carpeta madre: la carpeta que contiene una subcarpeta por camara
+       (por ejemplo OTMIN046, OTMIN047...), con videos e imagenes adentro.
+     - Elija las camaras y pulse "Procesar".
+  3. Pestaña REVISAR (se puede usar mientras procesa)
+     - Escriba su nombre de revisor.
+     - A = Aprobar   M = Mover a la otra carpeta   R = Reabrir   Z = Deshacer
+     - Flechas arriba/abajo = archivo anterior/siguiente.
+     - En los archivos con animales revise el campo "Individuos": crAIX propone
+       cuantos animales vio a la vez; corrijalo si hace falta antes de aprobar.
+     - Al pasar algo a "con animales", dibuje un recuadro sobre el animal
+       (Enter guarda, F usa el cuadro completo, Esc cancela).
+
+  4. Pestaña IDENTIFICAR ESPECIES
+     - SpeciesNet propone la especie de cada animal; acepte o corrija.
+  5. RESUMEN y ANALITICA
+     - Resultados por camara, mapa, especies, esfuerzo de muestreo y
+       exportaciones (plantilla SiB, Darwin Core, Camtrap DP, Timelapse, fotos
+       y videos con recuadros).
+
+QUE QUEDA EN CADA CAMARA
+  detected_videos / detected_images        con animales
+  no_animals_videos / no_animals_images    sin animales
+  people_videos / people_images            solo personas (sin animales)
+  ROI_animal_images                        un recorte por cada animal
+  ROI_descartados                          recortes que la revision descarto
+
+Y EN LA CARPETA MADRE
+  video_detections.json   datos para la identificacion de especies (no editar)
+  resumen_etapa1.csv      resumen por camara (abre en Excel)
+  revision_humana.csv     trazabilidad de la revision (abre en Excel)
+
+CONFIGURACION
+  config\settings.yaml (umbral de confianza, velocidad de analisis, etc.).
+  Cambie solo lo que le indique el equipo de Mineros.
+
+PRUEBA RAPIDA DE INSTALACION
+  En la carpeta de instalacion ejecute:  crAIX.exe --verificar
+  Revisa MegaDetector, SpeciesNet, la interfaz, el selector de carpetas y la
+  analitica. Debe terminar con "[OK] crAIX ... listo".
+
+AUTOR Y USO
+  Autor: Juan Diego Sanchez Cardona
+  Mineros Aluvial S.A.S. BIC - Ecosistemas y Desarrollo Tecnologico
+
+  Este programa es de uso libre, sin restricciones.
+  Los componentes de terceros que incluye (MegaDetector, YOLOv5, PyTorch, entre
+  otros) conservan sus propias licencias.

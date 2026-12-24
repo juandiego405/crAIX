@@ -1,0 +1,1247 @@
+[
+{
+"codigo": "AFG",
+"nombre": "Afganistán",
+"iso2": "af"
+},
+{
+"codigo": "ALB",
+"nombre": "Albania",
+"iso2": "al"
+},
+{
+"codigo": "DEU",
+"nombre": "Alemania",
+"iso2": "de"
+},
+{
+"codigo": "AND",
+"nombre": "Andorra",
+"iso2": "ad"
+},
+{
+"codigo": "AGO",
+"nombre": "Angola",
+"iso2": "ao"
+},
+{
+"codigo": "AIA",
+"nombre": "Anguila",
+"iso2": "ai"
+},
+{
+"codigo": "ATG",
+"nombre": "Antigua y Barbuda",
+"iso2": "ag"
+},
+{
+"codigo": "ATA",
+"nombre": "Antártida",
+"iso2": "aq"
+},
+{
+"codigo": "SAU",
+"nombre": "Arabia Saudí",
+"iso2": "sa"
+},
+{
+"codigo": "DZA",
+"nombre": "Argelia",
+"iso2": "dz"
+},
+{
+"codigo": "ARG",
+"nombre": "Argentina",
+"iso2": "ar"
+},
+{
+"codigo": "ARM",
+"nombre": "Armenia",
+"iso2": "am"
+},
+{
+"codigo": "ABW",
+"nombre": "Aruba",
+"iso2": "aw"
+},
+{
+"codigo": "AUS",
+"nombre": "Australia",
+"iso2": "au"
+},
+{
+"codigo": "AUT",
+"nombre": "Austria",
+"iso2": "at"
+},
+{
+"codigo": "AZE",
+"nombre": "Azerbaiyán",
+"iso2": "az"
+},
+{
+"codigo": "BHS",
+"nombre": "Bahamas",
+"iso2": "bs"
+},
+{
+"codigo": "BGD",
+"nombre": "Bangladés",
+"iso2": "bd"
+},
+{
+"codigo": "BRB",
+"nombre": "Barbados",
+"iso2": "bb"
+},
+{
+"codigo": "BHR",
+"nombre": "Baréin",
+"iso2": "bh"
+},
+{
+"codigo": "BLZ",
+"nombre": "Belice",
+"iso2": "bz"
+},
+{
+"codigo": "BEN",
+"nombre": "Benín",
+"iso2": "bj"
+},
+{
+"codigo": "BMU",
+"nombre": "Bermudas",
+"iso2": "bm"
+},
+{
+"codigo": "BLR",
+"nombre": "Bielorrusia",
+"iso2": "by"
+},
+{
+"codigo": "BOL",
+"nombre": "Bolivia",
+"iso2": "bo"
+},
+{
+"codigo": "BIH",
+"nombre": "Bosnia y Herzegovina",
+"iso2": "ba"
+},
+{
+"codigo": "BWA",
+"nombre": "Botsuana",
+"iso2": "bw"
+},
+{
+"codigo": "BRA",
+"nombre": "Brasil",
+"iso2": "br"
+},
+{
+"codigo": "BRN",
+"nombre": "Brunéi",
+"iso2": "bn"
+},
+{
+"codigo": "BGR",
+"nombre": "Bulgaria",
+"iso2": "bg"
+},
+{
+"codigo": "BFA",
+"nombre": "Burkina Faso",
+"iso2": "bf"
+},
+{
+"codigo": "BDI",
+"nombre": "Burundi",
+"iso2": "bi"
+},
+{
+"codigo": "BTN",
+"nombre": "Bután",
+"iso2": "bt"
+},
+{
+"codigo": "BEL",
+"nombre": "Bélgica",
+"iso2": "be"
+},
+{
+"codigo": "CPV",
+"nombre": "Cabo Verde",
+"iso2": "cv"
+},
+{
+"codigo": "KHM",
+"nombre": "Camboya",
+"iso2": "kh"
+},
+{
+"codigo": "CMR",
+"nombre": "Camerún",
+"iso2": "cm"
+},
+{
+"codigo": "CAN",
+"nombre": "Canadá",
+"iso2": "ca"
+},
+{
+"codigo": "BES",
+"nombre": "Caribe neerlandés",
+"iso2": "bq"
+},
+{
+"codigo": "QAT",
+"nombre": "Catar",
+"iso2": "qa"
+},
+{
+"codigo": "TCD",
+"nombre": "Chad",
+"iso2": "td"
+},
+{
+"codigo": "CZE",
+"nombre": "Chequia",
+"iso2": "cz"
+},
+{
+"codigo": "CHL",
+"nombre": "Chile",
+"iso2": "cl"
+},
+{
+"codigo": "CHN",
+"nombre": "China",
+"iso2": "cn"
+},
+{
+"codigo": "CYP",
+"nombre": "Chipre",
+"iso2": "cy"
+},
+{
+"codigo": "VAT",
+"nombre": "Ciudad del Vaticano",
+"iso2": "va"
+},
+{
+"codigo": "COL",
+"nombre": "Colombia",
+"iso2": "co"
+},
+{
+"codigo": "COM",
+"nombre": "Comoras",
+"iso2": "km"
+},
+{
+"codigo": "COG",
+"nombre": "Congo",
+"iso2": "cg"
+},
+{
+"codigo": "PRK",
+"nombre": "Corea del Norte",
+"iso2": "kp"
+},
+{
+"codigo": "KOR",
+"nombre": "Corea del Sur",
+"iso2": "kr"
+},
+{
+"codigo": "CRI",
+"nombre": "Costa Rica",
+"iso2": "cr"
+},
+{
+"codigo": "HRV",
+"nombre": "Croacia",
+"iso2": "hr"
+},
+{
+"codigo": "CUB",
+"nombre": "Cuba",
+"iso2": "cu"
+},
+{
+"codigo": "CUW",
+"nombre": "Curazao",
+"iso2": "cw"
+},
+{
+"codigo": "CIV",
+"nombre": "Côte d’Ivoire",
+"iso2": "ci"
+},
+{
+"codigo": "DNK",
+"nombre": "Dinamarca",
+"iso2": "dk"
+},
+{
+"codigo": "DMA",
+"nombre": "Dominica",
+"iso2": "dm"
+},
+{
+"codigo": "ECU",
+"nombre": "Ecuador",
+"iso2": "ec"
+},
+{
+"codigo": "EGY",
+"nombre": "Egipto",
+"iso2": "eg"
+},
+{
+"codigo": "SLV",
+"nombre": "El Salvador",
+"iso2": "sv"
+},
+{
+"codigo": "ARE",
+"nombre": "Emiratos Árabes Unidos",
+"iso2": "ae"
+},
+{
+"codigo": "ERI",
+"nombre": "Eritrea",
+"iso2": "er"
+},
+{
+"codigo": "SVK",
+"nombre": "Eslovaquia",
+"iso2": "sk"
+},
+{
+"codigo": "SVN",
+"nombre": "Eslovenia",
+"iso2": "si"
+},
+{
+"codigo": "ESP",
+"nombre": "España",
+"iso2": "es"
+},
+{
+"codigo": "USA",
+"nombre": "Estados Unidos",
+"iso2": "us"
+},
+{
+"codigo": "EST",
+"nombre": "Estonia",
+"iso2": "ee"
+},
+{
+"codigo": "SWZ",
+"nombre": "Esuatini",
+"iso2": "sz"
+},
+{
+"codigo": "ETH",
+"nombre": "Etiopía",
+"iso2": "et"
+},
+{
+"codigo": "PHL",
+"nombre": "Filipinas",
+"iso2": "ph"
+},
+{
+"codigo": "FIN",
+"nombre": "Finlandia",
+"iso2": "fi"
+},
+{
+"codigo": "FJI",
+"nombre": "Fiyi",
+"iso2": "fj"
+},
+{
+"codigo": "FRA",
+"nombre": "Francia",
+"iso2": "fr"
+},
+{
+"codigo": "GAB",
+"nombre": "Gabón",
+"iso2": "ga"
+},
+{
+"codigo": "GMB",
+"nombre": "Gambia",
+"iso2": "gm"
+},
+{
+"codigo": "GEO",
+"nombre": "Georgia",
+"iso2": "ge"
+},
+{
+"codigo": "GHA",
+"nombre": "Ghana",
+"iso2": "gh"
+},
+{
+"codigo": "GIB",
+"nombre": "Gibraltar",
+"iso2": "gi"
+},
+{
+"codigo": "GRD",
+"nombre": "Granada",
+"iso2": "gd"
+},
+{
+"codigo": "GRC",
+"nombre": "Grecia",
+"iso2": "gr"
+},
+{
+"codigo": "GRL",
+"nombre": "Groenlandia",
+"iso2": "gl"
+},
+{
+"codigo": "GLP",
+"nombre": "Guadalupe",
+"iso2": "gp"
+},
+{
+"codigo": "GUM",
+"nombre": "Guam",
+"iso2": "gu"
+},
+{
+"codigo": "GTM",
+"nombre": "Guatemala",
+"iso2": "gt"
+},
+{
+"codigo": "GUF",
+"nombre": "Guayana Francesa",
+"iso2": "gf"
+},
+{
+"codigo": "GGY",
+"nombre": "Guernesey",
+"iso2": "gg"
+},
+{
+"codigo": "GIN",
+"nombre": "Guinea",
+"iso2": "gn"
+},
+{
+"codigo": "GNQ",
+"nombre": "Guinea Ecuatorial",
+"iso2": "gq"
+},
+{
+"codigo": "GNB",
+"nombre": "Guinea-Bisáu",
+"iso2": "gw"
+},
+{
+"codigo": "GUY",
+"nombre": "Guyana",
+"iso2": "gy"
+},
+{
+"codigo": "HTI",
+"nombre": "Haití",
+"iso2": "ht"
+},
+{
+"codigo": "HND",
+"nombre": "Honduras",
+"iso2": "hn"
+},
+{
+"codigo": "HUN",
+"nombre": "Hungría",
+"iso2": "hu"
+},
+{
+"codigo": "IND",
+"nombre": "India",
+"iso2": "in"
+},
+{
+"codigo": "IDN",
+"nombre": "Indonesia",
+"iso2": "id"
+},
+{
+"codigo": "IRQ",
+"nombre": "Irak",
+"iso2": "iq"
+},
+{
+"codigo": "IRL",
+"nombre": "Irlanda",
+"iso2": "ie"
+},
+{
+"codigo": "IRN",
+"nombre": "Irán",
+"iso2": "ir"
+},
+{
+"codigo": "BVT",
+"nombre": "Isla Bouvet",
+"iso2": "bv"
+},
+{
+"codigo": "NFK",
+"nombre": "Isla Norfolk",
+"iso2": "nf"
+},
+{
+"codigo": "IMN",
+"nombre": "Isla de Man",
+"iso2": "im"
+},
+{
+"codigo": "CXR",
+"nombre": "Isla de Navidad",
+"iso2": "cx"
+},
+{
+"codigo": "ISL",
+"nombre": "Islandia",
+"iso2": "is"
+},
+{
+"codigo": "ALA",
+"nombre": "Islas Aland",
+"iso2": "ax"
+},
+{
+"codigo": "CYM",
+"nombre": "Islas Caimán",
+"iso2": "ky"
+},
+{
+"codigo": "CCK",
+"nombre": "Islas Cocos",
+"iso2": "cc"
+},
+{
+"codigo": "COK",
+"nombre": "Islas Cook",
+"iso2": "ck"
+},
+{
+"codigo": "FRO",
+"nombre": "Islas Feroe",
+"iso2": "fo"
+},
+{
+"codigo": "SGS",
+"nombre": "Islas Georgia del Sur y Sandwich del Sur",
+"iso2": "gs"
+},
+{
+"codigo": "HMD",
+"nombre": "Islas Heard y McDonald",
+"iso2": "hm"
+},
+{
+"codigo": "FLK",
+"nombre": "Islas Malvinas",
+"iso2": "fk"
+},
+{
+"codigo": "MNP",
+"nombre": "Islas Marianas del Norte",
+"iso2": "mp"
+},
+{
+"codigo": "MHL",
+"nombre": "Islas Marshall",
+"iso2": "mh"
+},
+{
+"codigo": "PCN",
+"nombre": "Islas Pitcairn",
+"iso2": "pn"
+},
+{
+"codigo": "SLB",
+"nombre": "Islas Salomón",
+"iso2": "sb"
+},
+{
+"codigo": "TCA",
+"nombre": "Islas Turcas y Caicos",
+"iso2": "tc"
+},
+{
+"codigo": "VGB",
+"nombre": "Islas Vírgenes Británicas",
+"iso2": "vg"
+},
+{
+"codigo": "VIR",
+"nombre": "Islas Vírgenes de EE. UU.",
+"iso2": "vi"
+},
+{
+"codigo": "UMI",
+"nombre": "Islas menores alejadas de EE. UU.",
+"iso2": "um"
+},
+{
+"codigo": "ISR",
+"nombre": "Israel",
+"iso2": "il"
+},
+{
+"codigo": "ITA",
+"nombre": "Italia",
+"iso2": "it"
+},
+{
+"codigo": "JAM",
+"nombre": "Jamaica",
+"iso2": "jm"
+},
+{
+"codigo": "JPN",
+"nombre": "Japón",
+"iso2": "jp"
+},
+{
+"codigo": "JEY",
+"nombre": "Jersey",
+"iso2": "je"
+},
+{
+"codigo": "JOR",
+"nombre": "Jordania",
+"iso2": "jo"
+},
+{
+"codigo": "KAZ",
+"nombre": "Kazajistán",
+"iso2": "kz"
+},
+{
+"codigo": "KEN",
+"nombre": "Kenia",
+"iso2": "ke"
+},
+{
+"codigo": "KGZ",
+"nombre": "Kirguistán",
+"iso2": "kg"
+},
+{
+"codigo": "KIR",
+"nombre": "Kiribati",
+"iso2": "ki"
+},
+{
+"codigo": "KWT",
+"nombre": "Kuwait",
+"iso2": "kw"
+},
+{
+"codigo": "LAO",
+"nombre": "Laos",
+"iso2": "la"
+},
+{
+"codigo": "LSO",
+"nombre": "Lesoto",
+"iso2": "ls"
+},
+{
+"codigo": "LVA",
+"nombre": "Letonia",
+"iso2": "lv"
+},
+{
+"codigo": "LBR",
+"nombre": "Liberia",
+"iso2": "lr"
+},
+{
+"codigo": "LBY",
+"nombre": "Libia",
+"iso2": "ly"
+},
+{
+"codigo": "LIE",
+"nombre": "Liechtenstein",
+"iso2": "li"
+},
+{
+"codigo": "LTU",
+"nombre": "Lituania",
+"iso2": "lt"
+},
+{
+"codigo": "LUX",
+"nombre": "Luxemburgo",
+"iso2": "lu"
+},
+{
+"codigo": "LBN",
+"nombre": "Líbano",
+"iso2": "lb"
+},
+{
+"codigo": "MKD",
+"nombre": "Macedonia del Norte",
+"iso2": "mk"
+},
+{
+"codigo": "MDG",
+"nombre": "Madagascar",
+"iso2": "mg"
+},
+{
+"codigo": "MYS",
+"nombre": "Malasia",
+"iso2": "my"
+},
+{
+"codigo": "MWI",
+"nombre": "Malaui",
+"iso2": "mw"
+},
+{
+"codigo": "MDV",
+"nombre": "Maldivas",
+"iso2": "mv"
+},
+{
+"codigo": "MLI",
+"nombre": "Mali",
+"iso2": "ml"
+},
+{
+"codigo": "MLT",
+"nombre": "Malta",
+"iso2": "mt"
+},
+{
+"codigo": "MAR",
+"nombre": "Marruecos",
+"iso2": "ma"
+},
+{
+"codigo": "MTQ",
+"nombre": "Martinica",
+"iso2": "mq"
+},
+{
+"codigo": "MUS",
+"nombre": "Mauricio",
+"iso2": "mu"
+},
+{
+"codigo": "MRT",
+"nombre": "Mauritania",
+"iso2": "mr"
+},
+{
+"codigo": "MYT",
+"nombre": "Mayotte",
+"iso2": "yt"
+},
+{
+"codigo": "FSM",
+"nombre": "Micronesia",
+"iso2": "fm"
+},
+{
+"codigo": "MDA",
+"nombre": "Moldavia",
+"iso2": "md"
+},
+{
+"codigo": "MNG",
+"nombre": "Mongolia",
+"iso2": "mn"
+},
+{
+"codigo": "MNE",
+"nombre": "Montenegro",
+"iso2": "me"
+},
+{
+"codigo": "MSR",
+"nombre": "Montserrat",
+"iso2": "ms"
+},
+{
+"codigo": "MOZ",
+"nombre": "Mozambique",
+"iso2": "mz"
+},
+{
+"codigo": "MMR",
+"nombre": "Myanmar (Birmania)",
+"iso2": "mm"
+},
+{
+"codigo": "MEX",
+"nombre": "México",
+"iso2": "mx"
+},
+{
+"codigo": "MCO",
+"nombre": "Mónaco",
+"iso2": "mc"
+},
+{
+"codigo": "NAM",
+"nombre": "Namibia",
+"iso2": "na"
+},
+{
+"codigo": "NRU",
+"nombre": "Nauru",
+"iso2": "nr"
+},
+{
+"codigo": "NPL",
+"nombre": "Nepal",
+"iso2": "np"
+},
+{
+"codigo": "NIC",
+"nombre": "Nicaragua",
+"iso2": "ni"
+},
+{
+"codigo": "NGA",
+"nombre": "Nigeria",
+"iso2": "ng"
+},
+{
+"codigo": "NIU",
+"nombre": "Niue",
+"iso2": "nu"
+},
+{
+"codigo": "NOR",
+"nombre": "Noruega",
+"iso2": "no"
+},
+{
+"codigo": "NCL",
+"nombre": "Nueva Caledonia",
+"iso2": "nc"
+},
+{
+"codigo": "NZL",
+"nombre": "Nueva Zelanda",
+"iso2": "nz"
+},
+{
+"codigo": "NER",
+"nombre": "Níger",
+"iso2": "ne"
+},
+{
+"codigo": "OMN",
+"nombre": "Omán",
+"iso2": "om"
+},
+{
+"codigo": "PAK",
+"nombre": "Pakistán",
+"iso2": "pk"
+},
+{
+"codigo": "PLW",
+"nombre": "Palaos",
+"iso2": "pw"
+},
+{
+"codigo": "PAN",
+"nombre": "Panamá",
+"iso2": "pa"
+},
+{
+"codigo": "PNG",
+"nombre": "Papúa Nueva Guinea",
+"iso2": "pg"
+},
+{
+"codigo": "PRY",
+"nombre": "Paraguay",
+"iso2": "py"
+},
+{
+"codigo": "NLD",
+"nombre": "Países Bajos",
+"iso2": "nl"
+},
+{
+"codigo": "PER",
+"nombre": "Perú",
+"iso2": "pe"
+},
+{
+"codigo": "PYF",
+"nombre": "Polinesia Francesa",
+"iso2": "pf"
+},
+{
+"codigo": "POL",
+"nombre": "Polonia",
+"iso2": "pl"
+},
+{
+"codigo": "PRT",
+"nombre": "Portugal",
+"iso2": "pt"
+},
+{
+"codigo": "PRI",
+"nombre": "Puerto Rico",
+"iso2": "pr"
+},
+{
+"codigo": "HKG",
+"nombre": "RAE de Hong Kong (China)",
+"iso2": "hk"
+},
+{
+"codigo": "MAC",
+"nombre": "RAE de Macao (China)",
+"iso2": "mo"
+},
+{
+"codigo": "GBR",
+"nombre": "Reino Unido",
+"iso2": "gb"
+},
+{
+"codigo": "CAF",
+"nombre": "República Centroafricana",
+"iso2": "cf"
+},
+{
+"codigo": "COD",
+"nombre": "República Democrática del Congo",
+"iso2": "cd"
+},
+{
+"codigo": "DOM",
+"nombre": "República Dominicana",
+"iso2": "do"
+},
+{
+"codigo": "REU",
+"nombre": "Reunión",
+"iso2": "re"
+},
+{
+"codigo": "RWA",
+"nombre": "Ruanda",
+"iso2": "rw"
+},
+{
+"codigo": "ROU",
+"nombre": "Rumanía",
+"iso2": "ro"
+},
+{
+"codigo": "RUS",
+"nombre": "Rusia",
+"iso2": "ru"
+},
+{
+"codigo": "WSM",
+"nombre": "Samoa",
+"iso2": "ws"
+},
+{
+"codigo": "ASM",
+"nombre": "Samoa Americana",
+"iso2": "as"
+},
+{
+"codigo": "BLM",
+"nombre": "San Bartolomé",
+"iso2": "bl"
+},
+{
+"codigo": "KNA",
+"nombre": "San Cristóbal y Nieves",
+"iso2": "kn"
+},
+{
+"codigo": "SMR",
+"nombre": "San Marino",
+"iso2": "sm"
+},
+{
+"codigo": "MAF",
+"nombre": "San Martín",
+"iso2": "mf"
+},
+{
+"codigo": "SPM",
+"nombre": "San Pedro y Miquelón",
+"iso2": "pm"
+},
+{
+"codigo": "VCT",
+"nombre": "San Vicente y las Granadinas",
+"iso2": "vc"
+},
+{
+"codigo": "SHN",
+"nombre": "Santa Elena",
+"iso2": "sh"
+},
+{
+"codigo": "LCA",
+"nombre": "Santa Lucía",
+"iso2": "lc"
+},
+{
+"codigo": "STP",
+"nombre": "Santo Tomé y Príncipe",
+"iso2": "st"
+},
+{
+"codigo": "SEN",
+"nombre": "Senegal",
+"iso2": "sn"
+},
+{
+"codigo": "SRB",
+"nombre": "Serbia",
+"iso2": "rs"
+},
+{
+"codigo": "SYC",
+"nombre": "Seychelles",
+"iso2": "sc"
+},
+{
+"codigo": "SLE",
+"nombre": "Sierra Leona",
+"iso2": "sl"
+},
+{
+"codigo": "SGP",
+"nombre": "Singapur",
+"iso2": "sg"
+},
+{
+"codigo": "SXM",
+"nombre": "Sint Maarten",
+"iso2": "sx"
+},
+{
+"codigo": "SYR",
+"nombre": "Siria",
+"iso2": "sy"
+},
+{
+"codigo": "SOM",
+"nombre": "Somalia",
+"iso2": "so"
+},
+{
+"codigo": "LKA",
+"nombre": "Sri Lanka",
+"iso2": "lk"
+},
+{
+"codigo": "ZAF",
+"nombre": "Sudáfrica",
+"iso2": "za"
+},
+{
+"codigo": "SDN",
+"nombre": "Sudán",
+"iso2": "sd"
+},
+{
+"codigo": "SSD",
+"nombre": "Sudán del Sur",
+"iso2": "ss"
+},
+{
+"codigo": "SWE",
+"nombre": "Suecia",
+"iso2": "se"
+},
+{
+"codigo": "CHE",
+"nombre": "Suiza",
+"iso2": "ch"
+},
+{
+"codigo": "SUR",
+"nombre": "Surinam",
+"iso2": "sr"
+},
+{
+"codigo": "SJM",
+"nombre": "Svalbard y Jan Mayen",
+"iso2": "sj"
+},
+{
+"codigo": "ESH",
+"nombre": "Sáhara Occidental",
+"iso2": "eh"
+},
+{
+"codigo": "THA",
+"nombre": "Tailandia",
+"iso2": "th"
+},
+{
+"codigo": "TWN",
+"nombre": "Taiwán",
+"iso2": "tw"
+},
+{
+"codigo": "TZA",
+"nombre": "Tanzania",
+"iso2": "tz"
+},
+{
+"codigo": "TJK",
+"nombre": "Tayikistán",
+"iso2": "tj"
+},
+{
+"codigo": "IOT",
+"nombre": "Territorio Británico del Océano Índico",
+"iso2": "io"
+},
+{
+"codigo": "ATF",
+"nombre": "Territorios Australes Franceses",
+"iso2": "tf"
+},
+{
+"codigo": "PSE",
+"nombre": "Territorios Palestinos",
+"iso2": "ps"
+},
+{
+"codigo": "TLS",
+"nombre": "Timor-Leste",
+"iso2": "tl"
+},
+{
+"codigo": "TGO",
+"nombre": "Togo",
+"iso2": "tg"
+},
+{
+"codigo": "TKL",
+"nombre": "Tokelau",
+"iso2": "tk"
+},
+{
+"codigo": "TON",
+"nombre": "Tonga",
+"iso2": "to"
+},
+{
+"codigo": "TTO",
+"nombre": "Trinidad y Tobago",
+"iso2": "tt"
+},
+{
+"codigo": "TKM",
+"nombre": "Turkmenistán",
+"iso2": "tm"
+},
+{
+"codigo": "TUR",
+"nombre": "Turquía",
+"iso2": "tr"
+},
+{
+"codigo": "TUV",
+"nombre": "Tuvalu",
+"iso2": "tv"
+},
+{
+"codigo": "TUN",
+"nombre": "Túnez",
+"iso2": "tn"
+},
+{
+"codigo": "UKR",
+"nombre": "Ucrania",
+"iso2": "ua"
+},
+{
+"codigo": "UGA",
+"nombre": "Uganda",
+"iso2": "ug"
+},
+{
+"codigo": "URY",
+"nombre": "Uruguay",
+"iso2": "uy"
+},
+{
+"codigo": "UZB",
+"nombre": "Uzbekistán",
+"iso2": "uz"
+},
+{
+"codigo": "VUT",
+"nombre": "Vanuatu",
+"iso2": "vu"
+},
+{
+"codigo": "VEN",
+"nombre": "Venezuela",
+"iso2": "ve"
+},
+{
+"codigo": "VNM",
+"nombre": "Vietnam",
+"iso2": "vn"
+},
+{
+"codigo": "WLF",
+"nombre": "Wallis y Futuna",
+"iso2": "wf"
+},
+{
+"codigo": "YEM",
+"nombre": "Yemen",
+"iso2": "ye"
+},
+{
+"codigo": "DJI",
+"nombre": "Yibuti",
+"iso2": "dj"
+},
+{
+"codigo": "ZMB",
+"nombre": "Zambia",
+"iso2": "zm"
+},
+{
+"codigo": "ZWE",
+"nombre": "Zimbabue",
+"iso2": "zw"
+}
+]

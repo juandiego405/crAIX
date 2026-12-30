@@ -81,3 +81,7 @@ AUTOR Y USO
   Este programa es de uso libre, sin restricciones.
   Los componentes de terceros que incluye (MegaDetector, YOLOv5, PyTorch, entre
   otros) conservan sus propias licencias.
+
+LICENCIA
+  crAIX es software libre, licencia GPL-3.0 o posterior (vea LICENSE.txt). Se ofrece sin garantía.
+  Código fuente: https://github.com/juandiego405/crAIX

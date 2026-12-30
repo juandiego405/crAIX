@@ -4,7 +4,7 @@
 
 Software local para revisar los videos e imágenes de las cámaras trampa. Separa lo que tiene animales de lo
 que no y recorta el animal (ROI) para la identificación de especie.
-Autor: Juan Diego Sánchez Cardona — Mineros Aluvial S.A.S. BIC, Ecosistemas y Desarrollo Tecnológico. Uso libre.
+Autor: Juan Diego Sánchez Cardona — Mineros Aluvial S.A.S. BIC, Ecosistemas y Desarrollo Tecnológico. Código abierto, licencia [GPL-3.0](LICENSE).
 
 > **Versión 0.1: Etapa 1 (detección y separación).** La Etapa 2 (SpeciesNet) se sigue ejecutando con
 > `SpeciesClassifier.exe` mientras se integra a este proyecto.
@@ -336,3 +336,24 @@ esa carpeta (`_craix_analitica`: campaña, ubicaciones, instalaciones, reportes 
 estructura original: solo las carpetas de cámara con sus videos e imágenes. Antes de borrar la Analítica guarda una
 copia comprimida fuera de la carpeta de datos, en `crAIX\respaldos_restablecer`. Los videos e imágenes originales nunca se borran. Antes de hacer cambios muestra la lista de lo que va a borrar.
 Úselo solo sobre copias de prueba, no sobre una carpeta de producción ya validada.
+
+## Licencia
+
+Copyright (C) 2026 Juan Diego Sánchez Cardona.
+
+crAIX es software libre bajo la [Licencia Pública General de GNU, versión 3](LICENSE) o posterior (`GPL-3.0-or-later`). Se puede usar,
+estudiar, modificar y compartir, también con fines comerciales. Quien distribuya una versión modificada debe entregar su código con esta misma
+licencia. Se ofrece sin garantía.
+
+Componentes de terceros, cada uno con su propia licencia:
+
+| Componente | Licencia |
+|---|---|
+| MegaDetector | MIT |
+| YOLOv5 (lo usa MegaDetector) | GPL-3.0 |
+| SpeciesNet | Apache 2.0 |
+| Leaflet, markercluster, highlight.js, xterm.js, banderas, tipografía Inter | El archivo `LICENSE` de cada carpeta en `src/craix/api/static/vendor` |
+| Municipios DIVIPOLA | `src/craix/ecology/data/LICENSE-divipola.txt` |
+| Canto del paujil (Christoph Moning, iNaturalist 157636960) | CC BY 4.0, recortado y filtrado |
+
+Los nombres y logos de crAIX, Mineros, Claude y ChatGPT son de sus titulares; la licencia del código no da derechos sobre esas marcas.

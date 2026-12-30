@@ -69,6 +69,7 @@ copy /y "models\md_v5a.0.0.pt" "%DIST%\crAIX\models\" >nul
 rem Solo la version de SpeciesNet en uso (las anteriores quedan en este equipo para volver atras)
 xcopy /e /i /y /q "models\speciesnet\%SPECIESNET%" "%DIST%\crAIX\models\speciesnet\%SPECIESNET%" >nul
 copy /y "packaging\LEEME.txt" "%DIST%\crAIX\" >nul
+copy /y "LICENSE" "%DIST%\crAIX\LICENSE.txt" >nul
 if not exist "%DIST%\crAIX\models\speciesnet\%SPECIESNET%\info.json" (
     echo [ERROR] No se copio SpeciesNet. & pause & exit /b 1
 )

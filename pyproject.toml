@@ -7,7 +7,7 @@ name = "craix"
 version = "0.3.0"
 description = "crAIX - clasificacion de camaras trampa con IA (Mineros)"
 readme = "README.md"
-license = { text = "PolyForm-Noncommercial-1.0.0" }
+license = { text = "GPL-3.0-or-later" }
 authors = [{ name = "Juan Diego Sanchez Cardona" }]
 requires-python = ">=3.10,<3.13"
 dependencies = [

@@ -78,11 +78,10 @@ AUTOR Y USO
   Autor: Juan Diego Sanchez Cardona
   Mineros Aluvial S.A.S. BIC - Ecosistemas y Desarrollo Tecnologico
 
-  Las condiciones de uso estan en LICENCIA, abajo.
+  Este programa es de uso libre; las condiciones estan en LICENCIA, abajo.
   Los componentes de terceros que incluye (MegaDetector, YOLOv5, PyTorch, entre
   otros) conservan sus propias licencias.
 
 LICENCIA
-  Codigo de crAIX: PolyForm Noncommercial 1.0.0 (vea LICENCIA.txt). Gratis para fines no comerciales;
-  no se puede vender ni usar con fines comerciales sin permiso escrito del autor. Sin garantia.
+  crAIX es software libre, licencia GPL-3.0 o posterior (vea LICENSE.txt). Se ofrece sin garantía.
   Código fuente: https://github.com/juandiego405/crAIX

@@ -14,7 +14,7 @@ from ..logging_setup import CallbackHandler, add_file_handler, get_logger, remov
 from ..storage.folders import FolderManager
 from .resources import ResourceMonitor
 from .stage1 import Stage1Runner
-from .state import JobState
+from .state import CameraProgress, JobState
 
 logger = get_logger(__name__)
 
@@ -66,6 +66,32 @@ class JobManager:
     def model_loaded(self) -> bool:
         return self._detector is not None
 
+    def device_name(self) -> str:
+        return getattr(self._detector, "device_name", "") if self._detector else ""
+
+    # ------------------------------------------------------------------ lo que se ve en «Procesar»
+    # El reanalisis de un agente no es un trabajo de la Etapa 1, pero la persona lo sigue en la misma pantalla.
+    _shown: JobState | None = None
+    _shown_cancel = None
+
+    def show(self, state: JobState, cancel) -> JobState:
+        self._shown, self._shown_cancel = state, cancel
+        return state
+
+    def unshow(self, state: JobState) -> None:
+        if self._shown is state:
+            self._shown = self._shown_cancel = None
+
+    @property
+    def visible(self) -> JobState | None:
+        return self._job if self.is_running() or self._shown is None else self._shown
+
+    def cancel_visible(self) -> bool:
+        if not self.is_running() and self._shown_cancel:
+            self._shown_cancel()
+            return True
+        return self.cancel()
+
     # ------------------------------------------------------------------ trabajos
     @property
     def current(self) -> JobState | None:
@@ -87,6 +113,8 @@ class JobManager:
 
         self._cancel = threading.Event()
         self._job = JobState(job_id=uuid.uuid4().hex[:8], data_folder=str(folder))
+        # Las camaras se saben desde ya: cargar el modelo puede tardar un minuto y la pantalla debe marcar las correctas.
+        self._job.cameras = [CameraProgress(name=c.name, videos_total=len(c.pending_videos), images_total=len(c.pending_images)) for c in selected]
         job, cancel = self._job, self._cancel
 
         def worker():

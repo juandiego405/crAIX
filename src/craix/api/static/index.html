@@ -18,6 +18,7 @@
       document.documentElement.setAttribute("data-theme", t);
     })();
   </script>
+<link rel="stylesheet" href="/static/visor.css">
 </head>
 <body>
 <header class="topbar">
@@ -34,6 +35,7 @@
       <span id="timeChipTxt">Tiempo humano</span>
     </button>
     <div class="env" id="env">Conectando…</div>
+    <button type="button" class="theme-btn agent-link" id="chatBtn" title="Abrir el agente" aria-expanded="false" aria-controls="chatDock"><svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 6V3.6M2.6 11v3M21.4 11v3"/><rect x="4.8" y="6" width="14.4" height="12.4" rx="5"/><path d="M9.5 14.7c1.5 1.1 3.5 1.1 5 0"/></g><g fill="currentColor"><circle cx="12" cy="2.7" r="1.4"/><circle cx="9.2" cy="11.2" r="1.35"/><circle cx="14.8" cy="11.2" r="1.35"/></g></svg>Agente<i id="agentCount" hidden></i></button>
     <button type="button" class="theme-btn" id="themeBtn" title="Cambiar a modo oscuro" aria-label="Cambiar entre modo claro y oscuro">
       <svg class="sun" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6"/></g></svg>
       <svg class="moon" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>
@@ -43,6 +45,7 @@
     </button>
   </div>
 </header>
+<aside class="chat-dock" id="chatDock" aria-label="Agente" hidden></aside>
 <div class="closed-cover" id="closedCover" hidden>
   <div class="closed-card">
     <img src="/static/craix_ave.png" alt="">
@@ -57,6 +60,7 @@
     <symbol id="i-gear" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></g></symbol>
     <symbol id="i-user" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></g></symbol>
     <symbol id="i-search" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></g></symbol>
+    <symbol id="i-robot" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 6V3.6M2.6 11v3M21.4 11v3"/><rect x="4.8" y="6" width="14.4" height="12.4" rx="5"/><path d="M9.5 14.7c1.5 1.1 3.5 1.1 5 0"/></g><g fill="currentColor"><circle cx="12" cy="2.7" r="1.4"/><circle cx="9.2" cy="11.2" r="1.35"/><circle cx="14.8" cy="11.2" r="1.35"/></g></symbol>
     <symbol id="i-plus" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" d="M12 5v14M5 12h14"/></symbol>
     <symbol id="i-book" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2zM4 21V5M8 7h7"/></symbol>
     <symbol id="i-download" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" d="M12 4v11m-5-5 5 5 5-5M5 20h14"/></symbol>
@@ -85,6 +89,7 @@
   <button class="job-pill" id="jobPill" hidden title="Ver el procesamiento">
     <span class="pulse"></span><span id="jobPillText">Procesando</span>
   </button>
+  <button class="job-stop" id="jobStop" hidden title="Detener el proceso"><i></i>Detener</button>
 </nav>
 
 <main class="layout" id="viewProcess">
@@ -94,9 +99,8 @@
       <div class="step-n">1</div>
       <div class="step-body">
         <h2>Carpeta madre</h2>
-        <p class="hint">La carpeta que contiene una subcarpeta por cámara (OTMIN046, OTMIN047…).</p>
         <div class="folder-row">
-          <input id="folderInput" type="text" placeholder="C:\…\Cambio de cámaras" spellcheck="false">
+          <input id="folderInput" type="text" title="La carpeta que tiene una subcarpeta por cámara" placeholder="C:\…\Cambio de cámaras" spellcheck="false">
           <button class="btn icon" id="scanBtn" title="Actualizar: volver a leer las cámaras y sus pendientes"><svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" d="M20 11a8 8 0 0 0-14.3-4.9M4 4v4h4M4 13a8 8 0 0 0 14.3 4.9M20 20v-4h-4"/></svg></button>
           <button class="btn secondary" id="browseBtn" title="Buscar carpeta">Examinar…</button>
         </div>
@@ -128,11 +132,9 @@
         </button>
         <label class="toggle"><input type="checkbox" id="previewToggle" checked> Mostrar vista en vivo</label>
         <div class="actions">
-          <button class="btn primary" id="startBtn" disabled>Seleccione una carpeta</button>
+          <button class="btn primary" id="startBtn" title="Separa los archivos de cada cámara: con animales, vacíos y con personas" disabled>Seleccione una carpeta</button>
           <button class="btn danger" id="cancelBtn" hidden>Detener</button>
         </div>
-        <p class="hint small">Los archivos se mueven a <code>detected_*</code> (con animales), <code>no_animals_*</code> (vacíos) o <code>people_*</code> (solo personas) dentro de cada cámara.
-          Si se detiene, puede volver a iniciar: continúa con lo pendiente.</p>
       </div>
     </div>
   </section>
@@ -155,15 +157,13 @@
           <img src="/static/craix_ave.png" alt="" class="hero-bird">
           <div class="hero-txt">
             <h2>Prepara la detección de animales</h2>
-            <p class="hero-lead">MegaDetector separa los videos y fotos con animales de los vacíos. Aquí verás cada archivo mientras se analiza.</p>
             <ol class="hero-steps">
-              <li><span>1</span><div><b>Elige la carpeta madre</b><small>La que tiene una subcarpeta por cámara (OTMIN046, OTMIN047…).</small></div></li>
-              <li><span>2</span><div><b>Selecciona las cámaras</b><small>Solo se procesan los archivos pendientes de las cámaras marcadas.</small></div></li>
-              <li><span>3</span><div><b>Inicia la detección</b><small>Puedes detenerla y continuar después con lo que falte.</small></div></li>
+              <li><span>1</span><div><b>Elige la carpeta madre</b></div></li>
+              <li><span>2</span><div><b>Selecciona las cámaras</b></div></li>
+              <li><span>3</span><div><b>Inicia la detección</b></div></li>
             </ol>
             <button type="button" class="btn approve hero-btn" id="heroBrowse"><svg class="ic"><use href="#i-folder"/></svg>Elegir carpeta madre →</button>
             <p class="hero-tip"></p>
-            <p class="hero-note">ⓘ Después revisarás lo que separó el modelo en «Revisar».</p>
           </div>
         </div>
         <div class="viewer-empty hero-empty is-done" id="viewerDone" hidden></div>
@@ -449,11 +449,10 @@
             <h2>Prepara la identificación de especies</h2>
             <p class="hero-lead" id="spHeroLead">Revisa el país y el umbral antes de comenzar.</p>
             <ol class="hero-steps">
-              <li><span>1</span><div><b>Configura el país y las cámaras</b><small>Define el país de operación, el umbral de confianza y las cámaras a identificar.</small></div></li>
-              <li><span>2</span><div><b>Ejecuta la clasificación automática</b><small>SpeciesNet propone una especie para cada recorte; después verificas cada individuo.</small></div></li>
+              <li><span>1</span><div><b>Configura el país y las cámaras</b></div></li>
+              <li><span>2</span><div><b>Ejecuta la clasificación automática</b></div></li>
             </ol>
             <button type="button" class="btn approve hero-btn" id="spHeroBtn" data-act="sp-config"><svg class="ic"><use href="#i-gear"/></svg>Configurar identificación →</button>
-            <p class="hero-note">ⓘ La clasificación automática no sustituye tu verificación.</p>
           </div>
         </div>
       </div>
@@ -983,6 +982,10 @@
 <script src="/static/celebrate.js"></script>
 <script src="/static/app.js"></script>
 <script src="/static/species.js"></script>
+<script src="/static/chatdock.js"></script>
+<script src="/static/visor.js"></script>
+<script src="/static/agentlive.js"></script>
+<script src="/static/repaso.js"></script>
 <script src="/static/summary.js"></script>
 <script src="/static/analytics.js"></script>
 <script src="/static/vendor/leaflet/leaflet.js"></script>

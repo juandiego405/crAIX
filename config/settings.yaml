@@ -13,7 +13,7 @@ server:
 
 detector:
   model_path: "models/md_v5a.0.0.pt"   # MegaDetector v5a
-  confidence_threshold: 0.5            # Confianza minima para aceptar una deteccion
+  confidence_threshold: 0.5   # Confianza minima para aceptar una deteccion
   force_cpu: false
 
 video:
@@ -67,13 +67,53 @@ monitoring:
 species:
   model_dir: "models/speciesnet/v4.0.3a"   # info.json, clasificador .pt, etiquetas y taxonomia en espanol, geocerca
   country: "COL"                # Pais por defecto para la geocerca (codigo ISO de 3 letras)
-  threshold: 0.65               # Confianza minima para aceptar una especie; si no, sube a genero/familia/orden
+  threshold: 0.4   # Confianza minima para aceptar una especie; si no, sube a genero/familia/orden
   batch_size: 16
   force_cpu: false
   export_csv: "identificacion_especies.csv"
   review_log: "revision_especies.csv"
   local_names: "config/nombres_locales.csv"   # nombres locales (saino, guatin...) para la busqueda; editable
   custom_species: "config/especies_agregadas.csv"   # especies agregadas a mano desde el diccionario de crAIX
+
+# Agentes de IA por MCP (opcional). crAIX funciona igual sin esto; ver docs/mcp.md
+agente:
+  modo: propuesta               # consulta | propuesta | ejecucion (tambien se cambia en http://127.0.0.1:8765/agente)
+  auto_aprobar: []              # solo en modo ejecucion: tipos NO criticos que no esperan a una persona, p. ej. [recorte]
+  umbral_masivo: 20             # aprobar mas archivos que esto de una vez siempre exige una persona
+  personas: proteger            # proteger: no envia people_*, difumina personas | difuminar: difumina en todo | permitir
+  imagen_max: 1280              # ancho maximo de las imagenes que se envian al agente
+  jpeg_calidad: 80
+  muestreo_aleatorio: 0.05      # fraccion de vacios y de predicciones confiables que se audita al azar
+  umbral_reanalisis: 0.15       # confianza de MegaDetector al buscar animales omitidos
+  cuadros_reanalisis: 60        # cuadros por video en el reanalisis
+  lote_max: 50                  # elementos por consulta
+  max_llamadas: 0               # por sesion del agente (0 = sin limite)
+  max_imagenes: 0               # por sesion del agente (0 = sin limite); el ahorro lo dan los mosaicos, no un tope
+  evento_minutos: 30            # recortes de la misma camara y misma prediccion: se mira uno por evento
+  manada_misma_especie: true    # los que salen a la vez en un video suelen ser de la misma especie: se le dice a la IA y se agrupan
+  regla_especie: 0.9            # puntaje de SpeciesNet para proponer sin gastar imagen (mayor que 1 = nunca)
+  auditoria_muestra: 20         # recortes por auditoria: la IA los identifica a ciegas y se compara con la persona
+  par_min_casos: 10             # con menos casos medidos de un par de especies no se aprende ninguna regla
+  par_acierto_min: 0.8          # si la IA acierta menos que esto en un par, ese par va directo a la persona
+  fichas_de_rasgos: false       # al mirar de cerca, envia a la IA las fichas de config/rasgos_confusos.yaml
+  opciones_cerradas: false      # ademas, el top-5 y las especies ya confirmadas como opciones (incluye las fichas)
+  respuesta_corta: false        # en el mosaico la IA contesta solo el nombre, sin rasgos ni confianza
+  especies_confusas: [sus scrofa]   # siempre se miran: SpeciesNet llama «jabali» a pecaries con puntaje alto
+  minutos_inactivo: 30          # si crAIX lo abrio el agente, se cierra tras este tiempo sin uso ni trabajos
+
+# Chat con IA dentro de crAIX (boton «Chat IA»; ver docs/chat.md). Usa los permisos y limites de `agente`.
+# La clave de API no va aqui: se guarda en el Administrador de credenciales de Windows desde el chat.
+chat:
+  modo: suscripcion   # chatgpt | claude_app | api (pago por uso) | local (Ollama) | suscripcion (Claude Code); se elige en «Ajustes»
+  proveedor: claude             # claude | ollama
+  modelo: claude-opus-5-6
+  modelos_preferidos: [sol]     # el que se marca la primera vez, por una parte de su nombre; si no esta, el primero de la lista
+  esfuerzo: medium              # low | medium | high (solo Claude): mas esfuerzo, mas costo
+  limite_usd: 2.0               # gasto aproximado por conversacion antes de preguntar (0 = sin limite)
+  max_pasos: 60                 # consultas seguidas a la IA por mensaje
+  ollama_url: http://127.0.0.1:11434
+  claude_resumir_desde: 200000  # Claude Code resume la conversacion al llegar a este tamaño, en tokens (minimo 100000; 0: cuando el decida)
+  ollama_contexto: 16384        # memoria de contexto del modelo local; mas alto usa mas GPU
 
 # Modulo de Analitica: mapa base y fuentes externas. Nada se consulta sin que la persona lo pida.
 analitica:

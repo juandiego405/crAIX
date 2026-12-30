@@ -59,8 +59,51 @@ DEFAULTS: dict[str, Any] = {
         "force_cpu": False,
         "export_csv": "identificacion_especies.csv",
         "review_log": "revision_especies.csv",
-        "local_names": "config/nombres_locales.csv",
         "custom_species": "config/especies_agregadas.csv",
+    },
+    # Agentes de IA por MCP (opcional; ver docs/mcp.md). crAIX funciona igual sin esto.
+    "agente": {
+        "modo": "propuesta",            # consulta | propuesta | ejecucion
+        "auto_aprobar": [],             # tipos de propuesta NO criticos que se aprueban por politica (solo en ejecucion)
+        "aceptar_coincidencias": True,  # si la IA mira y coincide con crAIX queda aceptado; solo se propone lo que no coincide
+        "umbral_masivo": 20,            # aprobar mas archivos que esto de una vez exige validacion humana
+        "personas": "proteger",         # proteger | difuminar | permitir
+        "imagen_max": 1280,
+        "jpeg_calidad": 80,
+        "muestreo_aleatorio": 0.05,     # fraccion de vacios y de predicciones confiables que se audita
+        "umbral_reanalisis": 0.15,
+        "cuadros_reanalisis": 60,
+        "lote_max": 50,
+        "max_llamadas": 0,              # por sesion del cliente MCP (0 = sin limite)
+        "max_imagenes": 0,
+        "confianza_dudosa": 0.65,       # deteccion por debajo de esto: la mira la IA; el resto lo confirma la persona
+        "dudas_max": 48,                # detecciones dudosas en mosaico por campaña (o el 10 % de los archivos, lo que sea mas)
+        "cerca_max": 20,                # archivos sin revisar que la IA abre de a uno (o el 2 %); sin tope en revision completa
+        "evento_minutos": 30,           # recortes de la misma camara y prediccion que se miran una sola vez
+        "manada_misma_especie": True,   # los que salen a la vez en un video suelen ser de la misma especie: se le dice a la IA y se agrupan
+        "regla_especie": 0.9,           # puntaje de SpeciesNet para proponer sin mirar (0 a 1; mayor que 1 = nunca)
+        "auditoria_muestra": 20,        # recortes por auditoria: la IA los identifica a ciegas y se compara con la persona
+        "par_min_casos": 10,            # con menos casos medidos de un par de especies no se aprende ninguna regla
+        "par_acierto_min": 0.8,         # si la IA acierta menos que esto en un par, ese par va directo a la persona
+        "fichas_de_rasgos": False,      # al mirar de cerca, envia a la IA las fichas de config/rasgos_confusos.yaml
+        "opciones_cerradas": False,     # ademas, el top-5 y las especies ya confirmadas como opciones (incluye las fichas)
+        "respuesta_corta": False,       # en el mosaico la IA contesta solo el nombre, sin rasgos ni confianza
+        "especies_confusas": ["sus scrofa"],    # SpeciesNet las confunde con frecuencia: siempre se miran
+        "minutos_inactivo": 30,
+    },
+    # Chat con IA dentro de crAIX (opcional; ver docs/chat.md). Usa los permisos y limites de `agente`.
+    "chat": {
+        "modo": "",                     # suscripcion | api | local; vacio: la persona aun no elige
+        "proveedor": "claude",          # claude | ollama
+        "modelo": "claude-opus-5-6",
+        "esfuerzo": "medium",           # low | medium | high (solo Claude)
+        "modelos_preferidos": ["sol"],  # el que se marca la primera vez, por una parte de su nombre; si no esta, el primero de la lista
+        "consultas_a_la_vez": 4,        # imagenes que la revision directa envia a la vez (con Ollama, siempre 1)
+        "limite_usd": 2.0,              # gasto aproximado por conversacion antes de preguntar (0 = sin limite)
+        "max_pasos": 60,                # consultas seguidas a la IA por mensaje
+        "ollama_url": "http://127.0.0.1:11434",
+        "ollama_contexto": 16384,
+        "claude_resumir_desde": 200000,
     },
     # Modulo de Analitica: mapas y fuentes externas. Nada se consulta sin que la persona lo pida.
     "analitica": {
@@ -140,7 +183,8 @@ def save_value(settings: Settings, section: str, key: str, value: Any) -> None:
             in_sec = line.split(":")[0] == section
         elif in_sec and not done and re.match(rf"^\s+{re.escape(key)}:", line):
             m = re.match(rf"^(\s+{re.escape(key)}:\s*)([^#]*?)(\s*#.*)?$", line)
-            out.append(f"{m.group(1)}{value}{m.group(3) or ''}")
+            note = (m.group(3) or "").strip()          # con el valor vacio, el espacio antes de «#» queda en group(1)
+            out.append(f"{m.group(1).rstrip()} {value}" + (f"   {note}" if note else ""))
             done = True
             continue
         out.append(line)

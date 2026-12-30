@@ -26,12 +26,17 @@ root = tk.Tk()
 root.withdraw()
 root.attributes("-topmost", True)
 root.update()
+files = os.path.basename(out).startswith("craix_archivos_")
 try:
-    p = filedialog.askdirectory(parent=root, initialdir=init if init and os.path.isdir(init) else os.path.expanduser("~"),
-                                title="crAIX - Seleccione la carpeta madre con las camaras trampa", mustexist=True)
+    if files:
+        p = filedialog.askopenfilenames(parent=root, initialdir=init or os.path.expanduser("~"), title="crAIX - Adjuntar archivos",
+                                        filetypes=[("Fotos, videos, tablas y textos", "*.jpg *.jpeg *.png *.mp4 *.mov *.avi *.csv *.xlsx *.md *.txt *.html *.json")])
+    else:
+        p = filedialog.askdirectory(parent=root, initialdir=init if init and os.path.isdir(init) else os.path.expanduser("~"),
+                                    title="crAIX - Seleccione la carpeta madre con las camaras trampa", mustexist=True)
 finally:
     root.destroy()
-res = json.dumps({"path": os.path.normpath(p) if p else None})
+res = json.dumps({"path": [os.path.normpath(x) for x in p] if files else os.path.normpath(p) if p else None})
 if out:                       # a un archivo: el ejecutable empaquetado no tiene consola (sys.stdout es None)
     with open(out, "w", encoding="utf-8") as fh:
         fh.write(res)
@@ -53,9 +58,18 @@ class PickerError(RuntimeError):
 
 def pick_folder(initial: str | None = None) -> str | None:
     """Abre el selector de carpetas. Devuelve la ruta, o None si la persona cancela."""
+    return _pick(initial, "craix_carpeta_")
+
+
+def pick_files(initial: str | None = None) -> list[str]:
+    """Selector de archivos para adjuntar al chat: devuelve rutas, no copia nada."""
+    return _pick(initial, "craix_archivos_") or []
+
+
+def _pick(initial: str | None, prefix: str):
     import tempfile
     init = initial if initial and os.path.isdir(initial) else ""
-    fd, tmp = tempfile.mkstemp(prefix="craix_carpeta_", suffix=".json")
+    fd, tmp = tempfile.mkstemp(prefix=prefix, suffix=".json")
     os.close(fd)
     if getattr(sys, "frozen", False):
         cmd = [sys.executable, DIALOG_FLAG, init, tmp]

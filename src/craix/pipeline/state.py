@@ -32,6 +32,7 @@ class JobState:
     data_folder: str
     status: str = "en_cola"  # en_cola | cargando_modelo | procesando | terminado | cancelado | error
     message: str = ""
+    title: str = ""         # nombre del trabajo si no es la deteccion normal (p. ej. la segunda pasada)
     device: str = ""
     cameras: list[CameraProgress] = field(default_factory=list)
     current_camera: str = ""
@@ -92,6 +93,7 @@ class JobState:
             "data_folder": self.data_folder,
             "status": self.status,
             "message": self.message,
+            "title": self.title,
             "device": self.device,
             "current_camera": self.current_camera,
             "current_file": self.current_file,

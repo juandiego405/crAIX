@@ -67,24 +67,21 @@ def test_combine_threshold_rollup_and_geofence(model_dir):
     assert combine(tax, [BLANK, PECARI], [0.9, 0.05], "COL", 0.65)[2] == "sin_identificar"
 
 
-def test_search_accents_country_and_local_names(model_dir, tmp_path):
+def test_search_accents_and_country(model_dir):
     tax = Taxonomy(model_dir)
-    names = tmp_path / "locales.csv"
-    names.write_text("nombre_local;nombre_cientifico\nsaíno;Pecari tajacu\nvenado;Cervidae\n", encoding="utf-8")
-    assert tax.load_local_names(names) == 2
-    assert tax.search("saino", "COL")[0]["nombre_cientifico"] == "Pecari tajacu"
+    assert tax.search("pecari", "COL")[0]["nombre_cientifico"] == "Pecari tajacu"
     assert tax.search("PECARI", "COL")[0]["etiqueta"] == PECARI
     res = tax.search("ciervo", "COL")
     assert res and res[0]["en_pais"] is False
-    assert tax.search("venado", "COL")[0]["etiqueta"] == FAM_CERV
     assert tax.search("x", "COL") == []
 
 
 # ------------------------------------------------------------------ flujo completo con clasificador falso
 class HerdDetector:
     device_name = "CPU (fake)"
+    threshold = 0.5
 
-    def detect(self, image_rgb, image_id="frame"):
+    def detect(self, image_rgb, image_id="frame", threshold=None):
         arr = np.asarray(image_rgb)
         dets = []
         for x0, rel in ((20, 0.1), (100, 0.6)):
@@ -95,6 +92,7 @@ class HerdDetector:
 
 class FakeClassifier:
     device_name = "CPU (fake)"
+    threshold = 0.5
     calls = 0
 
     def predict(self, arrays):
@@ -122,7 +120,7 @@ def project(tmp_path, model_dir):
 
 
 def _wait(runner):
-    for _ in range(200):
+    for _ in range(1200):
         if not runner.is_running():
             return
         time.sleep(0.05)

@@ -13,7 +13,8 @@ Autor: Juan Diego Sánchez Cardona — Mineros Aluvial S.A.S. BIC, Ecosistemas y
 
 ## Uso diario
 
-**Sin ventana de consola.** El acceso directo abre crAIX en segundo plano: solo se ve el navegador.
+**Sin ventana de consola.** El acceso directo abre crAIX en segundo plano: primero sale una ventana con el ave girando mientras
+carga y luego se abre el navegador.
 MegaDetector se carga solo al abrir (arriba a la derecha pasa de «Cargando MegaDetector…» a
 «● MegaDetector listo»), así «Iniciar detección» arranca de inmediato. Para cerrar crAIX use el botón ⏻
 de la esquina superior derecha; si cierra el navegador, crAIX se apaga solo a los 3 minutos, pero nunca
@@ -132,8 +133,7 @@ clasifica ya fue confirmado como animal por una persona.
    (clase, orden, familia, género, especie y nombre común) y las 5 mejores opciones con su probabilidad.
    - `A` (o Enter) acepta; `1`–`5` eligen una de las 5 opciones; también el desplegable **Especie**.
    - Si no es ninguna, escriba en el buscador el nombre común o científico. Sugiere especies de la taxonomía de
-     SpeciesNet en español, sin importar tildes, con primero las que se esperan en el país. También reconoce
-     nombres locales (saíno, guatín, chucha, gurre…) definidos en `config/nombres_locales.csv`, que se puede editar.
+     SpeciesNet en español, sin importar tildes, con primero las que se esperan en el país.
    - Si la especie no existe ni en SpeciesNet ni en las sugerencias (por ejemplo, el paujil colombiano *Crax alberti*),
      use **＋ Agregar «…» al diccionario** desde el buscador o el botón **📖 Diccionario de especies**. Al escribir un
      género conocido se completan clase, orden y familia. La especie queda en `config/especies_agregadas.csv`, marcada
@@ -261,6 +261,19 @@ Todo está en [`config/settings.yaml`](config/settings.yaml). **No se usan varia
 | `image.save_roi` | true | También recorta el animal en imágenes |
 | `roi.scale_factor` | 1.5 | Margen del recorte alrededor de la caja |
 | `server.port` | 8765 | Puerto local (si está ocupado, usa el siguiente libre) |
+
+## Operar y revisar con un agente (opcional)
+
+Un agente de IA (por ejemplo, Claude Code) puede procesar campañas, buscar animales omitidos, revisar conteos y especies y
+preparar reportes, conversando en la consola. Se conecta por un servidor MCP. El agente **propone** y una persona
+aprueba, en el botón **IA** de la barra superior (`http://127.0.0.1:8765/agente`) o en la misma consola. Sin agente,
+crAIX funciona igual que siempre y 100 % local. Con agente, las imágenes que mira salen hacia su proveedor.
+
+Conexión, permisos y ejemplos: [`docs/mcp.md`](docs/mcp.md).
+
+También se puede conversar sin salir de crAIX, con el botón **Chat**: con su suscripción de Claude (Claude Code en una terminal
+integrada), con una clave de API (pago por uso) o con un modelo local de Ollama. Lo que haga el agente se ve en vivo en la pantalla.
+Vea [`docs/chat.md`](docs/chat.md).
 
 ## Entregar como programa (sin código fuente)
 

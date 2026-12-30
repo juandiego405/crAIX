@@ -101,6 +101,7 @@ const isRunning = (st) => ["en_cola", "cargando_modelo", "procesando"].includes(
 // ---------------------------------------------------------------- inicio
 // ---------------------------------------------------------------- equipo y modelo
 // MegaDetector se carga solo al abrir crAIX; aqui se muestra si ya esta listo.
+window.craixSensibilidad = () => showEnv();     // el agente cambió la sensibilidad
 async function showEnv() {
   let info;
   try { info = await api("/api/info"); }
@@ -256,6 +257,25 @@ $("campForm").addEventListener("submit", async (e) => {
 window.addEventListener("craix:campaign", (e) => { const n = $("smEcoName"); if (n) n.textContent = e.detail.nombre; });
 window.craixCampaign = { get: () => campaign, reload: () => loadCampaign($("folderInput").value.trim()), edit: openCampaignDialog };
 
+// Lo que se ve marcado es lo que se procesa, lo haya elegido la persona o el agente. Al terminar no se vuelve a marcar el resto.
+let camOff = { folder: "", names: new Set() };
+function camUnpicked() {
+  const folder = $("folderInput").value.trim();
+  if (camOff.folder !== folder) camOff = { folder, names: new Set() };
+  return camOff.names;
+}
+function mirrorCameras(job) {
+  const running = isRunning(job.status), boxes = [...$("cameraList").querySelectorAll("input")];
+  const same = (job.data_folder || "").replace(/[\\/]+$/, "").toLowerCase() === $("folderInput").value.trim().replace(/[\\/]+$/, "").toLowerCase();
+  const names = running && same && job.cameras && job.cameras.length ? new Set(job.cameras.map((c) => c.name)) : null;
+  if (names) {
+    const off = camUnpicked();
+    boxes.forEach((i) => { i.checked = names.has(i.value); if (i.checked) off.delete(i.value); else if (!i.dataset.none) off.add(i.value); });
+  }
+  boxes.forEach((i) => { i.disabled = running || !!i.dataset.none; if (!running && i.dataset.none) i.checked = false; });
+  $("cameraList").classList.toggle("locked", running);
+}
+
 function renderCameras() {
   const list = $("cameraList");
   if (!cameras.length) {
@@ -267,6 +287,7 @@ function renderCameras() {
   }
   list.className = "camera-list";
   list.innerHTML = "";
+  const off = camUnpicked();
   let pv = 0, pi = 0;
   for (const c of cameras) {
     const pending = c.pending_videos + c.pending_images;
@@ -275,12 +296,13 @@ function renderCameras() {
     row.className = "cam-item" + (pending ? "" : " none");
     const done = c.processed_videos + c.processed_images;
     row.innerHTML = `
-      <input type="checkbox" value="${c.name}" ${pending ? "checked" : "disabled"}>
+      <input type="checkbox" value="${c.name}" ${pending ? (off.has(c.name) ? "" : "checked") : 'disabled data-none="1"'}>
       <span class="name">${c.name}</span>
       <span class="counts">${pending ? `${c.pending_videos} vid · ${c.pending_images} img` : "sin pendientes"}${done ? ` · ${done} listos` : ""}</span>`;
     list.appendChild(row);
   }
-  list.querySelectorAll("input").forEach((i) => i.addEventListener("change", updateStartButton));
+  list.querySelectorAll("input").forEach((i) => i.addEventListener("change", () => { if (i.checked) off.delete(i.value); else off.add(i.value); updateStartButton(); }));
+  if (lastJob && isRunning(lastJob.status)) mirrorCameras(lastJob);
   $("scanSummary").textContent = `${cameras.length} cámaras · ${pv} videos y ${pi} imágenes pendientes`;
   updateStartButton();
 }
@@ -330,10 +352,15 @@ async function start() {
   }
 }
 
+let stopping = false;                 // el freno llega al terminar el cuadro actual o la carga del modelo
+function showStopping() {
+  for (const id of ["jobStop", "cancelBtn"]) { $(id).disabled = stopping; $(id).lastChild.textContent = stopping ? "Deteniendo…" : "Detener"; }
+}
+
 async function cancel() {
-  if (!confirm("¿Detener el procesamiento? El archivo en curso queda sin mover y podrá continuar después.")) return;
-  await api("/api/jobs/current/cancel", { method: "POST" });
-  toast("Deteniendo… termina el archivo actual.");
+  if (!confirm("¿Detener el proceso? Podrá continuarlo después.")) return;
+  stopping = true; showStopping();
+  await api("/api/jobs/current/cancel", { method: "POST" }).catch((e) => { stopping = false; showStopping(); toast(e.message, true); });
 }
 
 function startPolling() {
@@ -416,7 +443,7 @@ async function poll() {
   try {
     const job = await api(`/api/jobs/current?log_since=${logSeq}`);
     if (isRunning(job.status) && job.job_id) seenRunning.add(job.job_id);
-    else if (job.status === "terminado" && seenRunning.delete(job.job_id)) procAnimPending = job.job_id;
+    else if (job.status === "terminado" && seenRunning.delete(job.job_id)) { procAnimPending = job.job_id; if (window.craixCelebrate) window.craixCelebrate.forget(); if (window.craixSigue) window.craixSigue("viewProcess", "viewReview", 3500); }
     renderJob(job);
     // Mientras procesa, la revision se mantiene al dia (cada ~3 s) sin interrumpir lo que se esta viendo.
     if (isRunning(job.status) && ++pollCount % 5 === 0) loadReview(true, { soft: true });
@@ -435,7 +462,8 @@ function renderJob(job) {
   lastJob = job;
   const [label, cls] = STATUS_LABELS[job.status] || [job.status, ""];
   const badge = $("statusBadge");
-  badge.textContent = label;
+  badge.textContent = isRunning(job.status) && job.title ? job.title : label;
+  badge.title = job.title ? "Segunda pasada por los mismos archivos: busca animales que la primera no vio" : "";
   badge.className = "badge " + cls;
   $("currentFile").textContent = job.current_file
     ? `${job.current_camera} / ${job.current_file}`
@@ -504,10 +532,11 @@ function renderJob(job) {
 
   // indicador visible desde cualquier pestaña
   const runningNow = isRunning(job.status);
-  $("jobPill").hidden = !runningNow;
+  if (!runningNow && stopping) { stopping = false; showStopping(); }
+  $("jobPill").hidden = $("jobStop").hidden = !runningNow;
   if (runningNow) {
     $("jobPillText").textContent = job.status === "cargando_modelo" ? "Cargando modelo…"
-      : `Procesando ${done}/${total}${job.current_camera ? ` · ${job.current_camera}` : ""}`;
+      : `${job.title || "Procesando"} ${done}/${total}${job.current_camera ? ` · ${job.current_camera}` : ""}`;
   }
 
   // botones
@@ -515,6 +544,7 @@ function renderJob(job) {
   $("cancelBtn").hidden = !running;
   $("browseBtn").disabled = running;
   $("scanBtn").disabled = running;
+  mirrorCameras(job);
   updateStartButton();
 
   // cierre
@@ -550,11 +580,13 @@ $("scanBtn").addEventListener("click", async () => {
 $("folderInput").addEventListener("keydown", (e) => { if (e.key === "Enter") scan(); });
 $("folderInput").addEventListener("change", () => scan());
 $("checkAll").addEventListener("change", (e) => {
-  $("cameraList").querySelectorAll("input:not(:disabled)").forEach((i) => (i.checked = e.target.checked));
+  const off = camUnpicked();
+  $("cameraList").querySelectorAll("input:not(:disabled)").forEach((i) => { i.checked = e.target.checked; if (i.checked) off.delete(i.value); else off.add(i.value); });
   updateStartButton();
 });
 $("startBtn").addEventListener("click", start);
 $("cancelBtn").addEventListener("click", cancel);
+$("jobStop").addEventListener("click", cancel);
 $("openFolderBtn").addEventListener("click", () => lastJob && openPath(lastJob.data_folder));
 $("openFolderBtn2").addEventListener("click", () => lastJob && openPath(lastJob.data_folder));
 $("detailBtn").addEventListener("click", () => {
@@ -712,7 +744,7 @@ function heroHTML({ title, lead, steps, button, note, done, stats, inner }) {
       <h2>${title}</h2>
       <p class="hero-lead">${lead}</p>
       ${stats && stats.length ? `<div class="hero-stats">${stats.map(([n, l]) => `<div><b>${n}</b><span>${l}</span></div>`).join("")}</div>` : ""}
-      ${steps && steps.length ? `<ol class="hero-steps">${steps.map((st, i) => `<li><span>${i + 1}</span><div><b>${st[0]}</b><small>${st[1]}</small></div></li>`).join("")}</ol>` : ""}
+      ${steps && steps.length ? `<ol class="hero-steps">${steps.map((st, i) => `<li><span>${i + 1}</span><div><b>${st[0]}</b></div></li>`).join("")}</ol>` : ""}
       ${button ? `<div class="hero-actions">${button}</div>` : ""}
       <p class="hero-tip"><b>¿Sabías que…?</b> ${tipText()}</p>
       ${note ? `<p class="hero-note">${note}</p>` : ""}
@@ -780,7 +812,7 @@ function renderReviewHero(force = false) {
   else if (all.length && pend && !rv.filtered.length) variant = "filter";
   const ap = all.filter((i) => i.status === "aprobado").length, co = all.filter((i) => i.status === "corregido").length;
   const key = [variant, all.length, pend, ap, co, rv.cat, running ? 1 : 0].join("|");
-  if (variant === "done" && window.craixCelebrate) window.craixCelebrate("revision", [all.length, ap, co].join("|"), "viewReview");
+  if (variant === "done" && window.craixCelebrate) window.craixCelebrate("revision", "", "viewReview");
   if (!force && media.dataset.key === key && media.querySelector(".hero-empty")) return;
   media.dataset.key = key;
   if (variant === "done") {
@@ -921,6 +953,7 @@ async function loadReview(keepSelection = true, { soft = false, preferId = null,
     // ¿Esta carga cerró la revisión? (había pendientes y ya no queda ninguno). Entonces se deja de mostrar el
     // último archivo y aparece la portada «Revisión completa», precedida por la animación «Proceso revisado».
     const pendNow = rv.items.filter((i) => i.status === "pendiente").length;
+    if (pendNow && window.craixCelebrate) window.craixCelebrate.pending("revision");
     const justDone = rv.pendFolder === folder && rv.pendPrev > 0 && pendNow === 0 && rv.items.length > 0;
     rv.pendPrev = pendNow; rv.pendFolder = folder;
     if (justDone) { rv.selected = null; store.set(`craix.sel:${folder}`, ""); }
@@ -938,6 +971,8 @@ async function loadReview(keepSelection = true, { soft = false, preferId = null,
     const resume = preferId || rv.selected || store.get(`craix.sel:${folder}`);
     applyReviewFilters(keepSelection && !justDone ? resume : null, soft, scroll);
     if (justDone && rv.selected) selectItem(null);
+    if (justDone && window.craixSigue) window.craixSigue("viewReview", "viewSpecies", 4000);
+    if (window.craixRepaso) window.craixRepaso.check("deteccion", rv.items);
   } catch (e) {
     if (soft) return;
     rv.items = [];
@@ -1069,6 +1104,7 @@ function keepInView(li, margin) {
   let dy = 0;
   if (r.top < lr.top + m) dy = r.top - lr.top - m;
   else if (r.bottom > lr.bottom - m) dy = r.bottom - lr.bottom + m;
+  dy /= list.currentCSSZoom || 1;
   if (dy) list.scrollBy({ top: dy, behavior: Math.abs(dy) > lr.height ? "auto" : "smooth" });
 }
 
@@ -1660,9 +1696,9 @@ function enterCropMode(mode = "mover") {
 
 // Punto del puntero en pixeles reales de la imagen (no de la pantalla).
 function pointIn(e) {
-  const r = crop.overlay.getBoundingClientRect(), b = crop.box;
-  const x = Math.max(0, Math.min(r.width, e.clientX - r.left)) / b.sc;
-  const y = Math.max(0, Math.min(r.height, e.clientY - r.top)) / b.sc;
+  const r = crop.overlay.getBoundingClientRect(), b = crop.box, sc = b.sc * (crop.overlay.currentCSSZoom || 1);
+  const x = Math.max(0, Math.min(r.width, e.clientX - r.left)) / sc;
+  const y = Math.max(0, Math.min(r.height, e.clientY - r.top)) / sc;
   return { x: Math.min(x, b.nw), y: Math.min(y, b.nh) };
 }
 

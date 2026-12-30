@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>crAIX · Decisiones del agente</title>
+<link rel="icon" href="/static/favicon.png">
+<script>
+(function () { var t = null; try { t = localStorage.getItem("craix.theme"); } catch (e) { /* */ }
+  if (t !== "dark" && t !== "light") t = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+  document.documentElement.setAttribute("data-theme", t); })();
+</script>
+<link rel="stylesheet" href="/static/propuesta.css">
+<style>
+:root { --bg:#eef3f5; --panel:#fff; --ink:#0f1c22; --muted:#56666e; --line:#d5dfe3; --petrol:#0d3b44; --green:#2b7254; --danger:#b4412f; --warn:#8a5a00; --warnbg:#fff3d6; }
+[data-theme=dark] { --bg:#0e171b; --panel:#17242a; --ink:#e6eef1; --muted:#9db0b8; --line:#2b3c44; --petrol:#0a2a31; --green:#3a946e; --danger:#e07a68; --warn:#f0c56a; --warnbg:#3a2f14; }
+* { box-sizing:border-box } [hidden] { display:none !important }
+body { margin:0; background:var(--bg); color:var(--ink); font:14px/1.45 "Segoe UI",system-ui,sans-serif }
+header { background:var(--petrol); color:#fff; padding:12px 22px; display:flex; gap:16px; align-items:center }
+header h1 { font-size:18px; margin:0; flex:1 } header a { color:#fff }
+main { max-width:1100px; margin:0 auto; padding:18px 22px 60px }
+.bar { display:flex; flex-wrap:wrap; gap:10px 14px; align-items:end; margin-bottom:12px }
+label { display:grid; gap:3px; font-size:12px; color:var(--muted) }
+input,select { font:inherit; color:var(--ink); background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:7px 9px }
+#folder { width:min(430px,80vw) }
+button { font:inherit; font-weight:600; border:1px solid var(--line); background:var(--panel); color:var(--ink); border-radius:8px; padding:7px 13px; cursor:pointer }
+button.ok { background:#2b7254; border-color:#2b7254; color:#fff } button.no { color:var(--danger) } button:disabled { opacity:.5; cursor:default }
+:focus-visible { outline:2px solid var(--green); outline-offset:2px }
+.card { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:14px 16px; margin-bottom:12px }
+.card h2 { font-size:15px; margin:0 0 2px } .muted { color:var(--muted); font-size:12.5px; overflow-wrap:anywhere }
+.imgs { display:flex; flex-wrap:wrap; gap:8px; margin:10px 0 } .imgs img { height:230px; max-width:100%; object-fit:contain; border-radius:8px; background:#0b1114 }
+.note { background:var(--warnbg); color:var(--warn); border-radius:8px; padding:7px 10px; margin:8px 0 }
+dl { display:grid; grid-template-columns:max-content 1fr; gap:2px 12px; margin:8px 0 } dt { color:var(--muted) } dd { margin:0; overflow-wrap:anywhere }
+.acts { display:flex; gap:8px; flex-wrap:wrap; margin-top:10px }
+details.card summary { cursor:pointer } table { border-collapse:collapse; margin:10px 0; width:100%; font-size:13px } th { text-align:left; color:var(--muted); font-weight:600 }
+th,td { padding:5px 10px 5px 0; border-bottom:1px solid var(--line) } #auditBody h3 { font-size:14px; margin:16px 0 2px } .scroll { overflow-x:auto }
+.dec { max-width:640px; margin:0 auto 18px }
+#msg { min-height:20px; margin:4px 0 10px; font-weight:600 } #msg.err { color:var(--danger) }
+</style>
+<link rel="stylesheet" href="/static/visor.css">
+</head>
+<body>
+<header><h1>Decisiones del agente</h1><a href="/">Volver a crAIX</a></header>
+<main>
+  <div class="bar">
+    <label>Carpeta madre<input id="folder" spellcheck="false" list="known"></label><datalist id="known"></datalist>
+    <label>Su nombre (responsable)<input id="who" autocomplete="name"></label>
+    <label>Mostrar<select id="state"><option value="pendiente">Pendientes</option><option value="aprobada">Aprobadas sin aplicar</option>
+      <option value="aplicada">Aplicadas</option><option value="rechazada">Rechazadas</option><option value="">Todas</option></select></label>
+    <button id="load">Actualizar</button>
+    <button id="allow" hidden>Autorizar esta carpeta</button>
+    <label>Permisos del agente<select id="mode"><option value="consulta">Consulta: solo mira</option>
+      <option value="propuesta">Propuesta: usted aprueba y aplica</option><option value="ejecucion">Ejecución: aplica lo que usted aprobó</option></select></label>
+  </div>
+  <div id="msg" role="status"></div>
+  <div id="jobs"></div>
+  <details class="card" id="audit"><summary><b>¿Cuánto acierta la IA?</b> <span class="muted" id="auditSum"></span></summary><div id="auditBody"></div></details>
+  <div class="acts" id="bulk" hidden><button class="ok" id="okAll">Aprobar y aplicar las no críticas de esta lista</button></div>
+  <div id="list"></div>
+</main>
+<script src="/static/visor.js"></script>
+<script src="/static/propuesta.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const say = (t, err) => { $("msg").textContent = t || ""; $("msg").className = err ? "err" : ""; };
+const op = (n, args = {}) => post("/api/agent/op/" + n, { carpeta: $("folder").value, args });
+const person = (n, extra = {}) => post("/api/agent/persona/" + n, { carpeta: $("folder").value, persona: $("who").value, ...extra });
+let shown = [];
+
+async function act(btn, name, extra, done) {
+  if (!$("who").value.trim()) { say("Escriba su nombre antes de decidir.", true); $("who").focus(); return; }
+  btn.disabled = true;
+  try {
+    const r = await person(name, extra);
+    const bad = (r.fallidas || []).map(f => `${f.id}: ${f.error}`).join(" · ");
+    await load(); say(bad || done, !!bad);
+  } catch (e) { say(e.message, true); btn.disabled = false; }
+}
+function card(p) {
+  const c = proposalCard(p, $("folder").value);
+  const a = el("div", null, "acts"), add = (t, cls, fn) => { const b = el("button", t, cls); b.onclick = () => fn(b); a.append(b); };
+  const ids = { propuestas: [p.id] };
+  if (p.estado === "pendiente") {
+    add("Aprobar y aplicar", "ok", b => act(b, "aprobar", { ...ids, aplicar: true }, p.id + " aplicada."));
+    add("Solo aprobar", "", b => act(b, "aprobar", ids, p.id + " aprobada; falta aplicarla."));
+  }
+  if (p.estado === "aprobada") add("Aplicar", "ok", b => act(b, "aplicar", ids, p.id + " aplicada."));
+  if (p.estado === "pendiente" || p.estado === "aprobada") add("Rechazar", "no", b => { const m = prompt("Motivo del rechazo (opcional)"); if (m !== null) act(b, "rechazar", { ...ids, motivo: m }, p.id + " rechazada."); });
+  if (p.estado === "aplicada") add("Deshacer", "no", b => act(b, "deshacer", ids, p.id + " deshecha."));
+  c.append(a); return c;
+}
+async function load() {
+  localStorage.setItem("craix.agente.quien", $("who").value); $("allow").hidden = true;
+  try {
+    const page = await op("list_review_proposals", { estado: $("state").value || null });
+    shown = [];
+    for (const it of page.items) shown.push(await loadCard($("folder").value, it.id));
+    $("list").replaceChildren(...(shown.length ? shown.map(card) : [el("p", "No hay propuestas en esta lista.", "muted")]));
+    $("bulk").hidden = shown.filter(p => p.estado === "pendiente" && !p.critica).length < 2;
+    say(page.total ? `${page.total} propuesta(s)` + (page.siguiente ? `, se muestran ${shown.length}.` : ".") : "");
+    await jobs(); await audit();
+  } catch (e) { $("list").replaceChildren(); $("jobs").replaceChildren(); $("bulk").hidden = true; $("allow").hidden = !e.message.includes("CARPETA_NO_AUTORIZADA");
+    say(e.message.replace("CARPETA_NO_AUTORIZADA: ", ""), true); }
+}
+/* Acierto medido a ciegas, y las reglas que salieron de ahí con sus datos. */
+function table(heads, rows) {
+  const w = el("div", null, "scroll"), t = el("table"), h = el("tr"); heads.forEach(x => h.append(el("th", x))); t.append(h);
+  rows.forEach(r => { const tr = el("tr"); r.forEach(x => { const d = el("td"); d.append(x); tr.append(d); }); t.append(tr); }); w.append(t); return w;
+}
+const pairName = p => { const [a, b] = p.split(" | ").map(x => x[0].toUpperCase() + x.slice(1)); return `${a} / ${b}`; };
+async function audit() {
+  const a = await op("audit_status"), box = $("auditBody"), pct = (x, n) => `${x} de ${n} (${Math.round(100 * x / n)} %)`, skip = a.no_sirven;
+  const near = a.modelos.map(m => ({ m: m.modelo, a: m.ayudas, n: m.niveles.find(l => l.nivel === "cerca") })).filter(x => x.n);
+  const NAMES = { ninguna: "Sin ayudas", fichas: "Con fichas de rasgos", opciones: "Con fichas y lista de especies" };
+  $("auditSum").textContent = near.length ? near.map(x => `${x.m}${x.a === "ninguna" ? "" : ", " + NAMES[x.a].toLowerCase()}: ${pct(x.n.aciertos, x.n.casos)} de cerca`).join(" · ") : "Sin medir todavía";
+  const why = [["aceptados_en_bloque", "aprobados en bloque"], ["propuestos_por_la_ia", "propuestos por la IA"], ["aceptados_por_la_ia", "aceptados por la IA"], ["sin_especie_o_fuera_del_pais", "sin llegar a especie o de especies que no viven en el país"], ["con_personas", "con personas"], ["sin_verificar", "sin verificar"]]
+    .filter(([k]) => skip[k]).map(([k, t]) => `${skip[k]} ${t}`).join(", ");
+  box.replaceChildren(el("p", `En esta campaña sirven ${a.recortes_que_sirven} recortes para medir: los que usted identificó uno por uno.` + (why ? ` No cuentan: ${why}.` : ""), "muted"));
+  if (!near.length) box.append(el("p", "Para medir: en crAIX, Agente → Revisión con el agente → Más opciones → «Medir cuánto acierta la IA».", "muted"));
+  a.modelos.forEach(m => {
+    box.append(el("h3", `${m.modelo} · ${m.ayudas_nombre.toLowerCase()}`)); const s = m.mismos_recortes;
+    if (s) box.append(el("p", `En los mismos ${s.recortes} recortes, de cerca: ${s.sin_ayudas} aciertos sin ayudas y ${s.con_ayudas} con ellas.`));
+    box.append(table(["Cómo mira", "Acertó la especie", "Se quedó en género o familia", "Se equivocó", "No supo", "SpeciesNet acertó"],
+      m.niveles.map(l => [l.nombre, pct(l.aciertos, l.casos), l.general, l.errores, l.no_sabe, pct(l.speciesnet_aciertos, l.casos)])));
+    if (m.pares.length) box.append(el("b", "Especies que confundió"), table(["Par", "Acertó"], m.pares.map(p => [pairName(p.par), pct(p.aciertos, p.casos) + (p.casos < a.min_casos ? " · pocos casos" : "")])));
+  });
+  if (near.length) {
+    const s = el("select"), l = el("label", "Al revisar especies de cerca, la IA trabaja"); Object.entries(NAMES).forEach(([v, n]) => { const o = el("option", n); o.value = v; s.append(o); }); s.value = a.ayudas; l.append(s);
+    s.onchange = () => act(s, "ayudas", { modo: s.value }, "Guardado: " + NAMES[s.value].toLowerCase() + "."); box.append(l);
+  }
+  if (a.reglas.length) box.append(el("h3", "Especies que van directo a usted"), table(["Par", "Por qué", "Desde", ""], a.reglas.map(r => {
+    const b = el("button", r.activa ? "Apagar" : "Encender"); b.setAttribute("aria-label", `${b.textContent} la regla de ${pairName(r.par)}`);
+    b.onclick = () => act(b, "regla", { motivo: r.id, modo: r.activa ? "no" : "si" }, r.activa ? "Regla apagada." : "Regla encendida.");
+    return [pairName(r.par), `${r.modelo} acertó ${pct(r.aciertos, r.casos)}; el mínimo es ${Math.round(100 * r.acierto_min)} %`, r.desde.slice(0, 16), b]; })));
+  if (a.historial.length) box.append(el("h3", "Cambios de reglas"), table(["Fecha", "Qué pasó", "Datos", "Quién"], a.historial.map(h => [h.fecha.slice(0, 16), `${h.accion[0].toUpperCase() + h.accion.slice(1)}: ${pairName(h.par)}`, `${h.modelo} · ${pct(h.aciertos, h.casos)}`, h.quien])));
+  box.append(el("p", a.nota, "muted"));
+  if (location.hash === "#auditoria") $("audit").open = true;
+}
+async function jobs() {
+  const js = (await op("get_job_status")).filter(j => !["terminado", "cancelado"].includes(j.estado)).slice(-3);
+  $("jobs").replaceChildren(...js.map(j => { const c = el("section", null, "card");
+    c.append(el("h2", `Trabajo ${j.id}: ${j.tipo}`), el("div", `${j.estado.replaceAll("_", " ")} · ${j.etapa} · ${Math.round((j.progreso.fraccion || 0) * 100)} % ${j.mensaje}`, "muted")); return c; }));
+}
+$("load").onclick = load; $("state").onchange = load;
+$("folder").onkeydown = e => { if (e.key === "Enter") load(); };
+$("allow").onclick = async () => { try { await person("autorizar"); await load(); } catch (e) { say(e.message, true); } };
+$("mode").onchange = async () => { try { await person("modo", { modo: $("mode").value }); say("Permisos actualizados."); } catch (e) { say(e.message, true); } };
+$("okAll").onclick = e => { const ids = shown.filter(p => p.estado === "pendiente" && !p.critica).map(p => p.id);
+  if (confirm(`¿Aprobar y aplicar ${ids.length} propuestas no críticas?`)) act(e.target, "aprobar", { propuestas: ids, aplicar: true }, ids.length + " aplicadas."); };
+(async () => {
+  $("who").value = localStorage.getItem("craix.agente.quien") || localStorage.getItem("craix.reviewer") || "";
+  try {
+    const s = await post("/api/agent/persona/estado", {}); $("mode").value = s.modo;
+    s.carpetas.forEach(f => { const o = el("option"); o.value = f; $("known").append(o); });
+    const last = await (await fetch("/api/agent/ultima")).json(); $("folder").value = last.carpeta || s.carpetas[0] || "";
+  } catch (e) { say(e.message, true); }
+  if ($("folder").value) load(); else say("Escriba la carpeta madre y pulse Actualizar.");
+  setInterval(() => { if (!document.hidden && $("folder").value && $("allow").hidden) jobs().catch(() => {}); }, 5000);
+})();
+</script>
+</body>
+</html>

@@ -36,3 +36,15 @@ def test_packaged_speciesnet_is_the_one_in_settings():
 
 def test_campaign_registry_of_this_pc_is_not_shipped():
     assert "campanas.json\"" not in BAT and "campanas.json " not in BAT.split("for %%F in")[1].split(")")[0]
+
+
+def test_mcp_server_is_bundled_and_agent_permissions_are_not():
+    assert "launcher_mcp.py" in SPEC and '"crAIX-MCP"' in SPEC and "exe_mcp," in SPEC
+    assert (ROOT / "packaging" / "launcher_mcp.py").exists()
+    assert "agente_carpetas" not in BAT          # carpetas autorizadas en ESTE equipo
+
+
+def test_chat_libraries_are_bundled():
+    assert 'collect_submodules("anthropic")' in SPEC and '"win32cred"' in SPEC and '"win32crypt"' in SPEC and '"jwt"' in SPEC
+    assert 'collect_submodules("websockets")' in SPEC and 'for package in ("winpty",' in SPEC
+    assert 'copy_metadata("anthropic")' in SPEC and 'copy_metadata("mcp") +' in SPEC

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import threading
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -30,6 +31,10 @@ class FrameResult:
     def has_person(self) -> bool:
         return any(d["category"] == PERSON for d in self.detections)
 
+    def split(self, threshold: float) -> "FrameResult":
+        """Solo lo que supera `threshold`: lo mismo que habria devuelto el modelo con ese umbral."""
+        return FrameResult([d for d in self.detections if d["conf"] >= threshold])
+
     def animals(self) -> list[dict]:
         return [d for d in self.detections if d["category"] == ANIMAL]
 
@@ -57,6 +62,8 @@ class Detector:
 
         self.model_path = Path(model_path)
         self.threshold = confidence_threshold
+        # Un cuadro a la vez: la Etapa 1, los recorridos y la revision con agente comparten este modelo.
+        self._infer_lock = threading.Lock()
         self.device_name = "CPU"
         if torch.cuda.is_available() and not force_cpu:
             self.device_name = f"GPU: {torch.cuda.get_device_name(0)}"
@@ -65,8 +72,11 @@ class Detector:
         self.model = load_detector(str(self.model_path), force_cpu=force_cpu)
         logger.info(f"Modelo cargado. Dispositivo de inferencia: {getattr(self.model, 'device', '?')}")
 
-    def detect(self, image_rgb: Image.Image | np.ndarray, image_id: str = "frame") -> FrameResult:
-        result = self.model.generate_detections_one_image(
-            image_rgb, image_id, detection_threshold=self.threshold
-        )
+    def detect(self, image_rgb: Image.Image | np.ndarray, image_id: str = "frame",
+               threshold: float | None = None) -> FrameResult:
+        """`threshold`: umbral solo para esta consulta (revision de omitidos); por defecto, el configurado."""
+        with self._infer_lock:
+            result = self.model.generate_detections_one_image(
+                image_rgb, image_id, detection_threshold=self.threshold if threshold is None else threshold
+            )
         return FrameResult(detections=result.get("detections", []) or [])

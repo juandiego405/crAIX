@@ -94,6 +94,16 @@ class Taxon:
                 "nivel": self.nivel, "origen": self.origen}
 
 
+def country_code(value: str | None) -> str:
+    """«Colombia», «co» o «COL» -> «COL», lo unico que entiende la geocerca. Con otro texto creeria que ninguna especie vive alli."""
+    want = _fold(value or "").strip()
+    rows = json.loads((Path(__file__).with_name("paises.json")).read_text(encoding="utf-8"))
+    for c in rows:
+        if want in {_fold(str(c.get(k) or "")) for k in ("codigo", "iso2", "nombre")}:
+            return c["codigo"]
+    raise ValueError(f"No reconozco el país «{value}». Use su nombre o su código, p. ej. COL.")
+
+
 class Taxonomy:
     def __init__(self, model_dir: Path):
         self.model_dir = Path(model_dir)
@@ -114,7 +124,6 @@ class Taxonomy:
         for old, new in (info.get("uuid_anteriores") or {}).items():
             if new in self.by_uuid:
                 self.by_uuid.setdefault(old, self.by_uuid[new])
-        self.local_names: dict[str, list[str]] = {}   # etiqueta -> nombres locales
         self.custom: dict[str, dict] = {}              # uuid -> especie agregada a mano
         self.custom_path: Path | None = None
         self._index = [(Taxon.parse(l), _fold(Taxon.parse(l).nombre_comun),
@@ -138,27 +147,6 @@ class Taxonomy:
                 if lowest == words[0]:
                     return lbl
         return None
-
-    def load_local_names(self, csv_path: Path) -> int:
-        """
-        Nombres locales (saino, guatin, chucha...) que se suman a la busqueda. Archivo editable:
-        config/nombres_locales.csv con columnas nombre_local;nombre_cientifico.
-        """
-        import csv
-        if not Path(csv_path).exists():
-            return 0
-        added = 0
-        with open(csv_path, newline="", encoding="utf-8-sig") as fh:
-            for row in csv.DictReader(fh, delimiter=";"):
-                local, sci = (row.get("nombre_local") or "").strip(), (row.get("nombre_cientifico") or "").strip()
-                label = self.find_scientific(sci) if local and sci else None
-                if label:
-                    self.local_names.setdefault(label, []).append(local)
-                    added += 1
-        if added:
-            self._index = [(t, common + " " + _fold(" ".join(self.local_names.get(t.label, []))), sci)
-                           for t, common, sci in self._index]
-        return added
 
     # ------------------------------------------------------------------ geocerca
     def geofenced(self, label: str, country: str | None) -> bool:
@@ -242,7 +230,6 @@ class Taxonomy:
             if t.origen == "agregada":
                 meta = self.custom.get(t.uuid, {})
                 d.update(agregada_por=meta.get("agregada_por", ""), fecha=meta.get("fecha", ""), nota=meta.get("nota", ""))
-            d["nombres_locales"] = self.local_names.get(t.label, [])
             out.append(d)
         return {"items": out, "total": len(rows), "agregadas": len(self.custom),
                 "speciesnet": sum(1 for t, _, _ in self._index if t.origen == "speciesnet")}
@@ -268,8 +255,22 @@ class Taxonomy:
             rank = (0 if allowed else 1, 0 if starts else 1, 0 if taxon.nivel == "especie" else 1, common)
             found.append((rank, taxon, allowed))
         found.sort(key=lambda x: x[0])
-        return [{**t.as_dict(), "en_pais": allowed, "nombres_locales": self.local_names.get(t.label, [])}
+        return [{**t.as_dict(), "en_pais": allowed}
                 for _, t, allowed in found[:limit]]
+
+    def relatives(self, label: str, country: str | None = None, first: set[str] = frozenset(), limit: int = 40) -> list[dict]:
+        """
+        Especies del mismo grupo (familia; si no la tiene, orden), para precisar una identificacion a medias sin escribir nada.
+        Primero las de `first` (uuid: ya confirmadas en la campaña), las esperadas en el pais y las del mismo genero.
+        """
+        t = self.taxon(label or "")
+        rank = next((r for r in ("familia", "orden") if t and getattr(t, r)), None)
+        if rank is None:
+            return []
+        out = [(x, not self.geofenced(x.label, country)) for x, _, _ in self._index
+               if x.nivel == "especie" and x.uuid != t.uuid and getattr(x, rank) == getattr(t, rank)]
+        out.sort(key=lambda r: (r[0].uuid not in first, not r[1], not (t.genero and r[0].genero == t.genero), _fold(r[0].nombre_comun)))
+        return [{**x.as_dict(), "en_pais": ok, "ya_vista": x.uuid in first} for x, ok in out[:limit]]
 
     def taxon(self, label_or_uuid: str) -> Taxon | None:
         """
@@ -317,7 +318,7 @@ def _register_custom(tax: Taxonomy, row: dict) -> Taxon:
     tax.custom[t.uuid] = {**{k: row.get(k, "") for k in CUSTOM_COLUMNS}, "etiqueta": label}
     tax.by_uuid[t.uuid] = label
     tax._index = [e for e in tax._index if e[0].uuid != t.uuid]
-    tax._index.append((t, _fold(t.nombre_comun + " " + " ".join(tax.local_names.get(label, []))),
+    tax._index.append((t, _fold(t.nombre_comun),
                        _fold(" ".join(label.split(";")[1:6]))))
     return t
 
@@ -333,12 +334,11 @@ def _save_custom(tax: Taxonomy) -> None:
     tmp.replace(tax.custom_path)
 
 
-def add_custom_species(tax: Taxonomy, fields: dict, author: str, note: str = "") -> Taxon:
+def check_custom_species(tax: Taxonomy, fields: dict) -> dict:
+    """Campos limpios de una especie nueva; error si faltan niveles o si ya existe."""
     clean = {k: " ".join(str(fields.get(k) or "").split()) for k in ("clase", "orden", "familia", "genero", "especie", "nombre_comun")}
     for k in ("clase", "orden", "familia", "genero", "especie"):
         clean[k] = clean[k].lower()
-    if not (author or "").strip():
-        raise CustomSpeciesError("Escriba su nombre de revisor: queda registrado quien agrego la especie.")
     if not clean["nombre_comun"]:
         raise CustomSpeciesError("Escriba el nombre comun.")
     if not clean["clase"]:
@@ -354,6 +354,13 @@ def add_custom_species(tax: Taxonomy, fields: dict, author: str, note: str = "")
     for row in tax.custom.values():
         if ";".join(row["etiqueta"].split(";")[1:6]) == taxa:
             raise CustomSpeciesError(f"Ya fue agregada: {row['nombre_comun']}.")
+    return clean
+
+
+def add_custom_species(tax: Taxonomy, fields: dict, author: str, note: str = "") -> Taxon:
+    if not (author or "").strip():
+        raise CustomSpeciesError("Escriba su nombre de revisor: queda registrado quien agrego la especie.")
+    clean = check_custom_species(tax, fields)
     row = {**clean, "uuid": f"{CUSTOM_PREFIX}{uuidlib.uuid4().hex[:12]}", "agregada_por": author.strip(),
            "fecha": dt.datetime.now().strftime("%Y-%m-%d %H:%M:%S"), "nota": (note or "").strip()}
     with _custom_lock:

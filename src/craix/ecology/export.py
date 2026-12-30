@@ -545,7 +545,8 @@ def camtrap_dp(ds, observations, episodes, project, eff_summary, tax) -> tuple[b
                                  "eventID": "", "eventStart": start, "eventEnd": end, "observationLevel": "media",
                                  "observationType": "animal", "scientificName": tf["scientificName"],
                                  "count": o["conteo_taxon"] if o.get("conteo_taxon") else "",
-                                 "classificationMethod": "human", "classifiedBy": o.get("revisor", ""),
+                                 "classificationMethod": "machine" if (o.get("revisor") or "").startswith("IA ·") else "human",
+                                 "classifiedBy": o.get("revisor", ""),
                                  "classificationTimestamp": "", "observationComments":
                                      f"recortes={o['recortes']}; recorridos={o['recorridos']}"})
         elif m.get("revision") in ("aprobado", "corregido"):
@@ -553,7 +554,8 @@ def camtrap_dp(ds, observations, episodes, project, eff_summary, tax) -> tuple[b
                              "mediaID": m["id"], "eventID": "", "eventStart": start, "eventEnd": end,
                              "observationLevel": "media",
                              "observationType": "human" if m.get("persona") else "blank",
-                             "classificationMethod": "human"})
+                             "classificationMethod": "machine" if (m.get("revisor_archivo") or "").startswith("IA ·") else "human",
+                             "classifiedBy": m.get("revisor_archivo") or ""})
     for e in episodes:
         dep = e["despliegues"][0]
         if dep not in dep_ok or e["_inicio"].tzinfo is None:

@@ -150,6 +150,7 @@ class SpeciesReview:
                     "reviewer": (rev or {}).get("revisor"),
                     "reviewed_at": (rev or {}).get("fecha"),
                     "comment": (rev or {}).get("comentario"),
+                    "origin": (rev or {}).get("origen") or "",
                 })
         items.sort(key=lambda i: (i["camera"], i["video"], i["animal"]))
         summary = {"total": len(items),
@@ -298,18 +299,7 @@ class SpeciesReview:
             raise ReviewError("No se encontro ese recorte en video_detections.json.")
 
         rec, a, model = info["rec"], info["animal"], info["model"]
-        pred = tax.taxon(model["etiqueta"]) if model.get("etiqueta") else None
-        fin = tax.taxon(info["chosen"]) if info.get("chosen") else None
-        video = Path(rec.get("video_filepath", ""))
-        self._trace(data_folder, {
-            "fecha_hora": stamp, "revisor": reviewer, "camara": video.parent.parent.name, "video": video.name,
-            "animal": a.get("animal_id", 1), "recorte": Path(a.get("roi_filepath", "")).name,
-            "prediccion_modelo": pred.nombre_comun if pred else "", "puntaje_modelo": model.get("puntaje", ""),
-            "nivel_modelo": model.get("nivel", ""), "decision": info.get("decision", "reabierto"),
-            "etiqueta_final": fin.label if fin else "", "nombre_comun": fin.nombre_comun if fin else "",
-            "nombre_cientifico": fin.nombre_cientifico if fin else "", "nivel_final": fin.nivel if fin else "",
-            "origen": origin, "comentario": (comment or "").strip(),
-        })
+        self._trace(data_folder, self._row(rec, a, model, info.get("chosen"), info.get("decision", "reabierto"), reviewer, stamp, origin, comment))
         return {"id": crop_id, "status": info.get("decision", "pendiente")}
 
     def decide_file(self, data_folder: Path, crop_id: str, action: str, reviewer: str,
@@ -423,6 +413,15 @@ class SpeciesReview:
         })
         return {"removed": a.get("animal_id", 1), "left": info["left"]}
 
+    def trace_added(self, data_folder: Path, added: dict, reviewer: str, comment: str = "") -> None:
+        """Trazabilidad de los individuos que agrego ReviewService.add_animals (misma que quitar / restaurar)."""
+        stamp = dt.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        for aid, roi in zip(added["added"], added["rois"]):
+            self._trace(data_folder, {"fecha_hora": stamp, "revisor": reviewer.strip(), "camara": added["camera"],
+                                      "video": added["name"], "animal": aid, "recorte": roi,
+                                      "decision": "individuo_agregado", "origen": "revision_humana",
+                                      "comentario": (comment or "individuo no detectado por el modelo").strip()})
+
     def restore_animal(self, data_folder: Path, video_id: str, animal_id: int, reviewer: str) -> dict:
         """Devuelve un individuo quitado por error: su recorte vuelve a su lugar."""
         video = norm(Path(data_folder) / video_id)
@@ -475,18 +474,106 @@ class SpeciesReview:
         Acepta de una vez la prediccion del modelo en todos los pendientes indicados, tambien los de varios
         individuos y los «sin identificar» (quedan verificados como animal sin identificar).
         """
-        done = skipped = 0
-        pending = {i["id"]: i for i in self.list_items(data_folder)["items"] if i["status"] == "pendiente"}
-        for crop_id in ids:
-            it = pending.get(crop_id)
-            if not it or not it.get("prediction"):
-                skipped += 1
-                continue
-            self.decide(data_folder, crop_id, "aceptar", reviewer, origin="aceptacion_en_bloque")
-            done += 1
-        return {"approved": done, "skipped": skipped}
+        pending = {i["id"] for i in self.list_items(data_folder)["items"] if i["status"] == "pendiente" and i.get("prediction")}
+        done = self.decide_many(data_folder, [i for i in ids if i in pending], reviewer, origin="aceptacion_en_bloque")
+        return {"approved": len(done), "skipped": len(ids) - len(done)}
 
-    def _trace(self, data_folder: Path, row: dict) -> None:
+    def decide_many(self, data_folder: Path, ids: list[str], reviewer: str, label: str | None = None, origin: str = "",
+                    comment: str = "") -> list[str]:
+        """Acepta la prediccion (o asigna `label`) en todos los recortes sin decidir, con UNA sola escritura: o quedan todos o ninguno."""
+        return self.decide_batches(data_folder, [{"ids": ids, "reviewer": reviewer, "label": label, "origin": origin, "comment": comment}])[0]
+
+    def decide_batches(self, data_folder: Path, batches: list[dict]) -> list[list[str]]:
+        """
+        Varias decisiones, cada una con sus recortes, especie y comentario, en una sola escritura. Devuelve lo que quedo de cada una.
+        El archivo pesa varios MB: guardarlo una vez por decision tardaba mas de 15 s con veinte. Si dos nombran el mismo recorte, vale la primera.
+        """
+        tax, want = self.engine.taxonomy(), {}
+        for n, b in enumerate(batches):
+            b["reviewer"] = (b["reviewer"] or "").strip()
+            if not b["reviewer"]:
+                raise ReviewError("Escriba su nombre para registrar la revision.")
+            b["chosen"] = tax.taxon(b["label"]) if b.get("label") else None
+            if b.get("label") and b["chosen"] is None:
+                raise ReviewError("Elija una especie de la lista o de las sugerencias.")
+            for i in b["ids"]:
+                want.setdefault(norm(Path(data_folder) / i), (i, n))
+        done = [[] for _ in batches]
+        if not want:
+            return done
+        stamp = dt.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        rows, seen = [], set()
+
+        def fn(records):
+            for rec in records:
+                for a in ReviewService.animals_of(rec):
+                    crop, n = want.get(norm(a.get("roi_filepath", "")), (None, 0))
+                    ident = a.get("identificacion") or {}
+                    model, b = ident.get("modelo") or {}, batches[n]
+                    final = b["chosen"].label if b["chosen"] else model.get("etiqueta")
+                    if not crop or crop in seen or not final or (ident.get("revision") or {}).get("etiqueta"):
+                        continue
+                    decision, origin, comment = "aceptado" if final == model.get("etiqueta") else "corregido", b.get("origin", ""), b.get("comment") or ""
+                    ident["revision"] = {"etiqueta": final, "decision": decision, "revisor": b["reviewer"], "fecha": stamp, "origen": origin,
+                                         "comentario": comment.strip()}
+                    a["identificacion"] = ident
+                    if rec.get("animales") and rec.get("roi_detection") and rec["animales"][0] is a:
+                        rec["roi_detection"]["identificacion"] = ident
+                    seen.add(crop)
+                    done[n].append(crop)
+                    rows.append(self._row(rec, a, model, final, decision, b["reviewer"], stamp, origin, comment))
+
+        detections_json.update(self._json(data_folder), fn)
+        self._trace(data_folder, *rows)
+        return done
+
+    def reopen_many(self, data_folder: Path, ids: list[str], reviewer: str, comment: str, check) -> None:
+        """Quita la verificacion de varios recortes en una sola escritura. `check(recorte, revision)` lanza un error si alguno no
+        se debe tocar, y entonces no cambia ninguno."""
+        want = {norm(Path(data_folder) / i): i for i in ids}
+        stamp = dt.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        rows, found = [], set()
+
+        def fn(records):
+            for rec in records:
+                for a in ReviewService.animals_of(rec):
+                    key = norm(a.get("roi_filepath", ""))
+                    if key not in want or key in found:
+                        continue
+                    found.add(key)
+                    ident = a.get("identificacion") or {}
+                    if not ident.get("revision"):
+                        continue
+                    check(want[key], ident["revision"])
+                    ident.pop("revision")
+                    if rec.get("animales") and rec.get("roi_detection") and rec["animales"][0] is a:
+                        rec["roi_detection"]["identificacion"] = ident
+                    rows.append(self._row(rec, a, ident.get("modelo") or {}, None, "reabierto", reviewer, stamp, "", comment))
+            if len(found) < len(want):
+                raise ReviewError("Ese recorte no corresponde a un individuo vigente.")
+
+        if want:
+            detections_json.update(self._json(data_folder), fn)
+            self._trace(data_folder, *rows)
+
+    def _row(self, rec: dict, a: dict, model: dict, chosen: str | None, decision: str, reviewer: str, stamp: str, origin: str, comment: str) -> dict:
+        tax = self.engine.taxonomy()
+        pred = tax.taxon(model["etiqueta"]) if model.get("etiqueta") else None
+        fin = tax.taxon(chosen) if chosen else None
+        video = Path(rec.get("video_filepath", ""))
+        return {
+            "fecha_hora": stamp, "revisor": reviewer, "camara": video.parent.parent.name, "video": video.name,
+            "animal": a.get("animal_id", 1), "recorte": Path(a.get("roi_filepath", "")).name,
+            "prediccion_modelo": pred.nombre_comun if pred else "", "puntaje_modelo": model.get("puntaje", ""),
+            "nivel_modelo": model.get("nivel", ""), "decision": decision,
+            "etiqueta_final": fin.label if fin else "", "nombre_comun": fin.nombre_comun if fin else "",
+            "nombre_cientifico": fin.nombre_cientifico if fin else "", "nivel_final": fin.nivel if fin else "",
+            "origen": origin, "comentario": (comment or "").strip(),
+        }
+
+    def _trace(self, data_folder: Path, *rows: dict) -> None:
+        if not rows:
+            return
         path = data_folder / self.cfg.get("review_log", "revision_especies.csv")
         with _lock:
             new = not path.exists()
@@ -494,7 +581,7 @@ class SpeciesReview:
                 w = csv.DictWriter(fh, fieldnames=TRACE_COLUMNS, delimiter=";")
                 if new:
                     w.writeheader()
-                w.writerow(row)
+                w.writerows(rows)
 
     def usage(self, data_folder: Path, uuid: str) -> int:
         """Cuantos recortes de la carpeta tienen esa especie como verificacion final."""

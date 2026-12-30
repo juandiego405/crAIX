@@ -1,0 +1,63 @@
+# Fichas de rasgos: como distinguir especies que se confunden. Se le envian a la IA al mirar de cerca, si las ayudas estan encendidas
+# (se encienden en la pagina /agente despues de medir, o con agente.fichas_de_rasgos en settings.yaml).
+#
+# Puede editarlas, quitar o agregar. Cada ficha lleva dos o mas grupos: el nombre cientifico (especie, genero o familia) y lo que se
+# debe VER en una camara trampa. Escriba frases cortas, y solo rasgos visibles tambien de noche; si un rasgo solo se ve a color, digalo.
+# `ojo` es opcional: cuando no alcanza la evidencia y conviene quedarse en el genero.
+#
+# Texto inicial de referencia general: reviselo segun la fauna de su zona.
+fichas:
+  - titulo: Pecaríes
+    grupos:
+      Pecari tajacu: banda clara que cruza del hombro al cuello, como un collar; mejilla del mismo tono del cuerpo; pelaje entrecano; solo o en grupos pequeños
+      Tayassu pecari: mancha blanca en mandíbula y mejilla; sin collar; cuerpo más oscuro y robusto; a menudo en manadas grandes
+      Sus scrofa: cola larga visible, orejas grandes y hocico largo; sin collar ni mejilla blanca
+    ojo: si no se ven ni el cuello ni la cara, responda Tayassuidae
+
+  - titulo: Agutí o paca
+    grupos:
+      Dasyprocta: pelaje liso sin manchas, lomo arqueado, grupa alta, patas largas y finas
+      Cuniculus paca: hileras de manchas blancas en el costado, cuerpo pesado, cabeza ancha, patas cortas
+
+  - titulo: Agutíes (Dasyprocta)
+    grupos:
+      Dasyprocta punctata: a color, pardo rojizo a anaranjado, bastante uniforme
+      Dasyprocta fuliginosa: a color, muy oscuro, casi negro, con puntas de pelo claras
+    ojo: en imágenes nocturnas en blanco y negro no se separan; responda Dasyprocta
+
+  - titulo: Felinos pequeños y medianos
+    grupos:
+      Leopardus pardalis: robusto, manchas alargadas que forman cadenas en el costado; cola más corta que la pata trasera; patas delanteras gruesas
+      Leopardus wiedii: esbelto, ojos muy grandes, cola gruesa y larga, más que la pata trasera
+      Leopardus tigrinus: pequeño y delgado, manchas pequeñas y separadas, cabeza pequeña, patas finas
+      Herpailurus yagouaroundi: sin manchas, cuerpo alargado y bajo, cabeza pequeña y aplanada, cola larga
+    ojo: si hay manchas pero no se ven bien ni la cola ni el tamaño, responda Leopardus
+
+  - titulo: Felinos sin manchas
+    grupos:
+      Puma concolor: grande, patas gruesas, cola larga y gruesa con punta oscura
+      Herpailurus yagouaroundi: del tamaño de un gato grande, bajo y alargado, cabeza pequeña y aplanada
+
+  - titulo: Mapache, coatí o zarigüeya
+    grupos:
+      Procyon: antifaz oscuro, cola gruesa y peluda con anillos, patas largas, lomo encorvado
+      Nasua: hocico muy largo y móvil, cola larga y delgada que suele llevar levantada
+      Didelphis: hocico puntudo, orejas desnudas, patas cortas, cola delgada sin pelo
+
+  - titulo: Zarigüeyas y chuchas de cuatro ojos
+    grupos:
+      Didelphis marsupialis: grande, pelo largo y desordenado, sin mancha clara definida sobre el ojo
+      Philander: mancha clara redonda sobre cada ojo, pelo corto y parejo, cola en parte oscura y en parte clara
+      Metachirus: mancha clara sobre cada ojo, patas traseras largas, cola muy larga y delgada
+
+  - titulo: Zorros y perro
+    grupos:
+      Cerdocyon thous: patas cortas y oscuras, orejas cortas de punta oscura, cola peluda con punta oscura
+      Urocyon cinereoargenteus: franja negra por encima de la cola, lados del cuello y patas rojizos a color, orejas más grandes
+      Canis familiaris: forma, pelaje y cola muy variables; collar, cola enroscada u orejas caídas lo delatan
+
+  - titulo: Pavas, paujiles y guacharacas
+    grupos:
+      Crax: grande y robusto, cresta de plumas rizadas, base del pico abultada o de color
+      Penelope: esbelta, cuello largo y fino, cabeza pequeña, garganta desnuda, cola larga
+      Ortalis: menor, parda y uniforme, sin cresta rizada

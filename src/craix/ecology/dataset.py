@@ -156,6 +156,7 @@ def build_manifest(data_folder: Path, settings, review_items: list[dict] | None 
                      "resultado_etapa1": result, "persona": result == "PERSONA", "error": result == "ERROR",
                      "ruta": rel, "tamano": st.st_size, "fecha_camara": info.get("fecha") or "",
                      "fuente_fecha": info.get("fuente") or "", "duracion_s": info.get("duracion"),
+                     "revisor_archivo": rv.get("reviewer") or "",
                      "revision": rv.get("status") or ("pendiente" if state != "sin_procesar" else "sin_procesar"),
                      "duplicado_de": dup_of, "legible": bool(info.get("legible", True))}
                 if dup_of is None:

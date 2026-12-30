@@ -23,7 +23,7 @@ from pathlib import Path
 from ..config import Settings
 from ..logging_setup import get_logger
 from ..species.classifier import SpeciesClassifier
-from ..species.taxonomy import Taxon, Taxonomy, combine, load_custom_species
+from ..species.taxonomy import Taxon, Taxonomy, combine, country_code, load_custom_species
 from ..storage import detections_json
 from ..review.service import ReviewService
 
@@ -58,9 +58,6 @@ class SpeciesEngine:
                         "clasificador .pt, las etiquetas, la taxonomia y la geocerca.")
                 self._taxonomy = Taxonomy(self.model_dir)
                 from ..paths import resolve
-                n = self._taxonomy.load_local_names(resolve(self.cfg.get("local_names", "config/nombres_locales.csv")))
-                if n:
-                    logger.info(f"Nombres locales de especies cargados: {n}.")
                 c = load_custom_species(self._taxonomy, resolve(self.cfg.get("custom_species", "config/especies_agregadas.csv")))
                 if c:
                     logger.info(f"Especies agregadas a mano: {c}.")
@@ -164,6 +161,7 @@ class Stage3Runner:
     def start(self, data_folder: Path, cameras: list[str], country: str, threshold: float) -> Stage3Job:
         if self.is_running():
             raise RuntimeError("Ya hay una identificacion de especies en curso.")
+        country = country_code(country)
         status = self.cameras_status(data_folder)
         ready = {c["camara"] for c in status if c["lista"]}
         # Solo camaras con recortes nuevos: las ya identificadas no se vuelven a procesar (sus verificaciones
@@ -175,7 +173,7 @@ class Stage3Runner:
                 raise ValueError("Esas cámaras ya están identificadas: no hay recortes nuevos para SpeciesNet.")
             raise ValueError("Ninguna de las camaras elegidas tiene la revision completa con recortes de animales.")
         threshold = min(max(float(threshold), 0.05), 0.99)
-        job = self._job = Stage3Job(data_folder, chosen, country.upper(), threshold)
+        job = self._job = Stage3Job(data_folder, chosen, country, threshold)
         self._thread = threading.Thread(target=self._run, args=(job,), name="craix-etapa3", daemon=True)
         self._thread.start()
         return job
@@ -217,15 +215,20 @@ class Stage3Runner:
                     arrays = [(p, SpeciesClassifier.preprocess(Path(p))) for p in paths]
                     ok = [(p, a) for p, a in arrays if a is not None]
                     job.errors += len(arrays) - len(ok)
-                    results = clf.predict([a for _, a in ok]) if ok else []
+                    # Un clasificador sin embeddings (otra version del modelo) sigue identificando igual.
+                    full = getattr(clf, "predict_full", None)
+                    results, vectors = (full([a for _, a in ok]) if full else (clf.predict([a for _, a in ok]), None)) if ok else ([], None)
                     stamp = dt.datetime.now().isoformat(timespec="seconds")
                     found = {norm(p): {"clases": c, "puntajes": s, "version_modelo": tax.version, "fecha": stamp}
                              for (p, _), (c, s) in zip(ok, results)}
                     self._store_top5(json_path, found)
+                    self._remember(job.data_folder, [p for p, _ in ok], vectors, tax.version)
                     job.done += len(paths)
                     job.classified += len(found)
             # Pais y umbral se aplican a todo lo de las camaras elegidas (tambien a lo clasificado antes).
             self.apply(job.data_folder, job.cameras, job.country, job.threshold)
+            if todo and not job.cancel.is_set():
+                self._complete(job)
             job.status = "cancelado" if job.cancel.is_set() else "terminado"
             logger.info(f"Etapa 3: {job.classified} recortes clasificados con SpeciesNet "
                         f"(pais {job.country}, umbral {job.threshold:.2f}).")
@@ -238,6 +241,28 @@ class Stage3Runner:
                 from ..analytics import human_time
                 human_time.record_run(job.data_folder, "Etapa 3 · SpeciesNet", job.started_at, job.finished_at,
                                       job.done, list(job.cameras), job.status, getattr(job, "device", "") or "")
+
+    @staticmethod
+    def _remember(folder: Path, paths: list[str], vectors, version: str) -> None:
+        """Guarda los embeddings para el lector local. Si no se puede, la identificacion sigue igual."""
+        if vectors is None:
+            return
+        try:
+            from ..lector import memoria
+            memoria.add_vectors(folder, paths, vectors, version)
+        except Exception:                                # noqa: BLE001
+            logger.exception("Lector: no se guardaron los embeddings")
+
+    def _complete(self, job: Stage3Job) -> None:
+        """Con el modelo ya cargado, los embeddings que falten de lo clasificado antes en esta campaña."""
+        try:
+            from ..lector.__main__ import fill
+            from ..lector import memoria
+            records = self._records(job.data_folder)
+            fill(self.engine, job.data_folder, records, job.cancel.is_set)
+            memoria.sync(job.data_folder, records)
+        except Exception:                                # noqa: BLE001
+            logger.exception("Lector: no se completaron los embeddings")
 
     @staticmethod
     def _store_top5(json_path: Path, found: dict[str, dict]) -> None:
@@ -257,6 +282,23 @@ class Stage3Runner:
 
     def apply(self, data_folder: Path, cameras: list[str] | None, country: str, threshold: float) -> int:
         """Recalcula la prediccion final con otro pais/umbral sin volver a correr el modelo."""
+        return self._recalculate(data_folder, cameras, lambda model: (country_code(country), threshold))
+
+    def repair(self, data_folder: Path) -> int:
+        """Predicciones hechas con un pais que la geocerca no entiende («COLOMBIA»): todas quedaban como «animal». Se recalculan
+        las que no ha verificado nadie; el modelo no vuelve a correr."""
+        def fix(model):
+            try:
+                good = country_code(model.get("pais"))
+            except ValueError:
+                good = self.engine.cfg.get("country", "COL")
+            return (good, model.get("umbral") or self.engine.cfg.get("threshold", 0.65)) if good != model.get("pais") else None
+        json_path = data_folder / self.settings.output["detections_json"]
+        wrong = any(m.get("top5") and not i.get("revision") and fix(m) for r in detections_json.load(json_path) for a in ReviewService.animals_of(r)
+                    for i in [a.get("identificacion") or {}] for m in [i.get("modelo") or {}])
+        return self._recalculate(data_folder, None, fix) if wrong and not self.is_running() else 0
+
+    def _recalculate(self, data_folder: Path, cameras: list[str] | None, choose) -> int:
         tax = self.engine.taxonomy()
         json_path = data_folder / self.settings.output["detections_json"]
         changed = [0]
@@ -270,8 +312,8 @@ class Stage3Runner:
                     if ident.get("revision"):
                         continue        # ya verificado por una persona: se conserva lo que el modelo dijo entonces
                     model = ident.get("modelo") or {}
-                    if model.get("top5"):
-                        model.update(model_result(tax, model["top5"], country, threshold))
+                    if model.get("top5") and (how := choose(model)):
+                        model.update(model_result(tax, model["top5"], *how))
                         changed[0] += 1
                 if rec.get("animales") and rec.get("roi_detection"):
                     rec["roi_detection"]["identificacion"] = rec["animales"][0].get("identificacion")

@@ -51,6 +51,9 @@ class Stage1Runner:
         self.show_preview = show_preview
         self.folders = FolderManager(settings)
         self.video_analyzer = VideoAnalyzer(detector, settings.section("video"))
+        # Lo que MegaDetector ve con poca confianza se anota en la misma pasada (posibles omitidos): sin inferencia extra.
+        self.faint = float(settings.section("agente").get("umbral_reanalisis", 0.15))
+        self._signals: dict[str, dict] = {}
         self.roi_scale = float(settings.section("roi")["scale_factor"])
         self.image_roi = bool(settings.section("image")["save_roi"])
         video_cfg = settings.section("video")
@@ -186,6 +189,28 @@ class Stage1Runner:
             "conteo": count,
         }
 
+    # ------------------------------------------------------------------ posibles omitidos
+    def _note_faint(self, new_path: Path, animals: list[dict], tracks: list, image: bool, person: float,
+                    fps: float = 0.0, frames: int = 1, gap: int = 1) -> None:
+        """No cambia ninguna decision de la etapa: deja la misma señal que el reanalisis, en _craix_agente/senales.json."""
+        from ..agent.evidence import unregistered
+        from ..agent.store import now
+        try:
+            root = self._json_path.parent
+            self._signals[new_path.relative_to(root).as_posix()] = {
+                "umbral": self.faint, "cuadros_analizados": frames, "paso": gap, "origen": "primera_pasada",
+                **unregistered(animals, tracks, image, fps, gap * 2), "persona": round(person, 3), "fecha": now()}
+            if len(self._signals) >= 25:
+                self._flush_signals()
+        except Exception as exc:                        # es un aviso adicional: nunca detiene la deteccion
+            logger.warning(f"No se anotaron las señales debiles de {new_path.name}: {exc}")
+
+    def _flush_signals(self) -> None:
+        from ..agent.store import AgentStore
+        if self._signals:
+            AgentStore(self._json_path.parent).update_table("senales", self._signals)
+            self._signals = {}
+
     # ------------------------------------------------------------------ actividad
     def _begin(self, name: str, kind: str) -> None:
         self.state.current_file, self.state.current_kind = name, kind
@@ -220,7 +245,7 @@ class Stage1Runner:
             self._push_preview(frame, detections)
 
         t0 = time.time()
-        analysis = self.video_analyzer.analyze(video, on_frame=on_frame, cancel=self.cancel)
+        analysis = self.video_analyzer.analyze(video, on_frame=on_frame, cancel=self.cancel, faint=self.faint)
         elapsed = max(time.time() - t0, 1e-6)
         if analysis.cancelled:
             logger.info(f"Analisis cancelado en {video.name}; el archivo queda sin mover.")
@@ -256,6 +281,9 @@ class Stage1Runner:
             if has_person:
                 count["con_persona"] = True
             self._append_record(self._media_record("video", video, new_path, animals, count))
+        if analysis.has_animals or not has_person:
+            self._note_faint(new_path, animals, analysis.faint_tracks, False, analysis.faint_person,
+                             analysis.fps, analysis.frames_analyzed, max(1, analysis.max_gap))
 
         self._count(cam, videos_done=1, videos_animals=int(analysis.has_animals),
                     people=int(analysis.human_detections > 0))
@@ -277,7 +305,9 @@ class Stage1Runner:
             self._count(cam, errors=1, images_done=1)
             return
 
-        det = self.detector.detect(Image.fromarray(cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)), image_path.name)
+        low = self.detector.detect(Image.fromarray(cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)), image_path.name,
+                                   threshold=min(self.faint, self.detector.threshold))
+        det = low.split(self.detector.threshold)
         self._push_preview(frame, det.detections, force=True)
         # una foto con animal y persona sigue siendo de fauna; las de solo personas van a su propia carpeta
         real_animals = det.animals_apart_from_people()
@@ -300,6 +330,9 @@ class Stage1Runner:
             if det.has_person:
                 count["con_persona"] = True
             self._append_record(self._media_record("image", image_path, new_path, animals, count))
+        if has_animals or not det.has_person:
+            self._note_faint(new_path, animals, [[[0, *d["bbox"], d["conf"]]] for d in dedupe(low.animals(), self.dedupe_containment)],
+                             True, max([d["conf"] for d in low.people()], default=0.0))
 
         self._count(cam, images_done=1, images_animals=int(has_animals), people=int(det.has_person))
         self.state.current_file_progress = 1.0
@@ -364,6 +397,10 @@ class Stage1Runner:
 
         finally:
             self._stop_preview()
+            try:
+                self._flush_signals()
+            except Exception as exc:
+                logger.warning(f"No se guardaron las señales debiles: {exc}")
         t = self.state.totals()
         elapsed = max(time.time() - self.state.started_at, 1e-6)
         if t["videos_done"]:

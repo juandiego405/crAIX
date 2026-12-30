@@ -20,8 +20,9 @@ from craix.storage.roi import expanded_crop
 class FakeDetector:
     """Detecta un 'animal' si el frame tiene un cuadro blanco; 'persona' si es rojo."""
     device_name = "CPU (fake)"
+    threshold = 0.5
 
-    def detect(self, image_rgb, image_id="frame"):
+    def detect(self, image_rgb, image_id="frame", threshold=None):
         arr = np.asarray(image_rgb)
         dets = []
         if arr[40:60, 40:60].mean() > 200:
@@ -128,9 +129,10 @@ def test_stray_roi_crops_are_not_processed_as_photos(data_folder):
 class BoxesDetector:
     """Devuelve las cajas fijadas por nombre de archivo (animal = 1, persona = 2)."""
     device_name = "CPU (fake)"
+    threshold = 0.5
     boxes = {}
 
-    def detect(self, image_rgb, image_id="frame"):
+    def detect(self, image_rgb, image_id="frame", threshold=None):
         return FrameResult(detections=[dict(d) for d in self.boxes.get(image_id, [])])
 
 

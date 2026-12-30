@@ -64,8 +64,9 @@
     const nw = media.videoWidth || media.naturalWidth, nh = media.videoHeight || media.naturalHeight;
     if (!nw || !nh) return;
     const br = box.getBoundingClientRect(), mr = media.getBoundingClientRect();
-    const s = Math.min(mr.width / nw, mr.height / nh);
-    const r = { x: mr.left - br.left + (mr.width - nw * s) / 2, y: mr.top - br.top + (mr.height - nh * s) / 2, w: nw * s, h: nh * s };
+    const k = box.currentCSSZoom || 1;          // con el panel del agente abierto la pantalla se reduce: se dibuja en px propios
+    const mw = mr.width / k, mh = mr.height / k, s = Math.min(mw / nw, mh / nh);
+    const r = { x: (mr.left - br.left) / k + (mw - nw * s) / 2, y: (mr.top - br.top) / k + (mh - nh * s) / 2, w: nw * s, h: nh * s };
     g.save();
     g.beginPath(); g.rect(r.x, r.y, r.w, r.h); g.clip();
     const shown = entries.filter((e) => e.b).map((e) => ({ ...e,

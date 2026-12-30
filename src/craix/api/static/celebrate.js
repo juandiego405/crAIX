@@ -14,9 +14,12 @@
   };
   let playing = null;
 
-  function folder() { const f = document.getElementById("folderInput"); return f ? f.value.trim() : ""; }
+  function folder() { const f = document.getElementById("folderInput"); return f ? f.value.trim().replace(/\//g, "\\").replace(/\\+$/, "").toLowerCase() : ""; }
+  const open = new Set();                                // etapas que esta página vio con pendientes
 
-  // kind: proceso | revision | identificacion · key: estado de la etapa (cambia si llegan archivos nuevos)
+  // Revisar e Identificar se celebran una vez por carpeta, y solo si se terminaron con esta página abierta: al abrir crAIX en una
+  // campaña ya terminada, o al corregir algo después, no se repite. Un procesamiento nuevo permite celebrarlas otra vez (forget).
+  // kind: proceso | revision | identificacion · key: solo en proceso, el trabajo que terminó
   // view: id de la pantalla en la que debe verse; si no está a la vista, se espera a la próxima vez.
   function celebrate(kind, key, view) {
     const clip = CLIPS[kind];
@@ -24,8 +27,8 @@
     const v = document.getElementById(view);
     if (!v || v.hidden) return false;
     const seenKey = `craix.anim.${kind}.${folder()}`;
-    if (ls.get(seenKey) === String(key)) return false;
-    ls.set(seenKey, String(key));                        // una sola vez por estado y carpeta
+    if (key ? ls.get(seenKey) === String(key) : ls.get(seenKey) || !open.has(seenKey)) return false;
+    ls.set(seenKey, String(key || "1"));                 // una sola vez
     if (ls.get(OFF) === "1") return false;
     if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return false;
     play(clip);
@@ -65,6 +68,7 @@
     setTimeout(close, 20000);                            // red de seguridad: nunca queda tapando la app
   }
 
+  celebrate.pending = (kind) => { open.add(`craix.anim.${kind}.${folder()}`); };
   // Olvida qué animaciones ya se vieron en la carpeta actual (se llama cuando la carpeta vuelve a estar sin procesar).
   celebrate.forget = function () {
     Object.keys(CLIPS).forEach((k) => { try { localStorage.removeItem(`craix.anim.${k}.${folder()}`); } catch (e) { /* */ } });

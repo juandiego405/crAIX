@@ -53,7 +53,8 @@ def _read_times(path: Path) -> list[tuple[str, float]]:
                     ts = dt.datetime.strptime((row.get("fecha_hora") or "").strip()[:19], "%Y-%m-%d %H:%M:%S").timestamp()
                 except ValueError:
                     continue
-                out.append(((row.get("revisor") or "").strip().lower(), ts))
+                if not (row.get("revisor") or "").startswith("IA ·"):          # no es tiempo de una persona
+                    out.append(((row.get("revisor") or "").strip().lower(), ts))
     except OSError:
         pass
     return out
@@ -116,7 +117,8 @@ def _pace(rows: list[dict], final: tuple, key) -> tuple[float | None, int]:
     gaps = []
     by_who: dict[str, list[dict]] = {}
     for r in rows:
-        by_who.setdefault(r["_who"], []).append(r)
+        if not r["_who"].startswith("ia ·"):                 # el ritmo es el de las personas
+            by_who.setdefault(r["_who"], []).append(r)
     for rs in by_who.values():
         rs.sort(key=lambda r: (r["_ts"], r["_i"]))
         for a, b in zip(rs, rs[1:]):

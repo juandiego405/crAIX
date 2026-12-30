@@ -2,16 +2,21 @@
 
 from __future__ import annotations
 
-import argparse
+import sys
+
+from . import splash
+
+if __name__ == "__main__":                 # python -m craix (crAIX.bat): la ventana de inicio sale antes de cargar lo demas
+    splash.start(sys.argv[1:])
+
+import argparse  # noqa: E402
 import json
 import os
 import socket
-import sys
 import time
 import urllib.error
 import urllib.request
 import threading
-import webbrowser
 
 import uvicorn
 
@@ -229,11 +234,38 @@ def _redirect_output() -> None:
 
 def _message(text: str, error: bool = True) -> None:
     """Ventana de aviso de Windows (sin consola no hay otro lugar donde mostrar un error)."""
+    splash.close()                         # siempre al frente: taparia el aviso
     try:
         import ctypes
         ctypes.windll.user32.MessageBoxW(None, text, "crAIX", 0x10 if error else 0x40)
     except Exception:
         pass
+
+
+def _open_page(app, host: str, port: int, browser: bool) -> None:
+    """Abre el navegador cuando el servidor ya responde y retira la ventana de inicio cuando la pagina se ve."""
+    splash.step("Preparando la interfaz…")
+    for _ in range(240):
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+            s.settimeout(1)
+            if s.connect_ex((host, port)) == 0:
+                break
+        time.sleep(0.25)
+    if browser:
+        splash.show(f"http://{host}:{port}")
+        time.sleep(0.8)
+        for _ in range(40):
+            if app.state.seen_page:
+                break
+            time.sleep(0.25)
+    splash.close()
+
+
+def _show_open(url: str) -> None:
+    """crAIX ya estaba abierto: solo se muestra."""
+    splash.show(url)
+    time.sleep(0.8)
+    splash.close()
 
 
 def _idle_watchdog(app, minutes: float, log) -> None:
@@ -249,7 +281,7 @@ def _idle_watchdog(app, minutes: float, log) -> None:
         if now - last_tick > 60:            # el equipo estuvo suspendido: se da tiempo a la pestaña
             app.state.last_seen = now
         last_tick = now
-        if app.state.busy():
+        if app.state.busy() or now < getattr(app.state, "agent_until", 0):
             continue
         idle = now - app.state.last_seen
         if idle > (limit if app.state.seen_page else first_limit):
@@ -278,12 +310,17 @@ def _main(windowless: bool) -> None:
     parser.add_argument("--config", help="Ruta a settings.yaml (opcional)")
     parser.add_argument("--port", type=int, help="Puerto local (por defecto el de settings.yaml)")
     parser.add_argument("--no-browser", action="store_true", help="No abrir el navegador automaticamente")
+    parser.add_argument("--agente", action="store_true",
+                        help="Lo abre el servidor MCP: sin navegador y sin precargar el modelo; se cierra solo "
+                             "cuando nadie lo usa y no hay trabajos en curso")
     parser.add_argument("--reinicio", action="store_true",
                         help="Reapertura tras un reinicio (restablecer_prueba): no abre otra pestaña, la que estaba "
                              "abierta se recarga sola; si nadie vuelve, se cierra como siempre por inactividad")
     parser.add_argument("--verificar", action="store_true",
                         help="Carga el modelo, muestra el equipo detectado y termina (prueba de instalacion)")
     args = parser.parse_args()
+    no_browser_exit = args.no_browser and not args.agente
+    args.no_browser = args.no_browser or args.agente
 
     setup_console_logging()
     log = get_logger("craix.main")
@@ -316,7 +353,7 @@ def _main(windowless: bool) -> None:
     if other and other.get("build") == BUILD_ID:
         log.info("crAIX ya esta abierto; se muestra la interfaz.")
         if not args.no_browser and not args.reinicio:
-            webbrowser.open(f"http://{host}:{preferred}")
+            _show_open(f"http://{host}:{preferred}")
         return
     if other:
         where = other.get("folder") or "otra ubicacion"
@@ -326,7 +363,7 @@ def _main(windowless: bool) -> None:
             log.warning("El otro crAIX esta procesando; no se interrumpe. Se muestra ese. "
                         "Cuando termine, cierre su ventana y vuelva a abrir crAIX.")
             if not args.no_browser:
-                webbrowser.open(f"http://{host}:{preferred}")
+                _show_open(f"http://{host}:{preferred}")
             return
         if result == "no_soportado":
             log.warning("No se pudo cerrar el otro crAIX (version anterior); este se abre en otro puerto. "
@@ -339,15 +376,14 @@ def _main(windowless: bool) -> None:
     if not settings.model_path.exists():
         log.warning(f"No se encontro el modelo en {settings.model_path}. Copie md_v5a.0.0.pt en models/.")
 
-    if srv.get("open_browser", True) and not args.no_browser and not args.reinicio:
-        threading.Timer(1.5, lambda: webbrowser.open(url)).start()
-
     app = create_app(settings)
+    browser = bool(srv.get("open_browser", True)) and not args.no_browser and not args.reinicio
+    threading.Thread(target=_open_page, args=(app, host, port, browser), name="craix-abrir", daemon=True).start()
     # MegaDetector se carga de una vez al abrir crAIX, sin esperar a «Iniciar detección».
-    if srv.get("preload_model", True) and settings.model_path.exists():
+    if srv.get("preload_model", True) and settings.model_path.exists() and not args.agente:
         threading.Thread(target=app.state.preload, name="craix-precarga", daemon=True).start()
     minutes = float(srv.get("auto_exit_minutes", 3))
-    if minutes > 0 and not args.no_browser:
+    if minutes > 0 and not no_browser_exit:
         threading.Thread(target=_idle_watchdog, args=(app, minutes, log), name="craix-inactividad", daemon=True).start()
     uvicorn.run(app, host=host, port=port, log_level="warning")
 

@@ -27,13 +27,27 @@
   async function loadConfig() {
     if (sp.cfg) return;
     sp.cfg = await api("/api/species/config");
-    setCountry(store.get("craix.sp.country") || sp.cfg.country, false);
-    const th = parseFloat(store.get("craix.sp.threshold") || sp.cfg.threshold);
+    const own = store.get("craix.sp.server") === "1" ? () => "" : (k) => store.get(k);      // crAIX ya los tiene guardados: manda lo suyo
+    setCountry(own("craix.sp.country") || sp.cfg.country, false);
+    const th = parseFloat(own("craix.sp.threshold") || sp.cfg.threshold);
     $("spThreshold").value = th;
     showThreshold();
     $("spReviewer").value = store.get("craix.reviewer") || "";
     if (!sp.cfg.model_available) toast(`No se encontró el modelo de SpeciesNet en ${sp.cfg.model_dir}.`, true);
   }
+
+  // El agente usa el mismo país y umbral que se ven aquí.
+  function savePrefs() {
+    const country = store.get("craix.sp.country"), th = parseFloat(store.get("craix.sp.threshold"));
+    if (country || th) api("/api/species/preferencias", { method: "POST", body: { country: country || (sp.cfg && sp.cfg.country) || "COL", threshold: th || (sp.cfg && sp.cfg.threshold) || 0.65 } }).catch(() => {});
+  }
+  // Una sola vez: lo que este navegador recordaba pasa a crAIX. Después, si el agente cambia el país o el umbral, no se pisa.
+  setTimeout(() => { if (store.get("craix.sp.server") === "1") return; savePrefs(); store.set("craix.sp.server", "1"); }, 1500);
+  async function config() {
+    const c = await api("/api/species/config"); if (sp.cfg && c.country === sp.cfg.country && c.threshold === sp.cfg.threshold) return;
+    store.set("craix.sp.country", c.country); store.set("craix.sp.threshold", String(c.threshold)); sp.cfg = null; await loadConfig();
+  }
+
 
   // ------------------------------------------------------------ selector de pais con bandera
   const flagUrl = (c) => (c && c.iso2 ? `/static/flags/${c.iso2}.png` : "");
@@ -119,6 +133,10 @@
     $("spFolder").title = folder();
     const st = await api("/api/species/status", { method: "POST", body: { data_folder: folder() } });
     sp.cams = st.cameras;
+    if (sp.offFolder !== folder()) { sp.offFolder = folder(); sp.off = new Set(); }
+    // Lo que se ve marcado es lo que se identifica, lo haya elegido la persona o el agente.
+    sp.locked = !!(st.job && ["en_cola", "cargando_modelo", "procesando"].includes(st.job.status));
+    if (sp.locked && (st.job.cameras || []).length) sp.off = new Set(sp.cams.map((c) => c.camara).filter((c) => !st.job.cameras.includes(c)));
     renderCams();
     if (st.job && ["en_cola", "cargando_modelo", "procesando"].includes(st.job.status)) startPolling();
     if (!sp.items.length) renderHero();
@@ -134,7 +152,7 @@
     box.innerHTML = [...sp.cams].sort((x, y) => order(x) - order(y)).map((c) => {
       const pend = c.recortes - c.identificados;
       if (c.lista && pend > 0) {
-        return `<label class="sp-cam"><input type="checkbox" value="${esc(c.camara)}" checked>
+        return `<label class="sp-cam"><input type="checkbox" value="${esc(c.camara)}" ${sp.off && sp.off.has(c.camara) ? "" : "checked"} ${sp.locked ? "disabled" : ""}>
           <span><b>${esc(c.camara)}</b><small><b class="new">${pend} recortes por identificar</b>${c.identificados ? ` · ${c.identificados} ya identificados (se conservan)` : ""}</small></span></label>`;
       }
       if (c.lista && c.recortes) {
@@ -144,7 +162,7 @@
       const why = c.recortes ? `<small class="warn">Faltan ${c.pendientes_revision} por revisar en «Revisar»</small>` : `<small class="muted">Sin recortes de animales</small>`;
       return `<label class="sp-cam off"><input type="checkbox" value="${esc(c.camara)}" disabled><span><b>${esc(c.camara)}</b>${why}</span></label>`;
     }).join("");
-    box.querySelectorAll("input").forEach((i) => i.addEventListener("change", updateStart));
+    box.querySelectorAll("input").forEach((i) => i.addEventListener("change", () => { if (i.checked) sp.off.delete(i.value); else sp.off.add(i.value); updateStart(); }));
     updateStart();
   }
 
@@ -231,8 +249,10 @@
     // ¿Esta carga cerró la identificación? Se muestra la portada «Identificación completa» (con su animación)
     // en lugar de quedarse en el último recorte.
     const pendNow = sm.pendiente;
-    sp.justDone = sp.pendFolder === folder() && sp.pendPrev > 0 && pendNow === 0 && sm.total > 0;
+    if (pendNow && window.craixCelebrate) window.craixCelebrate.pending("identificacion");
+    sp.justDone = sp.pendFolder === folder() && sp.pendPrev > 0 && pendNow === 0 && sm.total > 0 && !(window.craixRepaso && window.craixRepaso.on);
     sp.pendPrev = pendNow; sp.pendFolder = folder();
+    if (sp.justDone && window.craixSigue) window.craixSigue("viewSpecies", "viewSummary", 4500);
     sp.summary = sm;
     $("spDone").textContent = sm.aceptado + sm.corregido;
     $("spTotal").textContent = sm.total;
@@ -248,6 +268,7 @@
     applyFilters(preferId || (keep ? sp.selected : null) || store.get(`craix.sp.sel:${folder()}`));
     updateStart();
     if (window.refreshSteps) window.refreshSteps();
+    if (window.craixRepaso) window.craixRepaso.check("especies", sp.items);
   }
 
   function applyFilters(preferId = null) {
@@ -356,7 +377,7 @@
     $("spBars").querySelectorAll("li").forEach((li) => li.addEventListener("click", () => chooseTop(+li.dataset.k)));
 
     // desplegable: prediccion + top 5 (+ la elegida a mano si no esta entre ellas)
-    fillSelect(it, it.final || p);
+    fillSelect(it, it.final || proposed(it) || p);
     $("spReopen").style.visibility = it.status === "pendiente" ? "hidden" : "visible";
     $("spLast").innerHTML = esc(it.status === "pendiente" ? "Sin verificar."
       : `${STATUS[it.status]} por ${it.reviewer} el ${it.reviewed_at}${it.comment ? ` · «${it.comment}»` : ""}. Puede cambiarlo eligiendo otra especie o con Reabrir.`)
@@ -387,7 +408,7 @@
       <li class="sp-ind-row ${i.id === it.id ? "on" : ""} st-${i.status}" data-id="${encodeURIComponent(i.id)}">
         <img src="${fileUrl(i.crop)}" alt="" loading="lazy">
         <div class="ind-txt"><span class="ind-h"><span class="num">${i.animal}</span>Individuo ${i.animal}</span>
-          <span class="ind-sp">${esc(taxName(i.final || i.prediction))}</span></div>
+          <span class="ind-sp">${esc(taxName(i.final || i.prediction))}</span>${(window.craixPropuesto || {})[i.id] ? `<span class="ind-ia">Propuesto: ${esc(window.craixPropuesto[i.id])}</span>` : ""}</div>
         <span class="ind-st ${i.status === "pendiente" ? "pend" : "ok"}">${i.status === "pendiente" ? "🕓 Pendiente" : "✓ Verificado"}</span>
         ${all.length > 1 ? `<button type="button" class="x" data-x="${encodeURIComponent(i.id)}" title="Quitar este individuo (repetido)">✕</button>` : ""}
       </li>`).join("");
@@ -442,7 +463,7 @@
     const variant = !sp.items.length ? "welcome" : pend ? "filter" : ready.length ? "new" : waiting.length ? "waiting" : "done";
     const key = [variant, sp.items.length, pend, sm.aceptado, sm.corregido, crops, ident,
       ready.map((c) => c.camara).join(","), waiting.map((c) => c.camara + c.pendientes_revision).join(",")].join("|");
-    if (variant === "done" && window.craixCelebrate) window.craixCelebrate("identificacion", [sm.total, sm.aceptado, sm.corregido].join("|"), "viewSpecies");
+    if (variant === "done" && window.craixCelebrate) window.craixCelebrate("identificacion", "", "viewSpecies");
     if (!force && hero.dataset.key === key && hero.innerHTML) return;
     hero.dataset.key = key;
     const H = window.heroHTML;
@@ -452,11 +473,10 @@
         title: "Prepara la identificación de especies",
         lead: crops ? `Hay <b>${window.fmtN(crops)}</b> recortes disponibles. Revisa el país y el umbral antes de comenzar.`
           : "Cuando termine la revisión, aquí aparecerán los recortes para identificar.",
-        steps: [["Configura el país y las cámaras", "Define el país de operación, el umbral de confianza y las cámaras a identificar."],
-                ["Ejecuta la clasificación automática", "SpeciesNet propone una especie para cada recorte; después verificas cada individuo."]],
+        steps: [["Configura el país y las cámaras"],
+                ["Ejecuta la clasificación automática"]],
         button: `<button type="button" class="btn approve hero-btn" id="spHeroBtn" data-act="sp-start">Identificar especies →</button>`
           + window.heroAct("Configurar país, umbral y cámaras", "sp-config"),
-        note: "ⓘ La clasificación automática no sustituye tu verificación.",
       });
     } else if (variant === "new") {
       // Llegaron camaras nuevas (procesadas y revisadas despues): no es «terminado», hay que identificarlas.
@@ -500,6 +520,8 @@
     }
   }
 
+  const proposed = (it) => (it.status === "pendiente" && (sp.proposed || {})[it.id]) || null;
+
   // ---- media
   // «Video» (o «Foto» en imagenes) muestra el archivo completo con el recuadro del individuo encima, con la
   // especie predicha o la que se este eligiendo. Con «Aplicar a los N individuos» marcado, todos muestran esa
@@ -510,6 +532,10 @@
   // Lleva el video al individuo: un poco antes de que aparezca o, si solo se tiene el recuadro del
   // recorte, justo a ese cuadro y en pausa para que se vea.
   function goTo(v, it, play = true) {
+    if (sp.at && sp.at.id === it.id) {                     // un enlace del agente pidió ese instante
+      v.pause(); v.currentTime = Math.min(sp.at.second, v.duration || sp.at.second); sp.at = null;
+      return drawOverlay();
+    }
     if (CB.onlyAtCrop(it) && it.fps) {
       v.pause();
       v.currentTime = Math.max(0, (it.frame_number - 1) / it.fps + 0.001);
@@ -577,7 +603,7 @@
     const group = groupPreview(it);
     const entries = sp.items.filter((i) => i.video_id === it.video_id).map((a) => {
       const sel = a.id === it.id;
-      const shownTaxon = sel || group ? (sp.chosen || a.final || a.prediction) : (a.final || a.prediction);
+      const shownTaxon = sel || group ? (sp.chosen || a.final || a.prediction) : (a.final || proposed(a) || a.prediction);
       const changed = (sel || group) && sp.chosen && !(a.final && a.final.etiqueta === sp.chosen.etiqueta);
       const verified = a.status !== "pendiente" && !changed;
       const big = sel || group;
@@ -684,9 +710,9 @@
       : `${I("tag")}<span class="muted">Elija una sugerencia o busque la especie</span>`;
     if (it) renderPred(it);
     const btn = $("spAccept");
-    btn.disabled = !t || t.nivel === "ninguno";
+    btn.disabled = !t || (t.nivel === "ninguno" && !asIs(it));
     const nAll = !$("spAllWrap").hidden && $("spAll").checked ? sp.items.filter((i) => it && i.video_id === it.video_id).length : 0;
-    btn.innerHTML = `${I("check")}${isPred ? "Aceptar predicción" : "Guardar corrección"}${nAll ? ` en los ${nAll}` : ""} <kbd>A</kbd>`;
+    btn.innerHTML = `${I("check")}${asIs(it) ? "Está bien, seguir" : isPred ? "Aceptar predicción" : "Guardar corrección"}${nAll ? ` en los ${nAll}` : ""} <kbd>A</kbd>`;
     markChosenBar();
     drawOverlay();
     refreshIndPreview();
@@ -724,7 +750,7 @@
       return;
     }
     ul.innerHTML = res.map((t, i) => `<li data-i="${i}" class="${i === 0 ? "on" : ""} ${t.en_pais ? "" : "out"}">
-      <b>${esc(taxName(t))}</b> <i>${esc(t.nombre_cientifico)}</i>${t.origen === "agregada" ? `<span class="badge-o agregada">agregada</span>` : ""}${t.nombres_locales && t.nombres_locales.length ? ` <small class="loc">(${esc(t.nombres_locales.join(", "))})</small>` : ""} <small>${LEVEL[t.nivel]}${t.en_pais ? "" : " · no esperada en " + esc(countryName(country))}</small></li>`).join("");
+      <b>${esc(taxName(t))}</b> <i>${esc(t.nombre_cientifico)}</i>${t.origen === "agregada" ? `<span class="badge-o agregada">agregada</span>` : ""} <small>${LEVEL[t.nivel]}${t.en_pais ? "" : " · no esperada en " + esc(countryName(country))}</small></li>`).join("");
     ul.insertAdjacentHTML("beforeend", addLi);
     ul.hidden = false;
     ul.querySelectorAll("li[data-i]").forEach((li) => li.addEventListener("mousedown", (e) => { e.preventDefault(); pickSuggestion(+li.dataset.i); }));
@@ -748,9 +774,16 @@
     return r;
   }
 
+  // Repaso rápido: lo ya verificado que se deja igual no se vuelve a guardar; solo se pasa al siguiente.
+  const asIs = (it) => !!(it && window.craixRepaso && window.craixRepaso.todo && it.status !== "pendiente" && it.final && sp.chosen
+    && sp.chosen.etiqueta === it.final.etiqueta && ($("spAllWrap").hidden || !$("spAll").checked));
+  function passed() { if (sp.filtered[sp.filtered.length - 1] === current()) window.craixRepaso.end(); else step(1); }
+
   async function save() {
     const it = current();
-    if (!it || !sp.chosen || $("spAccept").disabled) return;
+    if (!it || !sp.chosen || $("spAccept").disabled || sp.saving || (window.craixRepaso && window.craixRepaso.moving)) return;
+    if (asIs(it) && !$("spComment").value.trim()) { passed(); return; }
+    const last = window.craixRepaso && window.craixRepaso.todo && sp.filtered[sp.filtered.length - 1] === it;
     const who = reviewer(); if (!who) return;
     const isPred = it.prediction && sp.chosen.etiqueta === it.prediction.etiqueta;
     const all = !$("spAllWrap").hidden && $("spAll").checked;
@@ -758,7 +791,7 @@
     // Con «todos», el siguiente es el primero de otro video (los de este quedan verificados).
     const rest = sp.filtered.slice(idx + 1).concat(sp.filtered.slice(0, idx).reverse());
     const next = (all ? rest.find((i) => i.video_id !== it.video_id) : (sp.filtered[idx + 1] || sp.filtered[idx - 1])) || {};
-    $("spAccept").disabled = true;
+    $("spAccept").disabled = true; sp.saving = true;          // dos pulsaciones seguidas no guardan el recorte que sigue
     try {
       const request = { id: it.id, action: isPred ? "aceptar" : "corregir", label: sp.chosen.etiqueta,
         origin: isPred ? "modelo" : sp.origin, comment: $("spComment").value.trim(), all_in_file: all, override: all };
@@ -770,9 +803,11 @@
         toast(`✓ ${taxName(sp.chosen)} en ${r.applied} ${r.applied === 1 ? "individuo" : "individuos"} de ${it.video}`
           + (r.kept ? ` · ${r.kept} ya verificado${r.kept === 1 ? "" : "s"} con otra especie se dejó igual` : ""));
       } else toast(isPred ? `✓ ${taxName(sp.chosen)} aceptado` : `✎ Corregido a ${taxName(sp.chosen)}`);
-      await loadItems(true, next.id || it.id);
+      await loadItems(true, last ? it.id : next.id || it.id);
+      if (last) window.craixRepaso.end();
       listInView($("spList").querySelector("li.sel"), true);
     } catch (e) { toast(e.message, true); $("spAccept").disabled = false; }
+    finally { sp.saving = false; }
   }
 
   function removeCurrent() { removeItem(current()); }
@@ -894,6 +929,7 @@
     $("spPos").textContent = idx >= 0 ? `${idx + 1} de ${n}` : (n ? `— de ${n}` : "");
     $("spPrev").disabled = idx <= 0;
     $("spNext").disabled = idx < 0 || idx >= n - 1;
+    if (window.craixRepaso) window.craixRepaso.place();
   }
   function step(d) {
     const idx = sp.filtered.findIndex((i) => i.id === sp.selected);
@@ -931,7 +967,7 @@
     $("dictCount").textContent = `${r.total} especies${r.total > r.items.length ? ` (se muestran ${r.items.length}; afine la búsqueda)` : ""} · SpeciesNet: ${r.speciesnet} · agregadas: ${r.agregadas}`;
     const cls = (t) => [t.clase, t.orden, t.familia].filter(Boolean).map((v) => v.charAt(0).toUpperCase() + v.slice(1)).join(" › ");
     $("dictBody").innerHTML = r.items.map((t) => `<tr class="${t.origen}">
-      <td><b>${esc(taxName(t))}</b>${t.nombres_locales && t.nombres_locales.length ? `<small>${esc(t.nombres_locales.join(", "))}</small>` : ""}</td>
+      <td><b>${esc(taxName(t))}</b></td>
       <td><i>${esc(t.nombre_cientifico)}</i></td>
       <td>${LEVEL[t.nivel] || ""}</td>
       <td>${esc(cls(t))}</td>
@@ -1010,8 +1046,9 @@
   }
 
   // ------------------------------------------------------------ eventos
+  $("spThreshold").addEventListener("change", savePrefs);
   $("spThreshold").addEventListener("input", () => { showThreshold(); store.set("craix.sp.threshold", $("spThreshold").value); updateStart(); });
-  $("spCountry").addEventListener("change", () => { store.set("craix.sp.country", $("spCountry").value); updateStart(); });
+  $("spCountry").addEventListener("change", () => { store.set("craix.sp.country", $("spCountry").value); savePrefs(); updateStart(); });
   $("spCountryBtn").addEventListener("click", () => ($("spCountryPop").hidden ? openCountry() : closeCountry()));
   $("spCountrySearch").addEventListener("input", renderCountryList);
   $("spCountrySearch").addEventListener("keydown", (e) => {
@@ -1144,5 +1181,43 @@
   }
   async function refresh() { try { await loadStatus(); await loadItems(true); } catch (e) { /* silencioso */ } }
 
-  window.speciesView = { open, refresh };
+  // Recorte que mira el agente: se muestra como si la persona lo hubiera elegido.
+  async function show(id) {
+    if (!sp.items.some((i) => i.id === id)) await loadItems(true);
+    const it = sp.items.find((i) => i.id === id);
+    if (!it || sp.selected === id) return;
+    if (!sp.filtered.some((i) => i.id === id)) { $("spStatusFilter").value = "todos"; $("spCameraFilter").value = ""; applyFilters(id); }
+    else select(id, "follow");
+  }
+
+  // Enlace de una propuesta: el video con el recuadro, que ya dice la especie propuesta (sin guardar nada). Falso si ese recorte no está identificado.
+  async function visit(d) {
+    const id = String(d.recorte || d.id || "").replaceAll("\\", "/");
+    if (!d.recorte && !/\/ROI_/i.test(id)) return false;
+    if (!sp.items.some((i) => i.id === id)) await loadItems(true);
+    const it = sp.items.find((i) => i.id === id);
+    if (!it) return false;
+    sp.proposed = d.especie ? Object.fromEntries([id, ...(d.recortes || [])].map((c) => [c, d.especie])) : {};
+    const second = d.segundo != null ? d.segundo : it.second;
+    sp.at = it.kind === "video" && second != null ? { id, second } : null;
+    if (it.video_id && sp.view !== "video") { sp.view = "video"; store.set("craix.sp.view", "video"); }
+    if (currentView !== "viewSpecies") showView("viewSpecies", true);
+    if (sp.selected === id) select(id, "follow"); else await show(id);
+    return true;
+  }
+
+  // Repaso rápido: todas las especies, desde la primera de la lista.
+  function all() { $("spStatusFilter").value = "todos"; $("spCameraFilter").value = ""; }
+  async function first() {
+    await loadItems(true);
+    if (!sp.items.length) return false;
+    if (currentView !== "viewSpecies") showView("viewSpecies", true);
+    all(); sp.selected = null;
+    applyFilters(sp.items[0].id); $("spList").scrollTop = 0;
+    return true;
+  }
+  const place = () => ({ id: sp.selected, i: sp.filtered.findIndex((i) => i.id === sp.selected), n: sp.filtered.length });
+  function leave() { if (!sp.items.length) return; $("spStatusFilter").value = "pendiente"; applyFilters(sp.selected); }
+
+  window.speciesView = { open, refresh, show, visit, all, first, place, leave, config: () => config().catch(() => {}), marks: () => { if (sp.loaded && current()) renderIndividuals(current()); } };
 })();

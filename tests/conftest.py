@@ -1,5 +1,8 @@
 """Configuración común de las pruebas."""
 
+import shutil
+from pathlib import Path
+
 import pytest
 
 
@@ -9,5 +12,23 @@ def _isolated_config(tmp_path_factory, monkeypatch):
     carpeta temporal, para no tocar la configuración real de quien las ejecuta."""
     from craix.ecology.service import EcologyService
     cfg = tmp_path_factory.mktemp("config")
+    shutil.copy(Path(__file__).resolve().parents[1] / "config" / "rasgos_confusos.yaml", cfg)
     monkeypatch.setattr(EcologyService, "config_dir", staticmethod(lambda: cfg))
+    from craix.pipeline import stage3
+    real = stage3.load_custom_species
+    monkeypatch.setattr(stage3, "load_custom_species", lambda tax, path: real(tax, cfg / "especies_agregadas.csv"))     # ni el diccionario
+    from craix.chat import claude_cli, consumo, history
+    monkeypatch.setattr(consumo, "FILE", cfg / "consumo.json")      # ni la cuenta de tokens
+    monkeypatch.setattr(history, "ROOT", cfg / "chats")             # nunca el historial real
+    monkeypatch.setattr(claude_cli, "executable", lambda: None)     # ni el Claude Code de quien ejecuta las pruebas
+    claude_cli._cache.clear()
+    from craix.chat import chatgpt, claude_app
+    monkeypatch.setattr(chatgpt, "FILE", cfg / "chatgpt.dat")       # ni la sesion real de ChatGPT
+    monkeypatch.setattr(chatgpt, "ACCOUNT", chatgpt.Account())
+    monkeypatch.setattr(claude_app, "_start", lambda target: None)
+    monkeypatch.setattr(claude_app, "_reveal", lambda path: None)
+    monkeypatch.setattr(claude_app, "connected", lambda: False)
+    from craix.lector import memoria
+    monkeypatch.setattr(memoria, "ROOT", cfg / "lector")            # ni la memoria del lector
+    monkeypatch.setattr(memoria, "SYNC_S", 9999)                    # sin copias tardias: las pruebas la llaman ellas mismas
     yield

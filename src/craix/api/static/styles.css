@@ -344,6 +344,8 @@ dialog.detail::backdrop { background: rgba(8, 30, 35, .55); }
   font: inherit; font-size: 12px; padding: 4px 12px; border-radius: 99px;
 }
 .job-pill:hover { background: rgba(255, 255, 255, .18); }
+.job-stop { align-self: center; display: flex; align-items: center; gap: 7px; margin-left: 8px; padding: 4px 13px; border: 0; border-radius: 99px; background: #b4412f; color: #fff; font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; }
+.job-stop:hover { background: #983322; } .job-stop:disabled { opacity: .7; cursor: default; } .job-stop[hidden] { display: none; } .job-stop i { width: 9px; height: 9px; border-radius: 2px; background: #fff; }
 .pulse { width: 8px; height: 8px; border-radius: 50%; background: #5fc08f; animation: pulse 1.2s ease-in-out infinite; }
 @keyframes pulse { 50% { opacity: .3; } }
 .rv-list li.new { animation: newItem 1.6s ease-out; }
@@ -1152,6 +1154,7 @@ dialog.dict { width: min(1000px, 94vw); height: min(780px, 90vh); }
 .ind-h { display: flex; align-items: center; gap: 6px; font-weight: 700; font-size: 13px; color: var(--ink); }
 .ind-h .num { width: 19px; height: 19px; border-radius: 50%; background: var(--petrol); color: #fff; font-size: 11px; display: grid; place-items: center; flex: none; }
 .sp-ind-row.on .ind-h .num { background: var(--green); }
+.ind-ia { font-size: 12px; font-weight: 600; color: var(--green-ink); }
 .ind-sp { font-size: 12.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ind-st { font-size: 11.5px; font-weight: 700; white-space: nowrap; }
 .ind-st.ok { color: #1b7a47; }

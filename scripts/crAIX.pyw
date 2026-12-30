@@ -25,6 +25,11 @@ def note(text: str) -> None:
 def fail(text: str) -> None:
     note(text)
     try:
+        from craix import splash
+        splash.close()                     # siempre al frente: taparia el aviso
+    except Exception:
+        pass
+    try:
         import ctypes
         ctypes.windll.user32.MessageBoxW(None, f"crAIX no pudo abrir.\n\n{text[-900:]}\n\nDetalle en {LOG}", "crAIX", 0x10)
     except Exception:
@@ -35,6 +40,8 @@ try:
     note(f"inicio · python {sys.version.split()[0]} · {sys.executable}")
     sys.path.insert(0, str(ROOT / "src"))
     os.chdir(ROOT)
+    from craix import splash  # noqa: E402
+    splash.start(sys.argv[1:])             # la ventana de inicio sale antes de cargar lo demas
     from craix.__main__ import main  # noqa: E402
     note("modulos cargados; arrancando servidor")
     main()

@@ -63,6 +63,10 @@ class VideoAnalysis:
     max_simultaneous: int = 0
     frame_max_simultaneous: int = -1
     fps: float = 0.0
+    # senales debiles (bajo el umbral): no deciden nada, solo avisan de posibles omitidos
+    faint_tracks: list[list[list[float]]] = field(default_factory=list)
+    faint_person: float = 0.0
+    max_gap: int = 0
 
 
 def _reader(cap, frames: queue.Queue, stop: threading.Event, skip_rate: list[int], max_queue: int) -> None:
@@ -109,7 +113,8 @@ class VideoAnalyzer:
         self.count_stable_frames = int(video_cfg.get("count_stable_frames", 5))
 
     def analyze(self, video_path: Path, on_frame: FrameCallback | None = None,
-                cancel: threading.Event | None = None) -> VideoAnalysis:
+                cancel: threading.Event | None = None, faint: float | None = None) -> VideoAnalysis:
+        """`faint`: umbral bajo para anotar, con la misma inferencia, lo que MegaDetector vio con poca confianza."""
         cap = cv2.VideoCapture(str(video_path), cv2.CAP_FFMPEG)
         if not cap.isOpened():
             logger.error(f"No se pudo abrir el video: {video_path.name}")
@@ -119,6 +124,9 @@ class VideoAnalyzer:
         result = VideoAnalysis(opened=True, total_frames=int(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0), fps=fps)
         grace_frames = int(self.grace_seconds * fps)
         tracker = Tracker(max_gap_frames=int(self.track_gap_seconds * fps), min_hits=self.track_min_hits)
+        weak = Tracker(max_gap_frames=max(tracker.max_gap, self.max_skip * 3), min_hits=2)
+        last_seen = 0
+        lone = None                 # el cuadro mas claro con animal: si no alcanza a confirmar el video, queda como senal
         frame_numbers: list[int] = []
         last_count, stable = -1, 0
 
@@ -145,7 +153,14 @@ class VideoAnalyzer:
                         and frame_no > confirmed_at + grace_frames):
                     break
 
-                det = self.detector.detect(rgb, video_path.name)
+                if faint is None:
+                    det = self.detector.detect(rgb, video_path.name)
+                else:
+                    low = self.detector.detect(rgb, video_path.name, threshold=min(faint, self.detector.threshold))
+                    det = low.split(self.detector.threshold)
+                    weak.update(dedupe(low.animals(), self.dedupe_containment), frame_no)
+                    result.faint_person = max([result.faint_person] + [d["conf"] for d in low.people()])
+                    result.max_gap, last_seen = max(result.max_gap, frame_no - last_seen), frame_no
                 result.frames_analyzed += 1
                 shown = det.detections
                 if self.count_individuals:
@@ -169,6 +184,9 @@ class VideoAnalyzer:
 
                 if det.has_animal:
                     result.animal_detections += 1
+                    top = max(det.animals(), key=lambda d: d["conf"])
+                    if lone is None or top["conf"] > lone[5]:
+                        lone = [frame_no, *top["bbox"], top["conf"]]
                     if not self.count_individuals:   # en modo conteo el salto lo maneja el bloque de arriba
                         skip_rate[0] = self.initial_skip
                     empty_streak = 0
@@ -209,7 +227,10 @@ class VideoAnalyzer:
             reader.join(timeout=5)
             cap.release()
 
+        result.faint_tracks = [t.boxes for t in weak.confirmed()]
         result.has_animals = (result.animal_detections >= self.detections_to_confirm and not result.cancelled)
+        if faint is not None and lone and not result.has_animals and not any(b[0] == lone[0] for t in result.faint_tracks for b in t):
+            result.faint_tracks.append([lone])
         if self.count_individuals and result.has_animals:
             self._finish_count(result, tracker, frame_numbers)
         return result

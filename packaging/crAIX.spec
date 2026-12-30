@@ -13,7 +13,7 @@ No se incluye el codigo fuente (.py): solo bytecode dentro del ejecutable.
 import sys
 from pathlib import Path
 
-from PyInstaller.utils.hooks import collect_all, collect_submodules
+from PyInstaller.utils.hooks import collect_all, collect_submodules, copy_metadata
 
 sys.setrecursionlimit(max(sys.getrecursionlimit(), 5000))
 
@@ -23,24 +23,30 @@ SRC = ROOT / "src"
 datas = [(str(SRC / "craix" / "api" / "static"), "craix/api/static"),   # interfaz web
          (str(SRC / "craix" / "species" / "paises.json"), "craix/species"),   # paises para la geocerca
          (str(SRC / "craix" / "ecology" / "data"), "craix/ecology/data")]     # municipios DIVIPOLA (Analitica)
+datas += copy_metadata("mcp") + copy_metadata("anthropic")
 binaries = []
 hiddenimports = (
-    collect_submodules("craix")
+    collect_submodules("craix")                # incluye mcp_server: el chat usa sus herramientas
     + collect_submodules("uvicorn")              # uvicorn carga protocolos y bucles de forma dinamica
     + ["multipart", "pytest"]
     # pkg_resources (lo usa YOLOv5) carga estos paquetes al arrancar; PyInstaller no los detecta solo.
     + ["platformdirs", "jaraco.text", "jaraco.functools", "jaraco.context", "packaging", "packaging.version"]
     # El selector de carpetas («Examinar») corre tkinter desde un texto ejecutado aparte: PyInstaller no lo ve solo.
-    + ["tkinter", "tkinter.filedialog"]
+    + ["tkinter", "tkinter.filedialog", "PIL.ImageTk"]
     # Zonas horarias (Windows no trae la base IANA), coordenadas (PROJ), plantillas SiB y videos con recuadros:
     # sus hooks agregan proj.db, la base de zonas y el ffmpeg.exe cuando el paquete entra al analisis.
     + ["tzdata", "pyproj", "openpyxl", "imageio_ffmpeg"]
+    # Chat con IA: SDK de Claude y el Administrador de credenciales de Windows (se importan al usarlos).
+    + collect_submodules("anthropic") + ["win32cred", "win32crypt", "pywintypes", "jwt", "cryptography"]
+    # Terminal de Claude Code: canal WebSocket (uvicorn lo carga al recibir la primera conexion).
+    + collect_submodules("websockets")
 )
 
 # MegaDetector importa YOLOv5 de forma dinamica y el modelo .pt referencia sus modulos internos;
 # pymediainfo necesita su DLL (MediaInfo.dll) para leer la fecha de los videos.
 # onnx2torch: el clasificador de SpeciesNet esta guardado con sus capas (deben poder importarse al cargarlo).
-for package in ("megadetector", "yolov5", "pymediainfo", "torchvision", "onnx2torch", "onnx"):
+# winpty: la terminal necesita sus ejecutables y DLL (ConPTY).
+for package in ("winpty", "megadetector", "yolov5", "pymediainfo", "torchvision", "onnx2torch", "onnx"):
     d, b, h = collect_all(package)
     datas += d
     binaries += b
@@ -83,10 +89,33 @@ exe = EXE(
     upx=False,                    # UPX rompe DLL de CUDA
 )
 
+# crAIX-MCP.exe: servidor MCP para agentes (docs/mcp.md). Va aparte porque el protocolo usa la entrada y salida
+# estandar (console=True) y porque no necesita PyTorch: abre crAIX.exe si hace falta.
+m = Analysis(
+    [str(ROOT / "packaging" / "launcher_mcp.py")],
+    pathex=[str(SRC)],
+    datas=copy_metadata("mcp"),
+    hiddenimports=["craix.mcp_server.server"],
+    excludes=["torch", "torchvision", "cv2", "numpy", "matplotlib", "PIL", "tkinter", "IPython", "pytest"],
+)
+exe_mcp = EXE(
+    PYZ(m.pure),
+    m.scripts,
+    [],
+    exclude_binaries=True,
+    name="crAIX-MCP",
+    icon=str(ROOT / "assets" / "craix.ico"),
+    console=True,
+    upx=False,
+)
+
 coll = COLLECT(
     exe,
     a.binaries,
     a.datas,
+    exe_mcp,
+    m.binaries,
+    m.datas,
     strip=False,
     upx=False,
     name="crAIX",

@@ -58,6 +58,11 @@ class ReviewerRequest(BaseModel):
     reviewer: str = ""
 
 
+class SpeciesPrefs(BaseModel):
+    country: str
+    threshold: float
+
+
 class SpeciesRun(BaseModel):
     data_folder: str
     cameras: list[str] | None = None
@@ -235,24 +240,35 @@ def create_app(settings: Settings) -> FastAPI:
     stage3 = Stage3Runner(settings, species_engine)
     species_review = SpeciesReview(settings, species_engine)
     refiner = TrackRefiner(settings, jobs)
+    import threading as _thr
+
+    from ..lector import memoria
+    from ..storage import detections_json
+    if memoria.changed not in detections_json.on_save:
+        detections_json.on_save.append(memoria.changed)
+    _thr.Thread(target=memoria.sync_known, args=(settings.output["detections_json"],), name="craix-lector", daemon=True).start()
 
     # Ultima vez que la interfaz hablo con el servidor: sin ventana de consola, crAIX se cierra solo cuando
     # ya no hay ninguna pestaña abierta y no esta trabajando (ver __main__._idle_watchdog).
     import time as _time
     app.state.last_seen = _time.monotonic()
     app.state.seen_page = False
+    app.state.agent_until = 0.0        # hasta cuando se mantiene abierto por actividad de un agente (MCP)
 
     def busy() -> bool:
         # El calculo de recorridos del Resumen no cuenta: se retoma solo la proxima vez. Asi crAIX se puede
         # cerrar (y suelta los videos) aunque este calculando uno.
-        return jobs.is_running() or stage3.is_running()
+        agent = getattr(app.state, "agent", None)      # reanalisis y campañas pedidas por un agente (MCP)
+        return jobs.is_running() or stage3.is_running() or bool(agent and agent.busy())
 
     app.state.busy = busy
     app.state.preload = jobs.preload
 
     @app.middleware("http")
     async def _activity(request, call_next):
-        if request.url.path.startswith("/api/") and request.url.path != "/api/ping":
+        if request.url.path.startswith("/api/agent/"):      # no es una pestaña abierta: tiene su propio plazo
+            app.state.agent_until = _time.monotonic() + 60 * float(settings.section("agente")["minutos_inactivo"])
+        elif request.url.path.startswith("/api/") and request.url.path != "/api/ping":
             app.state.last_seen = _time.monotonic()
             app.state.seen_page = True
         return await call_next(request)
@@ -283,7 +299,7 @@ def create_app(settings: Settings) -> FastAPI:
         # Cada version de app.js y styles.css lleva su propia marca en la URL, asi nunca se mezcla
         # una pagina nueva con un script viejo.
         html = (STATIC_DIR / "index.html").read_text(encoding="utf-8")
-        for name in ("tips.js", "overlay.js", "celebrate.js", "app.js", "species.js", "summary.js", "analytics.js", "ecology.js", "styles.css", "dark.css"):
+        for name in ("tips.js", "overlay.js", "celebrate.js", "app.js", "species.js", "chatdock.js", "agentlive.js", "summary.js", "analytics.js", "ecology.js", "styles.css", "dark.css"):
             stamp = int((STATIC_DIR / name).stat().st_mtime)
             html = html.replace(f'/static/{name}"', f'/static/{name}?v={stamp}"')
         return HTMLResponse(html, headers={"Cache-Control": "no-cache"})
@@ -297,6 +313,19 @@ def create_app(settings: Settings) -> FastAPI:
     def state():
         """Respuesta inmediata para retomar el trabajo: ultima carpeta usada y si hay un procesamiento en curso."""
         return {"last_data_folder": folder_picker.load_last_folder(), "running": jobs.is_running()}
+
+    @app.get("/api/actividad")
+    def activity(desde: int = -1):
+        """
+        Que esta pasando, venga de la persona o de un agente. La interfaz lo consulta cada segundo (todo es local, sin
+        IA) para mostrar el trabajo del agente. desde=-1: solo el estado actual, sin repetir lo anterior.
+        """
+        log = app.state.agent.activity
+        job, sp = jobs.visible, stage3.current
+        active = job is not None and job.status in ("en_cola", "cargando_modelo", "procesando")
+        return {"seq": log.seq, "eventos": log.since(desde) if 0 <= desde <= log.seq else [],
+                "deteccion": {"id": job.job_id, "carpeta": job.data_folder} if active else None,
+                "especies": {"carpeta": str(sp.data_folder)} if sp and stage3.is_running() else None}
 
     @app.get("/api/ping")
     def ping():
@@ -377,19 +406,19 @@ def create_app(settings: Settings) -> FastAPI:
 
     @app.get("/api/jobs/current")
     def current(log_since: int = 0):
-        job = jobs.current
+        job = jobs.visible
         if job is None:
             return {"status": "sin_trabajo"}
         return job.to_dict(log_since=log_since)
 
     @app.post("/api/jobs/current/cancel")
     def cancel():
-        return {"cancelled": jobs.cancel()}
+        return {"cancelled": jobs.cancel_visible()}
 
     @app.get("/api/jobs/current/frame")
     def last_frame(since: int = 0):
         """Ultimo frame anotado; 204 si no hay uno mas nuevo que `since` (la interfaz lo consulta seguido)."""
-        job = jobs.current
+        job = jobs.visible
         if job is None:
             return Response(status_code=204)
         seq, frame = job.get_frame()
@@ -407,10 +436,12 @@ def create_app(settings: Settings) -> FastAPI:
         boundary = "craixframe"
 
         async def frames():
-            last_seq = -1
+            last_seq, last_job = -1, None
             idle_loops = 0
             while True:
-                job = jobs.current
+                job = jobs.visible
+                if job is not last_job:           # otro trabajo: sus cuadros se numeran desde el principio
+                    last_seq, last_job = -1, job
                 if job is not None:
                     seq, frame = job.get_frame()
                     if frame is not None and seq != last_seq:
@@ -420,7 +451,7 @@ def create_app(settings: Settings) -> FastAPI:
                                + f"Content-Length: {len(frame)}\r\n\r\n".encode() + frame + b"\r\n")
                         continue
                 idle_loops += 1
-                if idle_loops > 400 and not jobs.is_running():  # ~4 s sin trabajo: cerrar
+                if idle_loops > 400 and not jobs.is_running() and jobs.visible is jobs.current:  # ~4 s sin trabajo: cerrar
                     break
                 await asyncio.sleep(0.01)
 
@@ -503,8 +534,8 @@ def create_app(settings: Settings) -> FastAPI:
         if kind == "diccionario":
             d = species_engine.taxonomy().dictionary(limit=100000)
             cols = ["origen", "nombre_comun", "nombre_cientifico", "nivel", "clase", "orden", "familia", "genero",
-                    "especie", "nombres_locales", "agregada_por", "fecha", "nota", "uuid"]
-            rows = [[("; ".join(t.get(c) or []) if c == "nombres_locales" else t.get(c, "")) for c in cols]
+                    "especie", "agregada_por", "fecha", "nota", "uuid"]
+            rows = [[t.get(c, "") for c in cols]
                     for t in d["items"]]
             return title, cols, rows, None
         folder = _folder(data_folder or "")
@@ -553,10 +584,25 @@ def create_app(settings: Settings) -> FastAPI:
                 "threshold": float(cfg.get("threshold", 0.65)), "model_available": species_engine.available,
                 "model_dir": str(species_engine.model_dir)}
 
+    @app.post("/api/species/preferencias")
+    def species_preferences(req: SpeciesPrefs):
+        """El pais y el umbral que la persona ve en pantalla son los mismos que usa el agente."""
+        from ..config import save_value
+        from ..species.taxonomy import country_code
+        try:
+            new = {"country": country_code(req.country), "threshold": round(min(max(float(req.threshold), 0.05), 0.99), 2)}
+        except ValueError as exc:
+            raise HTTPException(400, str(exc))
+        for k, v in new.items():
+            if settings.section("species").get(k) != v:
+                save_value(settings, "species", k, v)
+        return new
+
     @app.post("/api/species/status")
     def species_status(req: FolderRequest):
         folder = _folder(req.data_folder)
         try:
+            app.state.agent.mosaics.repair(folder)
             cams = stage3.cameras_status(folder)
         except ReviewError as exc:
             raise HTTPException(400, str(exc))
@@ -590,7 +636,7 @@ def create_app(settings: Settings) -> FastAPI:
         """Cambia pais o umbral sin volver a correr el modelo."""
         if stage3.is_running():
             raise HTTPException(409, "Espere a que termine la identificacion en curso.")
-        n = stage3.apply(_folder(req.data_folder), req.cameras or None, req.country.upper(),
+        n = stage3.apply(_folder(req.data_folder), req.cameras or None, req.country,
                          min(max(float(req.threshold), 0.05), 0.99))
         return {"updated": n}
 
@@ -859,13 +905,7 @@ def create_app(settings: Settings) -> FastAPI:
             res = review.add_animals(folder, req.id, req.reviewer, req.crops or [], req.video_second, req.count)
         except ReviewError as exc:
             raise HTTPException(400, str(exc))
-        import datetime as _dt
-        stamp = _dt.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-        for aid, roi in zip(res["added"], res["rois"]):      # misma trazabilidad que quitar / restaurar
-            species_review._trace(folder, {"fecha_hora": stamp, "revisor": req.reviewer.strip(), "camara": res["camera"],
-                                           "video": res["name"], "animal": aid, "recorte": roi,
-                                           "decision": "individuo_agregado", "origen": "revision_humana",
-                                           "comentario": (req.comment or "individuo no detectado por el modelo").strip()})
+        species_review.trace_added(folder, res, req.reviewer, req.comment)
         return res
 
     @app.post("/api/species/remove-animal")
@@ -1335,5 +1375,11 @@ def create_app(settings: Settings) -> FastAPI:
         except FileNotFoundError:
             raise HTTPException(404, "La ruta no existe")
         return {"ok": True}
+
+    # ------------------------------------------------------------------ agentes de IA (MCP): capa opcional
+    from ..agent.api import install as _install_agent
+    _install_agent(app, settings, jobs=jobs, stage3=stage3, engine=species_engine, folders=folders, review=review,
+                   species=species_review, eco=eco,
+                   progress=lambda f: progress(FolderRequest(data_folder=str(f))))
 
     return app

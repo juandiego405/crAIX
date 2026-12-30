@@ -71,8 +71,9 @@ def test_dedupe_removes_box_inside_box():
 class HerdDetector:
     """Ve un animal por cada cuadro blanco del frame (izquierda y derecha)."""
     device_name = "CPU (fake)"
+    threshold = 0.5
 
-    def detect(self, image_rgb, image_id="frame"):
+    def detect(self, image_rgb, image_id="frame", threshold=None):
         arr = np.asarray(image_rgb)
         dets = []
         for x0, rel in ((20, 0.1), (100, 0.6)):

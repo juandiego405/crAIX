@@ -96,6 +96,30 @@ cada frame analizado, como hacía la ventana de OpenCV, sin que la interfaz teng
   (`test_review_while_processing_keeps_corrections`).
 * Los videos se reproducen tal cual en el navegador (H.264 en `.MOV` de Bushnell), con soporte para adelantar.
 
+## Agentes (`agent/` y `mcp_server/`)
+
+```
+Claude Code ─stdio─► craix.mcp_server ─HTTP 127.0.0.1─► crAIX (/api/agent) ─► los mismos servicios de la interfaz
+```
+
+* **Un solo proceso escribe.** Los bloqueos de `video_detections.json` y de los CSV son de hilo, no entre procesos. Por eso el
+  servidor MCP no toca archivos ni carga modelos (no importa PyTorch): le pide todo a crAIX. Así la GPU la usa un solo
+  proceso y la interfaz y el agente ven lo mismo al instante.
+* `agent/api.py`: `op/…` son las operaciones del agente; `persona/…`, lo que solo decide una persona.
+* `agent/proposals.py`: una propuesta no cambia nada hasta aplicarse. Al aplicarla llama a `ReviewService` y
+  `SpeciesReview`, así que queda en los mismos CSV y se puede deshacer. Si el registro cambió desde que se
+  propuso, queda `obsoleta`.
+* `agent/triage.py`: prioridades por reglas. `agent/evidence.py`: cuadros, mosaicos, recuadros y MegaDetector a pedido.
+* `agent/campaign.py`: trabajos persistentes. Usan `JobManager` y `Stage3Runner`; no reimplementan etapas.
+* `chat/`: el chat integrado. Llama en el mismo proceso a las herramientas de `mcp_server/server.py`, así que las reglas son
+  unas solas. `providers.py` tiene un adaptador por IA; `service.py`, la conversación (un hilo y eventos por SSE); `keys.py`,
+  la clave en el Administrador de credenciales de Windows. La IA no tiene acceso a las rutas `persona/…`.
+* `chat/terminal.py` y `chat/claude_cli.py`: la modalidad con suscripción abre el programa oficial `claude` en una consola real
+  (ConPTY) y la muestra con xterm.js por WebSocket. crAIX no lee sus credenciales ni interpreta la pantalla, y le quita del entorno
+  las variables que harían cobrar por API. Solo puede abrir `claude`, con argumentos fijos, y solo desde la página de crAIX.
+* `GET /api/actividad`: lo que hizo el agente y el trabajo visible. `agentlive.js` lo consulta y mueve la pantalla; no usa la IA.
+* Lo propio de esta capa vive en `<carpeta madre>/_craix_agente/`. Borrarla no afecta los resultados.
+
 ## Interfaz
 
 La barra superior y las pestañas quedan fijas, y el contenido ocupa exactamente el alto de la pantalla. El visor se

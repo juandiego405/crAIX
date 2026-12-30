@@ -111,7 +111,7 @@ def test_requires_reviewer_and_stays_inside_folder(processed):
 
 
 class SlowFakeDetector(FakeDetector):
-    def detect(self, image_rgb, image_id="frame"):
+    def detect(self, image_rgb, image_id="frame", threshold=None):
         import time
         time.sleep(0.03)  # simula un procesamiento largo para revisar en paralelo
         return super().detect(image_rgb, image_id)

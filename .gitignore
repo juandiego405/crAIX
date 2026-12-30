@@ -45,3 +45,7 @@ respaldos_restablecer/
 logs/
 *.log
 _flags_tmp.zip
+
+# Carpetas que este equipo autorizo a los agentes, y propuestas
+config/agente_carpetas.json
+_craix_agente/

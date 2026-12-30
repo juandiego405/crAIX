@@ -428,13 +428,16 @@ class ReviewService:
             return {"label": f"aprobación en bloque de {len(group)} archivos", "count": len(group)}
         return {"label": self._describe(group[0][1]), "count": 1}
 
-    def undo(self, data_folder: Path, reviewer: str) -> dict:
-        """Revierte la ultima decision vigente de esta persona en la carpeta (o su ultimo bloque)."""
+    def undo(self, data_folder: Path, reviewer: str, rows: list[tuple[int, dict]] | None = None) -> dict:
+        """
+        Revierte la ultima decision vigente de esta persona en la carpeta (o su ultimo bloque).
+        rows: decisiones vigentes concretas (numero, fila) a revertir, p. ej. las de una propuesta del agente.
+        """
         reviewer = (reviewer or "").strip()
         if not reviewer:
             raise ReviewError("Escriba su nombre de revisor para deshacer sus decisiones.")
         log = self._log(data_folder)
-        group = log.last_group(reviewer)
+        group = rows if rows is not None else log.last_group(reviewer)
         if not group:
             raise ReviewError("No hay decisiones suyas para deshacer en esta carpeta.")
         latest = log.latest_by_file()

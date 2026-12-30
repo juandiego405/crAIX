@@ -59,7 +59,7 @@ mkdir "%DIST%\crAIX\config" 2>nul
 mkdir "%DIST%\crAIX\models" 2>nul
 rem Configuracion del equipo. NO se copia config\campanas.json: es el registro de campanas de ESTE equipo
 rem (rutas de carpetas que en otro PC no existen).
-for %%F in (settings.yaml nombres_locales.csv especies_agregadas.csv catalogos.json linea_base_manual.json) do (
+for %%F in (settings.yaml nombres_locales.csv especies_agregadas.csv catalogos.json linea_base_manual.json rasgos_confusos.yaml) do (
     if exist "config\%%F" copy /y "config\%%F" "%DIST%\crAIX\config\" >nul
 )
 rem Plantilla oficial del SiB ya cargada y lista MADS descargada (para no tener que volver a cargarlas)

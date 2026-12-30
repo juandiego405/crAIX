@@ -19,6 +19,7 @@ from ..logging_setup import get_logger
 logger = get_logger(__name__)
 
 IMG_SIZE = 480
+EMBEDDING = "SpeciesNet/efficientnetv2-m/avg_pool/Mean_Squeeze__3825"       # 1280 valores, justo antes de la capa final
 
 
 class SpeciesClassifier:
@@ -59,10 +60,21 @@ class SpeciesClassifier:
 
     def predict(self, arrays: list[np.ndarray]) -> list[tuple[list[str], list[float]]]:
         """Top 5 (etiquetas, probabilidades) de cada recorte."""
-        torch = self.torch
+        return self.predict_full(arrays)[0]
+
+    def predict_full(self, arrays: list[np.ndarray]) -> tuple[list[tuple[list[str], list[float]]], np.ndarray | None]:
+        """El top 5 y, de la misma pasada, el embedding que lee la capa final (None si el modelo no tiene esa capa). El gancho solo
+        copia ese valor: la prediccion es la misma."""
+        torch, seen = self.torch, []
         batch = torch.from_numpy(np.stack(arrays, axis=0)).to(self.device)
-        with torch.no_grad():
-            probs = torch.softmax(self.model(batch).float().cpu(), dim=-1)
+        layer = dict(self.model.named_modules()).get(EMBEDDING)
+        hook = layer.register_forward_hook(lambda m, i, out: seen.append(out.detach().float().cpu().numpy())) if layer is not None else None
+        try:
+            with torch.no_grad():
+                probs = torch.softmax(self.model(batch).float().cpu(), dim=-1)
+        finally:
+            if hook:
+                hook.remove()
         scores, idx = torch.topk(probs, k=5, dim=-1)
-        return [([self.labels[i] for i in row_i], [round(float(s), 6) for s in row_s])
-                for row_s, row_i in zip(scores.numpy(), idx.numpy())]
+        return ([([self.labels[i] for i in row_i], [round(float(s), 6) for s in row_s])
+                 for row_s, row_i in zip(scores.numpy(), idx.numpy())], seen[0] if seen else None)

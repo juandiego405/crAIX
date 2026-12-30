@@ -78,10 +78,10 @@ AUTOR Y USO
   Autor: Juan Diego Sanchez Cardona
   Mineros Aluvial S.A.S. BIC - Ecosistemas y Desarrollo Tecnologico
 
-  Este programa es de uso libre; las condiciones estan en LICENCIA, abajo.
+  Las condiciones de uso estan en LICENCIA, abajo.
   Los componentes de terceros que incluye (MegaDetector, YOLOv5, PyTorch, entre
   otros) conservan sus propias licencias.
 
 LICENCIA
-  crAIX es software libre, licencia GPL-3.0 o posterior (vea LICENSE.txt). Se ofrece sin garantía.
+  Condiciones de uso por definir: no se autoriza venderlo ni redistribuirlo. Se ofrece sin garantía.
   Código fuente: https://github.com/juandiego405/crAIX

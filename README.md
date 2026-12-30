@@ -4,7 +4,7 @@
 
 Software local para revisar los videos e imágenes de las cámaras trampa. Separa lo que tiene animales de lo
 que no y recorta el animal (ROI) para la identificación de especie.
-Autor: Juan Diego Sánchez Cardona — Mineros Aluvial S.A.S. BIC, Ecosistemas y Desarrollo Tecnológico. Código abierto, licencia [GPL-3.0](LICENSE).
+Autor: Juan Diego Sánchez Cardona — Mineros Aluvial S.A.S. BIC, Ecosistemas y Desarrollo Tecnológico. Condiciones de uso: vea «Licencia».
 
 > **Versión 0.1: Etapa 1 (detección y separación).** La Etapa 2 (SpeciesNet) se sigue ejecutando con
 > `SpeciesClassifier.exe` mientras se integra a este proyecto.
@@ -341,9 +341,7 @@ copia comprimida fuera de la carpeta de datos, en `crAIX\respaldos_restablecer`.
 
 Copyright (C) 2026 Juan Diego Sánchez Cardona.
 
-crAIX es software libre bajo la [Licencia Pública General de GNU, versión 3](LICENSE) o posterior (`GPL-3.0-or-later`). Se puede usar,
-estudiar, modificar y compartir, también con fines comerciales. Quien distribuya una versión modificada debe entregar su código con esta misma
-licencia. Se ofrece sin garantía.
+El código se puede consultar aquí. Las condiciones de uso están por definir: mientras tanto no se autoriza venderlo ni redistribuirlo.
 
 Componentes de terceros, cada uno con su propia licencia:
 

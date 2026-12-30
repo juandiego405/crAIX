@@ -78,7 +78,7 @@ AUTOR Y USO
   Autor: Juan Diego Sanchez Cardona
   Mineros Aluvial S.A.S. BIC - Ecosistemas y Desarrollo Tecnologico
 
-  Este programa es de uso libre, sin restricciones.
+  Este programa es de uso libre; las condiciones estan en LICENCIA, abajo.
   Los componentes de terceros que incluye (MegaDetector, YOLOv5, PyTorch, entre
   otros) conservan sus propias licencias.
 

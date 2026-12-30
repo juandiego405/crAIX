@@ -83,5 +83,6 @@ AUTOR Y USO
   otros) conservan sus propias licencias.
 
 LICENCIA
-  Condiciones de uso por definir: no se autoriza venderlo ni redistribuirlo. Se ofrece sin garantía.
+  Codigo de crAIX: PolyForm Noncommercial 1.0.0 (vea LICENCIA.txt). Gratis para fines no comerciales;
+  no se puede vender ni usar con fines comerciales sin permiso escrito del autor. Sin garantia.
   Código fuente: https://github.com/juandiego405/crAIX

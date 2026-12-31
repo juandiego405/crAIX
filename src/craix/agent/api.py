@@ -26,7 +26,7 @@ from pydantic import BaseModel
 from .. import __version__
 from ..review.service import ReviewError
 from ..storage import detections_json
-from . import acciones, buscar, files, plantilla, reports, stats, triage, viewer
+from . import acciones, ayuda, buscar, files, plantilla, reports, stats, triage, viewer
 from . import policy as P
 from .campaign import Orchestrator
 from .evidence import FORMATS, Evidence, encode, mosaic, to_relative
@@ -721,6 +721,9 @@ class AgentOps:
         return fase
 
     # ------------------------------------------------------------------ los demas botones de crAIX (acciones.py)
+    def get_app_help(self, folder, pregunta):
+        return ayuda.search(pregunta or "")
+
     def list_app_actions(self, folder, buscar=""):
         return self.s.actions.listing(buscar or "")
 

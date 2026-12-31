@@ -179,11 +179,11 @@
     btn.classList.toggle("done", !!allDone);
     const anyPending = ready.some((c) => c.recortes > c.identificados);
     btn.textContent = !ready.length ? "Termine la revisión para identificar"
-      : !anyPending ? "✓ Todo identificado"
+      : !anyPending ? "Todo identificado"
       : !cams.length ? "Elija al menos una cámara"
-      : allDone ? "✓ Todo identificado"
+      : allDone ? "Todo identificado"
       : `Identificar especies (${pending} recortes)`;
-    btn.closest(".card").classList.toggle("sp-run-done", btn.textContent === "✓ Todo identificado");
+    btn.closest(".card").classList.toggle("sp-run-done", btn.textContent === "Todo identificado");
     btn.title = allDone ? "Todos los recortes de las cámaras elegidas ya tienen especie. Para cambiar país o umbral use «Aplicar país y umbral»." : "";
     // "Aplicar" aparece cuando ya hay resultados y se cambio el pais o el umbral
     const used = sp.items.find((i) => cams.includes(i.camera));
@@ -279,7 +279,7 @@
     const ul = $("spList");
     if (!sp.filtered.length) {
       ul.innerHTML = sp.items.length ? `<li class="rv-empty">No hay recortes con estos filtros.</li>`
-        : `<li class="rv-empty queue-empty"><span>🕓</span>Sin clasificaciones todavía.</li>`;
+        : `<li class="rv-empty queue-empty">Sin clasificaciones todavía.</li>`;
     } else {
       ul.innerHTML = sp.filtered.map((i) => {
         const t = i.final || i.prediction;
@@ -340,7 +340,7 @@
     const same = sp.items.filter((i) => i.video_id === it.video_id).length;
     $("spAllWrap").hidden = same < 2;
     $("spDiscard").hidden = !it.video_id;
-    $("spDiscard").innerHTML = `✕ Sacar ${it.kind === "video" ? "video" : "foto"} <kbd>X</kbd>`;
+    $("spDiscard").innerHTML = `${I("x")}Sacar ${it.kind === "video" ? "video" : "foto"} <kbd>X</kbd>`;
     $("spDiscard").title = "No hay ningún animal: pasa a «sin animales». No se borra y se puede deshacer (tecla X)";
     if (sp.allVideo !== it.video_id) { $("spAll").checked = false; sp.allVideo = it.video_id; }
     $("spAllText").innerHTML = `Aplicar a los <b>${same}</b> individuos del ${it.kind === "video" ? "video" : "archivo"}`;
@@ -371,8 +371,8 @@
       ? `La especie más probable no se espera en ${countryName(it.country)}; se agrupó a ${LEVEL[it.level] || it.level}.`
       : SOURCE[src] || "";
     $("spSuggNote").innerHTML = it.source === "sin_identificar"
-      ? "ⓘ El detector encontró un animal; SpeciesNet no logró identificarlo."
-      : why ? `ⓘ ${esc(why)}` : "Teclas <kbd>1</kbd>–<kbd>5</kbd> eligen · <kbd>←</kbd><kbd>→</kbd> navegan";
+      ? "El detector encontró un animal; SpeciesNet no logró identificarlo."
+      : why ? `${esc(why)}` : "Teclas <kbd>1</kbd>–<kbd>5</kbd> eligen · <kbd>←</kbd><kbd>→</kbd> navegan";
     $("spMeta").innerHTML = meta.map((m) => `<span>${m}</span>`).join("");
 
     // barras del top 5
@@ -387,7 +387,7 @@
     $("spReopen").style.visibility = it.status === "pendiente" ? "hidden" : "visible";
     $("spLast").innerHTML = esc(it.status === "pendiente" ? "Sin verificar."
       : `${STATUS[it.status]} por ${it.reviewer} el ${it.reviewed_at}${it.comment ? ` · «${it.comment}»` : ""}. Puede cambiarlo eligiendo otra especie o con Reabrir.`)
-      + (same > 1 ? ` <button type="button" class="sp-del-link" id="spRemove" title="El mismo animal contado dos veces, o algo que no es un animal">✕ Quitar solo este individuo</button>` : "");
+      + (same > 1 ? ` <button type="button" class="sp-del-link" id="spRemove" title="El mismo animal contado dos veces, o algo que no es un animal">Quitar solo este individuo</button>` : "");
     if ($("spRemove")) $("spRemove").addEventListener("click", removeCurrent);
     renderIndividuals(it);
     updateNav();
@@ -405,6 +405,7 @@
       $("spIndFoot").hidden = true;
       return;
     }
+    $("spIndTitle").textContent = it.kind === "video" ? "Individuos del video" : "Individuos de la foto";
     const all = sp.items.filter((i) => i.video_id === it.video_id).sort((a, b) => a.animal - b.animal);
     const ver = all.filter((i) => i.status !== "pendiente").length;
     $("spIndCounts").textContent = `${all.length} detectado${all.length === 1 ? "" : "s"} · ${ver} verificado${ver === 1 ? "" : "s"}`;
@@ -415,13 +416,13 @@
         <img src="${fileUrl(i.crop)}" alt="" loading="lazy">
         <div class="ind-txt"><span class="ind-h"><span class="num">${i.animal}</span>Individuo ${i.animal}</span>
           <span class="ind-sp">${esc(taxName(i.final || i.prediction))}</span>${(window.craixPropuesto || {})[i.id] ? `<span class="ind-ia">Propuesto: ${esc(window.craixPropuesto[i.id])}</span>` : ""}</div>
-        <span class="ind-st ${i.status === "pendiente" ? "pend" : "ok"}">${i.status === "pendiente" ? "🕓 Pendiente" : "✓ Verificado"}</span>
+        <span class="ind-st ${i.status === "pendiente" ? "pend" : "ok"}">${i.status === "pendiente" ? "Pendiente" : "Verificado"}</span>
         ${all.length > 1 ? `<button type="button" class="x" data-x="${encodeURIComponent(i.id)}" title="Quitar este individuo (repetido o que no es un animal)">✕</button>` : ""}
       </li>`).join("");
     $("spIndFoot").hidden = false;
     $("spIndFoot").textContent = all.length > 1
-      ? "ⓘ Clic para revisarlo · ✕ quita uno repetido o que no es un animal (Ctrl+Z deshace)."
-      : "ⓘ Este archivo tiene un solo individuo.";
+      ? "Clic para revisarlo · ✕ quita uno repetido o que no es un animal (Ctrl+Z deshace)."
+      : "Este archivo tiene un solo individuo.";
     // clic en un individuo: se ve en el video (o la foto) con su recuadro señalado
     ul.querySelectorAll(".sp-ind-row").forEach((el) => el.addEventListener("click", () => {
       if (sp.view !== "video") { sp.view = "video"; store.set("craix.sp.view", "video"); }
@@ -481,7 +482,7 @@
           : "Cuando termine la revisión, aquí aparecerán los recortes para identificar.",
         steps: [["Configura el país y las cámaras"],
                 ["Ejecuta la clasificación automática"]],
-        button: `<button type="button" class="btn approve hero-btn" id="spHeroBtn" data-act="sp-start">Identificar especies →</button>`
+        button: `<button type="button" class="btn approve hero-btn" id="spHeroBtn" data-act="sp-start">Identificar especies</button>`
           + window.heroAct("Configurar país, umbral y cámaras", "sp-config"),
       });
     } else if (variant === "new") {
@@ -491,7 +492,7 @@
         inner: true, done: `${window.fmtN(sm.total)} verificados`,
         title: "Hay recortes nuevos por identificar",
         lead: `<b>${window.fmtN(n)}</b> recortes de ${ready.map((c) => `<b>${esc(c.camara)}</b>`).join(", ")} ya pasaron la revisión y faltan por identificar.`,
-        button: `<button type="button" class="btn approve hero-btn" data-act="sp-start">Identificar los nuevos →</button>`
+        button: `<button type="button" class="btn approve hero-btn" data-act="sp-start">Identificar los nuevos</button>`
           + window.heroAct("Configurar", "sp-config")
           + window.heroAct("Ver el resumen", "sp-summary"),
       });
@@ -501,10 +502,11 @@
         inner: true, done: `${window.fmtN(sm.total)} verificados`,
         title: "Faltan cámaras por revisar",
         lead: `${waiting.map((c) => `<b>${esc(c.camara)}</b>`).join(", ")} tiene${waiting.length === 1 ? "" : "n"} <b>${window.fmtN(n)}</b> archivo${n === 1 ? "" : "s"} por confirmar en «Revisar». Al terminar, sus recortes se podrán identificar aquí.`,
-        button: window.heroGo("Ir a Revisar →", "viewReview") + window.heroAct("Ver el resumen", "sp-summary"),
+        button: window.heroGo("Ir a Revisar", "viewReview") + window.heroAct("Ver el resumen", "sp-summary"),
       });
     } else if (variant === "done") {
-      const nSp = new Set(sp.items.map((i) => taxName(i.final || i.prediction))).size;
+      const nSp = new Set(sp.items.map((i) => i.final || i.prediction)       // como en Resumen: «sin identificar» no es un taxón
+        .filter((t) => t && !["ninguno", "reino"].includes(t.nivel)).map((t) => t.etiqueta)).size;
       const extra = crops > ident ? crops - ident : 0;
       hero.innerHTML = H({
         inner: true, done: "Especies verificadas",
@@ -514,14 +516,14 @@
         stats: [[window.fmtN(sm.aceptado), sm.aceptado === 1 ? "aceptado" : "aceptados"],
                 [window.fmtN(sm.corregido), sm.corregido === 1 ? "corregido" : "corregidos"],
                 [window.fmtN(nSp), nSp === 1 ? "taxón" : "taxones"]],
-        button: window.heroGo("Continuar al Resumen →", "viewSummary") + window.heroAct("Ver tabla", "sp-table"),
+        button: window.heroGo("Continuar al Resumen", "viewSummary") + window.heroAct("Ver tabla", "sp-table"),
       });
     } else {
       hero.innerHTML = H({
         inner: true, done: "Al día con estos filtros",
         title: "Nada pendiente aquí",
         lead: `Quedan <b>${window.fmtN(pend)}</b> individuo${pend === 1 ? "" : "s"} por verificar con otros filtros.`,
-        button: window.heroAct(`Ver los ${window.fmtN(pend)} pendientes →`, "sp-pend", true),
+        button: window.heroAct(`Ver los ${window.fmtN(pend)} pendientes`, "sp-pend", true),
       });
     }
   }
@@ -672,7 +674,7 @@
     if (it.source === "sin_identificar") {
       box.hidden = false;
       box.className = "sp-pred warn";
-      box.innerHTML = `ⓘ <b>Sin identificación de especie</b><small>Ninguna opción superó el umbral: elija una sugerencia o búsquela.</small>`;
+      box.innerHTML = `<b>Sin identificación de especie</b><small>Ninguna opción superó el umbral: elija una sugerencia o búsquela.</small>`;
       box.onclick = null;
       return;
     }
@@ -693,7 +695,7 @@
     };
     if (it.prediction) add(it.prediction, `SpeciesNet: ${taxName(it.prediction)} (${LEVEL[it.prediction.nivel]})${it.score ? " · " + pct(it.score) : ""}`, "modelo");
     it.top5.forEach((t, k) => add(t, `${k + 1}. ${taxName(t)}${t.nombre_cientifico && t.nivel !== "ninguno" ? " — " + t.nombre_cientifico : ""} · ${pct(t.puntaje)}${t.en_pais ? "" : " · no esperada en " + countryName(it.country)}`, "top5"));
-    if (chosen) add(chosen, `✎ ${taxName(chosen)}${chosen.nombre_cientifico ? " — " + chosen.nombre_cientifico : ""} (${LEVEL[chosen.nivel]})`, "busqueda");
+    if (chosen) add(chosen, `${taxName(chosen)}${chosen.nombre_cientifico ? " — " + chosen.nombre_cientifico : ""} (${LEVEL[chosen.nivel]})`, "busqueda");
     sp.options = opts;
     const idx = Math.max(0, opts.findIndex((o) => chosen && o.t.etiqueta === chosen.etiqueta));
     setChosen(opts[idx] ? opts[idx].t : null, opts[idx] ? opts[idx].origin : "");
@@ -802,7 +804,7 @@
   }
   function drawConfirm() {
     const it = quick.list[quick.at];
-    if (!it) { $("spOkDlg").close(); toast("✓ Listo: ya vio todo lo que había aceptado la IA."); return; }
+    if (!it) { $("spOkDlg").close(); toast("Listo: ya vio todo lo que había aceptado la IA."); return; }
     $("spOkAsk").textContent = `¿Es ${taxName(it.final)}?`;
     $("spOkImg").src = fileUrl(it.crop);
     $("spOkInfo").textContent = `${quick.at + 1} de ${quick.list.length} · ${it.final.nombre_cientifico} · ${it.camera} · ${it.timestamp.replace("T", " ").slice(0, 16)}`;
@@ -898,9 +900,9 @@
       const r = await api("/api/species/decision", { method: "POST", body: { data_folder: folder(), ...request, reviewer: who } });
       pushHistory({ type: "decide", request, before, label: `${taxName(sp.chosen)} en ${all ? `${touched.length} individuos de ` : ""}${it.video}` });
       if (all) {
-        toast(`✓ ${taxName(sp.chosen)} en ${r.applied} ${r.applied === 1 ? "individuo" : "individuos"} de ${it.video}`
+        toast(`${taxName(sp.chosen)} en ${r.applied} ${r.applied === 1 ? "individuo" : "individuos"} de ${it.video}`
           + (r.kept ? ` · ${r.kept} ya verificado${r.kept === 1 ? "" : "s"} con otra especie se dejó igual` : ""));
-      } else toast(isPred ? `✓ ${taxName(sp.chosen)} aceptado` : `✎ Corregido a ${taxName(sp.chosen)}`);
+      } else toast(isPred ? `${taxName(sp.chosen)} aceptado` : `Corregido a ${taxName(sp.chosen)}`);
       await loadItems(true, last ? it.id : next.id || it.id);
       if (last) window.craixRepaso.end();
       listInView($("spList").querySelector("li.sel"), true);
@@ -1010,7 +1012,7 @@
     try {
       const at = await applyOp(op, false);
       hist.undo.pop(); hist.redo.push(op);
-      toast(`↶ Deshecho: ${op.label}`);
+      toast(`Deshecho: ${op.label}`);
       await loadStatus();
       await loadItems(true, at);
     } catch (e) { toast(e.message, true); }
@@ -1023,7 +1025,7 @@
     try {
       const at = await applyOp(op, true);
       hist.redo.pop(); hist.undo.push(op);
-      toast(`↷ Rehecho: ${op.label}`);
+      toast(`Rehecho: ${op.label}`);
       await loadStatus();
       await loadItems(true, at || undefined);
     } catch (e) { toast(e.message, true); }
@@ -1035,7 +1037,7 @@
     const who = reviewer(); if (!who) return;
     try {
       await api("/api/species/decision", { method: "POST", body: { data_folder: folder(), id: it.id, action: "reabrir", reviewer: who } });
-      toast("↺ Quedó pendiente otra vez");
+      toast("Quedó pendiente otra vez");
       await loadItems(true, it.id);
     } catch (e) { toast(e.message, true); }
   }
@@ -1051,7 +1053,7 @@
       const before = snapshot(ids);
       const r = await api("/api/species/approve-many", { method: "POST", body: { data_folder: folder(), ids, reviewer: who } });
       pushHistory({ type: "bulk", before, label: `aceptar ${ids.length} predicciones` });
-      toast(`✓ ${r.approved} aceptados${r.skipped ? ` · ${r.skipped} omitidos` : ""}`);
+      toast(`${r.approved} aceptados${r.skipped ? ` · ${r.skipped} omitidos` : ""}`);
       await loadItems(true);
     } catch (e) { toast(e.message, true); }
   }
@@ -1149,7 +1151,7 @@
     ["clase", "orden", "familia", "genero", "especie", "nombre_comun", "nota"].forEach((k) => (body[k] = f[k].value.trim()));
     try {
       const t = await api("/api/species/dictionary/add", { method: "POST", body });
-      toast(`＋ ${t.nombre_comun} agregada al diccionario`);
+      toast(`${t.nombre_comun} agregada al diccionario`);
       dict.ranks = null;
       f.hidden = true;
       $("dictSearch").value = t.nombre_comun;

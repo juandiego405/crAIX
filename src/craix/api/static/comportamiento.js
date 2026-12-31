@@ -84,7 +84,7 @@
         const more = c === null ? 0 : s - c;
         rows.push(`<b>≈ ${mins(s)}</b>${more >= 60 ? ` · unos ${mins(more)} más que con ${NAME[other.id]}` : ""}`);
       }
-      if (o.listo && o.memoria < o.memoria_minima) rows.push(`<em>Hay poca memoria libre (${n(o.memoria)} GB; necesita ${o.memoria_minima}). Cierre otros programas antes de empezar.</em>`);
+      if (o.listo && o.memoria < o.memoria_minima) rows.push(`<em>Hay poca memoria libre (${n(o.memoria)} GB; necesita ${o.memoria_minima}). Cierre otros programas y <button type="button" class="linkish" data-do="again">compruebe otra vez</button>.</em>`);
       if (!o.listo) rows.push(o.motor.bajando ? `<span class="cp-bar"><i style="width:${o.motor.avance * 100}%"></i></span>${esc(o.motor.paso)} ${Math.round(o.motor.avance * 100)} % <button type="button" class="linkish" data-do="cancel">Detener</button>`
         : `${o.motor.error ? `<em>${esc(o.motor.error)}</em><br>` : ""}<button type="button" class="btn soft small" data-do="download">${o.motor.avance > 0.01 ? "Continuar la descarga" : `Descargar (${n(o.motor.gb)} GB, una sola vez)`}</button>`);
     } else if (!o.listo) {
@@ -113,7 +113,7 @@
       return;
     }
     const w = waiting().length, left = o.pendientes.length, chosen = o.opciones.find((x) => x.id === C.pick) || o.opciones[0];
-    const end = r && r.estado !== "en_curso" ? `<div class="cp-end ${r.estado}">${esc(ended(r))}</div>` : "";
+    const end = r && r.estado !== "en_curso" && !(r.mensaje || "").startsWith("Hay poca memoria") ? `<div class="cp-end ${r.estado}">${esc(ended(r))}</div>` : "";
     const see = w ? `<button type="button" class="btn ${left ? "ghost" : "primary"}" data-do="see">Ver lo encontrado (${w})</button>` : "";
     const notes = [o.sin_confirmar ? `${n(o.sin_confirmar)} ${o.sin_confirmar === 1 ? "video espera" : "videos esperan"} que usted confirme la especie en «Identificar especies».` : "", o.fotos ? "Las fotos no se analizan." : ""].filter(Boolean).join(" ");
     if (!left) {
@@ -122,6 +122,8 @@
       return;
     }
     body.innerHTML = `${end}<p><b>${n(left)} ${left === 1 ? "video" : "videos"}</b> con especie confirmada por analizar. <span class="muted">${notes}</span></p>
+      <div class="cp-kind"><p><b>Esta es una mirada rápida, para muchos videos.</b> La IA ve unos pocos cuadros de cada uno: sirve para encontrar los interesantes, pero puede pasar por alto detalles o equivocarse.</p>
+        <p><b>¿Necesita detalle?</b> Abra el video en Resumen y pulse «Análisis detallado con el agente». Lo mira por partes y responde lo que usted pregunte; tarda más y usa tokens.</p></div>
       <div class="cp-opts" role="radiogroup" aria-label="Con qué analizar">${o.opciones.map(option).join("")}</div>
       ${left > TRY ? `<label class="cp-few"><input type="checkbox" data-few${C.few ? " checked" : ""}> Probar primero con ${TRY} videos</label>` : ""}
       <p class="muted">Lo que diga la IA es una sugerencia: usted la confirma o la corrige.</p>
@@ -133,6 +135,7 @@
     async start() { store.set("craix.comp.con", C.pick); const o = C.opts.opciones.find((x) => x.id === C.pick);
       C.run = await post("iniciar", { opcion: C.pick, modelo: C.pick === "local" ? "" : modelOf(o).id, ids: C.few ? C.opts.pendientes.slice(0, TRY) : null });
       C.running = true; C.few = false; line(); dialog(); watch(); },
+    async again() { await options(); },
     async stop() { await post("detener"); $("compBody").querySelector("[data-do=stop]").textContent = "Deteniendo…"; },
     async download() { C.engine = await post("descargar"); dialog(); line(); watch(); },
     async cancel() { await post("descargar/detener"); },
@@ -154,32 +157,83 @@
 
   // ------------------------------------------------------------ lo encontrado en el video que se mira
   function card(f) {
-    if (f !== undefined) { if (!f || !C.file || f.id !== C.file.id) C.edit = null; C.file = f; }
-    const box = $("smComp"), r = C.file && C.videos[C.file.id];
-    box.hidden = !r;
-    if (!r) return;
-    const on = C.edit || r.conductas, all = !!C.edit || r.estado === "sugerido", rest = Object.keys(C.names).filter((k) => !on.includes(k));
-    const chip = (k, yes) => `<button type="button" class="cp-chip${yes ? " on" : ""}${yes && C.key.includes(k) ? " key" : ""}" data-k="${k}" aria-pressed="${yes}">${yes ? "✓" : "+"} ${esc(C.names[k])}</button>`;
-    const secs = (r.movimiento || {}).segundos, changed = C.edit && [...C.edit].sort().join() !== [...r.conductas].sort().join();
-    box.innerHTML = `<div class="cp-head"><b>Comportamiento</b><span class="st ${r.estado === "sugerido" ? "pendiente" : "aprobado"}">${r.estado === "sugerido" ? "Sugerido por la IA" : `Revisado${r.persona ? " por " + esc(r.persona) : ""}`}</span></div>
-      <div class="cp-chips">${on.map((k) => chip(k, true)).join("") || `<span class="muted">Sin conductas marcadas.</span>`}</div>
-      <p>${esc(r.que_se_ve)}${secs ? ` <span class="muted">A la vista ${String(secs).replace(".", ",")} s.</span>` : ""}</p>
-      ${all && rest.length ? `<details${C.more ? " open" : ""}><summary>Falta alguna</summary><div class="cp-chips">${rest.map((k) => chip(k, false)).join("")}</div></details>` : ""}
-      ${r.estado === "sugerido" || changed ? `<button type="button" class="btn primary small" data-save>${changed ? "Guardar corrección" : "Confirmar"}</button>` : `<button type="button" class="linkish" data-change>Cambiar</button>`}`;
-    const d = box.querySelector("details"); if (d) d.addEventListener("toggle", () => { C.more = d.open; });
+    if (f !== undefined) { if (!f || !C.file || f.id !== C.file.id) C.edit = C.del = null; C.file = f; }
+    else if (C.edit && document.activeElement && document.activeElement.id === "cpText") return;       // no se interrumpe a quien escribe
+    const box = $("smComp"), r = C.file && C.videos[C.file.id], ed = C.edit;
+    const deep = `<div class="cp-more"><button type="button" class="linkish cp-deep" data-act="deep" title="El agente mira este video por partes. Usted revisa el mensaje antes de enviarlo.">Análisis detallado con el agente</button><button type="button" class="cp-q" data-act="why" aria-label="¿Qué es el análisis detallado?" aria-expanded="${!!C.why}" title="¿Qué es esto?">?</button></div>${C.why ? `<p class="cp-why">Si la descripción no le convence, el agente puede mirar este video por partes y hacer un análisis más profundo. Es más costoso: tarda más, gasta tokens y envía imágenes a la IA conectada.</p>` : ""}`;
+    box.hidden = !r && !(C.file && C.file.kind === "video");
+    box.classList.toggle("editing", !!(r && ed));
+    if (box.hidden) return;
+    if (!r) { box.innerHTML = `<div class="cp-head"><b>Comportamiento</b><span class="muted">Sin analizar</span></div>${deep}`; return; }
+    const secs = (r.movimiento || {}).segundos, sug = r.estado === "sugerido";
+    const tag = (k) => `<span class="cp-chip on${C.key.includes(k) ? " key" : ""}">${esc(C.names[k])}</span>`;
+    const pick = (k) => { const yes = ed.on.includes(k); return `<button type="button" class="cp-chip pick${yes ? " on" : ""}" data-k="${k}" aria-pressed="${yes}">${esc(C.names[k])}</button>`; };
+    box.innerHTML = `<div class="cp-head"><b>Comportamiento</b><span class="st ${sug ? "pendiente" : "aprobado"}">${sug ? "Sugerido por la IA" : `${r.estado === "corregido" ? "Corregido" : "Confirmado"}${r.persona ? " por " + esc(r.persona) : ""}`}</span></div>`
+      + (ed ? `<p class="muted">Marque lo que hace el animal y desmarque lo que no.</p>
+      <div class="cp-chips">${Object.keys(C.names).map(pick).join("")}</div>
+      <label class="cp-text">Descripción<textarea id="cpText" rows="3" maxlength="300">${esc(ed.text)}</textarea></label>
+      <div class="cp-acts"><button type="button" class="btn primary small" data-act="save">Guardar</button><button type="button" class="btn ghost small" data-act="cancel">Cancelar</button></div>`
+      : `<div class="cp-chips">${r.conductas.map(tag).join("") || `<span class="muted">Sin conductas marcadas.</span>`}</div>
+      <p>${esc(r.que_se_ve)}${secs ? ` <span class="muted">A la vista ${String(secs).replace(".", ",")} s.</span>` : ""}</p>`
+      + (C.del ? `<p>¿Eliminar este análisis? El video no se borra y podrá analizarse otra vez.</p>
+      <div class="cp-acts"><button type="button" class="btn ghost small cp-del" data-act="remove">Sí, eliminar</button><button type="button" class="btn ghost small" data-act="cancel">Cancelar</button></div>`
+      : `<div class="cp-acts">${sug ? `<button type="button" class="btn primary small" data-act="save">Confirmar</button>` : ""}<button type="button" class="btn ghost small" data-act="edit">Corregir</button><button type="button" class="btn ghost small cp-del" data-act="ask">Eliminar</button></div>${deep}`));
   }
+  // Análisis a fondo de un solo video: se deja escrito el pedido al agente y la persona decide si lo envía (gasta tokens).
+  const deepen = (f) => window.craixAgente.escribir(`Analice a fondo el comportamiento en el video ${f.name} (id: ${f.id}). Mírelo completo, por tramos, y de cerca donde haga falta. `
+    + "Diga qué hace el animal y en qué segundo, qué es seguro y qué es dudoso. No cambie nada.");
+  $("smComp").addEventListener("input", (e) => { if (e.target.id === "cpText" && C.edit) C.edit.text = e.target.value; });
   $("smComp").addEventListener("click", async (e) => {
-    const k = e.target.closest("[data-k]"), r = C.file && C.videos[C.file.id];
+    const b = e.target.closest("button"), r = C.file && C.videos[C.file.id];
+    if (!b) return;
+    if (b.dataset.act === "deep") return deepen(C.file);
+    if (b.dataset.act === "why") { C.why = !C.why; card(); const q = $("smComp").querySelector(".cp-q"); q.focus(); const y = $("smComp").querySelector(".cp-why"); if (y) y.scrollIntoView({ block: "nearest" }); return; }
     if (!r) return;
-    if (e.target.closest("[data-change]")) { C.edit = [...r.conductas]; C.more = true; return card(); }
-    if (k) { const now = C.edit || [...r.conductas]; C.edit = now.includes(k.dataset.k) ? now.filter((x) => x !== k.dataset.k) : [...now, k.dataset.k]; return card(); }
-    if (!e.target.closest("[data-save]")) return;
+    const k = b.dataset.k, act = b.dataset.act, focus = (s) => { const x = $("smComp").querySelector(s); if (x) x.focus(); };
+    if (k) { C.edit.past.push(C.edit.on); C.edit.ahead = []; C.edit.on = C.edit.on.includes(k) ? C.edit.on.filter((x) => x !== k) : [...C.edit.on, k]; card(); return focus(`[data-k="${k}"]`); }
+    if (act === "edit") { C.edit = { on: [...r.conductas], text: r.que_se_ve, past: [], ahead: [] }; card(); return focus("[data-k]"); }
+    if (act === "ask") { C.del = true; card(); return focus('[data-act="cancel"]'); }
+    if (act === "cancel") { C.edit = C.del = null; card(); return focus('[data-act="edit"]'); }
     const who = window.summaryView.reviewer(); if (!who) return;
-    const id = C.file.id, next = window.summaryView.after(id);
-    e.target.disabled = true;
-    try { C.videos[id] = await post("decidir", { id, persona: who, conductas: C.edit }); } catch (err) { e.target.disabled = false; toast(err.message, true); return; }
-    C.edit = null; line(); card();
+    const id = C.file.id, where = folder(), next = window.summaryView.after(id), ed = C.edit;
+    b.disabled = true;
+    try {
+      const said = act === "remove" ? await post("eliminar", { id, persona: who })
+        : await post("decidir", { id, persona: who, conductas: ed ? ed.on : null, descripcion: ed ? ed.text : null });
+      if (where !== folder()) return;
+      if (act === "remove") { delete C.videos[id]; toast("Análisis eliminado. Ctrl+Z lo recupera."); }
+      else { C.videos[id] = said; toast(`${said.estado === "corregido" ? "Corrección guardada" : "Comportamiento confirmado"}. Ctrl+Z lo deshace.`); }
+    } catch (err) { b.disabled = false; toast(err.message, true); return; }
+    if (C.file && C.file.id === id) C.edit = C.del = null;
+    line(); card();
     if ($("smStateFilter").value === "comportamiento") window.summaryView.go(next);      // sigue con el próximo por confirmar
+  });
+
+  // Ctrl+Z y Ctrl+Y: mientras se corrige, sobre las etiquetas; si no, sobre la última decisión guardada.
+  let moving = false;
+  async function undo(again) {
+    if (C.edit) {
+      const [from, to] = again ? [C.edit.ahead, C.edit.past] : [C.edit.past, C.edit.ahead];
+      if (from.length) { to.push(C.edit.on); C.edit.on = from.pop(); card(); }
+      return;
+    }
+    if (moving) return;
+    const who = window.summaryView.reviewer(); if (!who) return;
+    const where = folder();
+    moving = true;
+    try {
+      const r = await post(again ? "rehacer" : "deshacer", { persona: who });
+      if (where !== folder()) return;
+      if (r.video) C.videos[r.id] = r.video; else delete C.videos[r.id];
+      C.del = null; line(); card(); window.summaryView.go(r.id);
+      toast(`Comportamiento: cambio ${again ? "rehecho" : "deshecho"}.`);
+    } catch (err) { toast(err.message, true); } finally { moving = false; }
+  }
+  document.addEventListener("keydown", (e) => {
+    if (currentView !== "viewSummary" || !(e.ctrlKey || e.metaKey) || e.altKey || document.querySelector("dialog[open]")) return;
+    if (e.target.matches && e.target.matches('textarea, select, [contenteditable], input:not([type="checkbox"])')) return;      // ahí deshace el texto
+    const k = e.key.toLowerCase(), again = k === "y" || (k === "z" && e.shiftKey);
+    if (again || k === "z") { e.preventDefault(); if (!e.repeat) undo(again); }
   });
 
   // En «Comportamiento por confirmar», lo destacado va primero.

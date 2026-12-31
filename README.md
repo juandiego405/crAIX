@@ -80,7 +80,7 @@ Después de procesar, una persona confirma o corrige lo que decidió el modelo:
        El recorte sale del mismo cuadro que se está viendo, en resolución original.
    - **Reabrir** (`R`): deshace una decisión y deja el archivo pendiente otra vez. Para cambiar una decisión
      también puede volver a Aprobar o Mover; todas las decisiones quedan registradas.
-   - **↶ Deshacer** (`Z`): revierte su última decisión en la carpeta, y al pulsarlo otra vez la anterior, como el
+   - **Deshacer** (`Z`): revierte su última decisión en la carpeta, y al pulsarlo otra vez la anterior, como el
      Ctrl+Z de cualquier programa. Deja todo como estaba: el archivo vuelve a su carpeta, el recorte vuelve a
      `ROI_animal_images` (o sale de ahí) y el registro de la Etapa 2 se restaura idéntico. Una aprobación en bloque
      se deshace de una vez. Solo revierte las decisiones de quien está revisando, y no actúa si otra persona ya
@@ -162,7 +162,7 @@ especie encima: la verificada en la Etapa 3 o, si aún falta, la del modelo (rec
   (queda en `video_detections.json`) y de paso se adelantan los dos videos siguientes de la lista. Espera si
   la Etapa 1 está procesando, para no competir por la GPU.
 - **Clic en un individuo:** se resalta y el video se reproduce desde que ese animal aparece.
-- **✎ Corregir:** cada individuo tiene su botón para cambiar la especie desde el resumen (5 mejores de
+- **Corregir:** cada individuo tiene su botón para cambiar la especie desde el resumen (5 mejores de
   SpeciesNet o búsqueda), con la opción de aplicarla a todos los individuos del video.
 - A la izquierda: totales de la carpeta, conteo por especie (clic para filtrar) y la lista de archivos.
 - Teclas: ↑/↓ archivo anterior/siguiente, espacio reproducir/pausar, B recuadros, L nombres, 1–9 resaltar

@@ -4,9 +4,18 @@ En **Resumen → Analizar comportamiento**, una IA mira los videos y sugiere qu�
 interactúa, come o bebe, busca en el suelo, corre, está en una rama, vuela, se rasca, mira a la cámara o se desplaza.
 
 - Solo entran los **videos con la especie confirmada por una persona**. Lo que aceptó la IA no basta. Las fotos no se analizan.
-- Todo queda como **sugerido** hasta que una persona lo confirma o lo corrige. El filtro «Comportamiento por confirmar» muestra primero lo
+- Todo queda como **sugerido** hasta que una persona lo revisa en la tarjeta **Comportamiento**, bajo los individuos del video. **Corregir** cambia
+  las conductas y la descripción; **Eliminar** borra el análisis (no el video), que queda por analizar y anotado en la bitácora.
+  **Ctrl+Z** y **Ctrl+Y** deshacen y rehacen esas decisiones mientras crAIX siga abierto. El filtro «Comportamiento por confirmar» muestra primero lo
   destacado: algo en la boca, crías e interacciones.
 - Si se detiene, lo analizado se conserva y la próxima vez sigue con lo que falta. Un video se repite solo si cambian su especie o su conteo.
+
+## Mirada rápida o análisis detallado
+
+- **Analizar comportamiento** es para muchos videos: la IA ve unos pocos cuadros de cada uno. Sirve para encontrar los interesantes, pero puede
+  pasar por alto detalles.
+- **Análisis detallado con el agente**, en la tarjeta de cada video, abre el agente con el pedido ya escrito. Mira ese video por partes; la
+  persona lo revisa y lo envía. La respuesta queda en el chat y no cambia lo guardado. Envía imágenes a la IA conectada y usa tokens.
 
 ## Con qué analizar
 
@@ -22,7 +31,7 @@ análisis real en ese equipo. A la nube nunca sale la imagen de una persona si `
 ## El modelo local
 
 Qwen3.5 4B con llama.cpp (Vulkan). Se baja una vez a `models/comportamiento/` y se comprueba la huella SHA-256 de cada archivo; en un equipo
-sin internet se puede copiar esa carpeta. Necesita unos 5 GB de memoria libre. Si crAIX empieza a procesar, el análisis se pausa y sigue después.
+sin internet se puede copiar esa carpeta. Con una tarjeta NVIDIA que tenga unos 5 GB libres necesita 1,4 GB de RAM libre; sin ella, 5 GB. Si crAIX empieza a procesar, el análisis se pausa y sigue después.
 
 En una prueba con 17 videos encontró las 22 conductas que había e inventó dos. Es una prueba pequeña y de una sola región: por eso todo se
 confirma.

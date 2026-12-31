@@ -79,6 +79,10 @@ def _wild(f: dict) -> bool:
     return bool(A.species(f)) and not any((t.get("genero") or "").lower() == "homo" or t.get("nivel") in ("ninguno", None) for t in A.species(f))
 
 
+def _public(r: dict) -> dict:
+    return {**{k: v for k, v in r.items() if k != "firma"}, "que_se_ve": A.shown(r)}
+
+
 class Behavior:
     def __init__(self, svc):
         self.svc = svc
@@ -88,6 +92,7 @@ class Behavior:
         self.thread: threading.Thread | None = None
         self.halt = threading.Event()
         self._start = threading.Lock()
+        self._past: dict[tuple[str, str], tuple[list, list]] = {}         # (carpeta, persona) -> (deshacer, rehacer); mientras crAIX siga abierto
 
     # ------------------------------------------------------------------ que hay
     def running(self) -> bool:
@@ -125,7 +130,7 @@ class Behavior:
                     "entrada": p["entrada"], "salida": p["salida"]}
         local = {"id": "local", "listo": self.files.ready(), "motor": self.files.state(), "gpu": gpu, "abrir_s": OPEN_S, "modelo": M.MODEL,
                  "video": each("local", "local") if gpu or "local" in pace else None,
-                 "memoria": round(M.free_ram(), 1), "memoria_minima": M.RAM_START}
+                 "memoria": round(M.free_ram(), 1), "memoria_minima": M.CARD_START if self.engine.alive() else M.limits()[0]}
         cost = lambda m, e: round((e["entrada"] * m["usd_entrada"] + e["salida"] * m["usd_salida"]) / 1e6, 5)            # noqa: E731
         claude = [{"id": m["id"], "nombre": m["nombre"], "video": (e := each("claude|" + m["id"], "nube")), "usd": cost(m, e)} for m in by["claude"]["modelos"]]
         gpt = []
@@ -151,7 +156,7 @@ class Behavior:
 
     def results(self, folder: str) -> dict:
         folder = self.svc.policy.folder(folder)
-        return {"videos": {k: {x: y for x, y in v.items() if x != "firma"} for k, v in AgentStore(folder).table(TABLE).items()},
+        return {"videos": {k: _public(v) for k, v in AgentStore(folder).table(TABLE).items()},
                 "nombres": A.NAMES, "importantes": A.KEY}
 
     # ------------------------------------------------------------------ analizar
@@ -342,23 +347,71 @@ class Behavior:
             raise fail[0]
 
     # ------------------------------------------------------------------ la persona decide
-    def decide(self, folder: str, vid: str, person: str, behaviors: list[str] | None) -> dict:
-        """Confirma lo sugerido o lo corrige (behaviors: lo que la persona deja marcado)."""
-        folder, person = self.svc.policy.folder(folder), (person or "").strip()
-        if not person or person.startswith(AI_PREFIX):
-            raise AgentError("Escriba su nombre para registrar la revisión.")
+    def decide(self, folder: str, vid: str, person: str, behaviors: list[str] | None, text: str | None = None) -> dict:
+        """Confirma lo sugerido o lo corrige (behaviors y text: lo que la persona deja)."""
+        folder, person = self.svc.policy.folder(folder), self._person(person)
         st = AgentStore(folder)
         with st.lock:
             r = st.table(TABLE).get(vid)
             if not r:
                 raise AgentError("Ese video todavía no tiene análisis.")
-            said = r.get("sugeridas") or r["conductas"]
+            said, told = r.get("sugeridas", r["conductas"]), A.shown({**r, "que_se_ve": r.get("descripcion_ia", r["que_se_ve"])})
+            seen = A.shown(r) if text is None else " ".join(text.split())[:300]
             keep = [k for k in A.NAMES if k in (r["conductas"] if behaviors is None else behaviors)]
-            r = {**r, "sugeridas": said, "conductas": keep, "estado": "confirmado" if set(keep) == set(said) else "corregido", "persona": person,
+            old, r = r, {**r, "sugeridas": said, "conductas": keep, "descripcion_ia": told, "que_se_ve": seen,
+                 "estado": "confirmado" if set(keep) == set(said) and seen == told else "corregido", "persona": person,
                  "revisado": now()}
             st.update_table(TABLE, {vid: r})
+            self._remember(folder, person, vid, old, r)
         st.log("comportamiento_revisado", person, archivo=vid, estado=r["estado"], conductas=keep)
-        return {k: v for k, v in r.items() if k != "firma"}
+        return _public(r)
+
+    def remove(self, folder: str, vid: str, person: str) -> dict:
+        """Borra el analisis de un video, que vuelve a quedar por analizar. Lo borrado queda en la bitacora."""
+        folder, person = self.svc.policy.folder(folder), self._person(person)
+        st = AgentStore(folder)
+        with st.lock:
+            old = st.drop_row(TABLE, vid)
+            if not old:
+                raise AgentError("Ese video todavía no tiene análisis.")
+            self._remember(folder, person, vid, old, None)
+        st.log("comportamiento_eliminado", person, archivo=vid, analisis=old)
+        return {"id": vid}
+
+    def _remember(self, folder: Path, person: str, vid: str, old: dict, new: dict | None) -> None:
+        past, ahead = self._past.setdefault((str(folder), person), ([], []))
+        past.append((vid, old, new))
+        del past[:-100]
+        ahead.clear()
+
+    def undo(self, folder: str, person: str, again: bool = False) -> dict:
+        """Deshace la ultima decision de esa persona en esa carpeta; con `again`, la rehace."""
+        folder, person = self.svc.policy.folder(folder), self._person(person)
+        st = AgentStore(folder)
+        with st.lock:
+            past, ahead = self._past.get((str(folder), person), ([], []))
+            source, target = (ahead, past) if again else (past, ahead)
+            if not source:
+                raise AgentError(f"No hay nada que {'rehacer' if again else 'deshacer'} en Comportamiento.")
+            vid, old, new = source[-1]
+            here, back = (old, new) if again else (new, old)
+            if st.table(TABLE).get(vid) != here:         # otra persona o un analisis nuevo lo cambio: no se pisa
+                source.pop()
+                raise AgentError("Ese video cambió después; no se modificó.")
+            if back is None:
+                st.drop_row(TABLE, vid)
+            else:
+                st.update_table(TABLE, {vid: back})
+            target.append(source.pop())
+        st.log("comportamiento_rehecho" if again else "comportamiento_deshecho", person, archivo=vid, estado=back["estado"] if back else "eliminado")
+        return {"id": vid, "video": _public(back) if back else None}
+
+    @staticmethod
+    def _person(name: str) -> str:
+        name = (name or "").strip()
+        if not name or name.startswith(AI_PREFIX):
+            raise AgentError("Escriba su nombre para registrar la revisión.")
+        return name
 
     def table(self, folder: str) -> str:
         """CSV para Excel: una fila por video y una columna por conducta."""
@@ -368,13 +421,13 @@ class Behavior:
         safe = lambda v: "'" + v if isinstance(v, str) and v[:1] in "=+-@\t\r" else v                                 # noqa: E731
         out = io.StringIO()
         w = csv.writer(out, delimiter=";", lineterminator="\r\n")
-        w.writerow(["Cámara", "Archivo", "Fecha y hora", "Especie", *A.NAMES.values(), "Segundos a la vista", "Descripción de la IA", "Estado", "Revisó", "Modelo"])
+        w.writerow(["Cámara", "Archivo", "Fecha y hora", "Especie", *A.NAMES.values(), "Segundos a la vista", "Descripción", "Estado", "Revisó", "Modelo"])
         for k, r in sorted(done.items()):
             f = info.get(k)
             if not f:
                 continue
             w.writerow([safe(x) for x in (f["camera"], f["name"], f["timestamp"] or "", r["especie"], *("sí" if c in r["conductas"] else "no" for c in A.NAMES),
-                        str((r.get("movimiento") or {}).get("segundos", "")).replace(".", ","), r["que_se_ve"], r["estado"], r.get("persona", ""), r["modelo"])])
+                        str((r.get("movimiento") or {}).get("segundos", "")).replace(".", ","), A.shown(r), r["estado"], r.get("persona", ""), r["modelo"])])
         return "\ufeff" + out.getvalue()
 
     def brief(self, folder: Path, species: str = "") -> dict:
@@ -389,6 +442,6 @@ class Behavior:
             for c in r["conductas"]:
                 e["conductas"][A.NAMES[c]] = e["conductas"].get(A.NAMES[c], 0) + 1
         rows.sort(key=lambda x: not any(c in x[1]["conductas"] for c in A.KEY))
-        return {"por_especie": tally, "videos": [{"id": k, "especie": r["especie"], "conductas": [A.NAMES[c] for c in r["conductas"]], "se_ve": r["que_se_ve"],
+        return {"por_especie": tally, "videos": [{"id": k, "especie": r["especie"], "conductas": [A.NAMES[c] for c in r["conductas"]], "se_ve": A.shown(r),
                                                   "estado": r["estado"]} for k, r in rows[:40]], "total": len(rows),
                 "nota": "«sugerido» lo propuso una IA y nadie lo ha confirmado: dígalo. Si no hay videos, la persona lo inicia en Resumen → Analizar comportamiento."}

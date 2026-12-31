@@ -27,10 +27,20 @@ function linkify(node, s, line) {
   }
   node.append(s.slice(at)); return node;
 }
+/* Enlace a una función de crAIX (ayuda.json): abre el lugar y señala el botón. Si la función no existe, queda como texto. */
+let helpIds = null; fetch("/static/ayuda.json", { cache: "no-cache" }).then(r => r.json()).then(t => { helpIds = new Set(t.map(x => x.id)); document.querySelectorAll("a.to-help").forEach(a => { if (!helpIds.has(a.dataset.id)) a.replaceWith(a.textContent); }); }).catch(() => {});
+function helpLink(text, id) {
+  if (helpIds && !helpIds.has(id)) return document.createTextNode(text);
+  const a = el("a", text, "ir to-help"); a.href = "/#ayuda=" + id; a.dataset.id = id; a.title = "Mostrármelo en crAIX";
+  a.onclick = e => { if (window.parent !== window) { e.preventDefault(); window.parent.postMessage({ craix: "ayuda", id }, location.origin); } };
+  return a;
+}
 function inline(node, text, line = text) {
-  text.split(/(\*\*(?:[^*]|\*[^*]+\*)+\*\*|`[^`]+`|\[[^\]]+\]\(https:\/\/[^\s)]+\)|(?<![\w*])\*[^*\s][^*]*\*(?![\w*]))/).forEach(s => {
+  text.split(/(\*\*(?:[^*]|\*[^*]+\*)+\*\*|`[^`]+`|\[[^\]]+\]\((?:https:\/\/[^\s)]+|craix:ayuda\/[\w-]+)\)|(?<![\w*])\*[^*\s][^*]*\*(?![\w*]))/).forEach(s => {
     const link = s && /^\[([^\]]+)\]\((https:\/\/[^\s)]+)\)$/.exec(s);
-    if (link) { const a = el("a", link[1]); a.href = link[2]; a.title = link[2]; a.target = "_blank"; a.rel = "noopener noreferrer"; node.append(a); }
+    const help = s && /^\[([^\]]+)\]\(craix:ayuda\/([\w-]+)\)$/.exec(s);
+    if (help) node.append(helpLink(help[1], help[2]));
+    else if (link) { const a = el("a", link[1]); a.href = link[2]; a.title = link[2]; a.target = "_blank"; a.rel = "noopener noreferrer"; node.append(a); }
     else if (s && s.length > 4 && s.startsWith("**") && s.endsWith("**")) node.append(inline(el("b"), s.slice(2, -2), line));
     else if (s && s.length > 2 && s.startsWith("`") && s.endsWith("`")) node.append(linkify(el("code"), s.slice(1, -1), line));
     else if (s && s.length > 2 && s.startsWith("*") && s.endsWith("*")) node.append(el("i", s.slice(1, -1)));
@@ -738,6 +748,12 @@ window.addEventListener("message", e => {
   if (e.data.craix === "tema") document.documentElement.setAttribute("data-theme", e.data.tema === "dark" ? "dark" : "light");
   if (e.data.craix === "revisar") { deck(true); return; }
   if (e.data.craix === "ajustes") { setup(true); return; }
+  if (e.data.craix === "escribir") {
+    if (started && e.data.carpeta !== $("folder").value) { say("Esta conversación es de otra campaña. Pulse «Nueva conversación» y vuelva a pedir el análisis detallado."); return; }
+    const t = $("text"), had = t.value.trim();
+    if (!had.includes(e.data.texto)) t.value = (had ? had + "\n\n" : "") + e.data.texto;
+    t.dispatchEvent(new Event("input", { bubbles: true })); t.focus(); return;
+  }
   if (e.data.craix === "siguiente") { nextStep(); return; }
   if (e.data.craix !== "carpeta" || !e.data.carpeta || e.data.carpeta === $("folder").value) return;
   if (started) { say(`Esta conversación es de otra campaña (${base($("folder").value)}). Pulse «Nueva conversación» para usar la que tiene en pantalla.`); nextFolder = e.data.carpeta; return; }

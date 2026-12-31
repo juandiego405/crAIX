@@ -145,11 +145,11 @@
         lead: "Los videos y fotos completos, con el recuadro y la especie de cada animal.",
         steps: [["Elija un archivo", "O recórralos con las flechas del teclado."],
                 ["Mira el recorrido", "El recuadro sigue a cada animal mientras el video corre."],
-                ["Corrija si hace falta", "✎ cambia la especie y ✕ quita un individuo repetido."]],
+                ["Corrija si hace falta", "«Corregir» cambia la especie y «Quitar» elimina un individuo repetido."]],
       });
       $("smName").textContent = "Ningún archivo seleccionado"; $("smWhere").textContent = "";
       $("smKind").textContent = "—"; $("smKind").className = "chip"; $("smStatus").hidden = true;
-      window.craixComp.card(null);
+      window.craixComp.card(null); $("smTrail").hidden = true;
       $("smAnimalList").innerHTML = ""; $("smNote").hidden = true; $("smTime").textContent = "";
       $("smAnimalsTitle").innerHTML = `<svg class="ic"><use href="#i-paw"/></svg>Individuos en el archivo`;
       updateNav();
@@ -228,8 +228,30 @@
     $("smNote").hidden = true;
   }
 
+  // Linea de aparicion: un carril por individuo, del color de su especie, con los momentos en que esta a la vista.
+  function renderTrail(f, duration) {
+    const box = $("smTrail"), fps = f && f.fps;
+    const rows = !f || f.kind !== "video" || !fps || !duration ? [] : f.animals.map((a) => {
+      const fr = a.trajectory.map((p) => p[0]), gap = Math.max(f.max_gap_frames || 0, fps), parts = [];
+      if (!fr.length && a.first_frame != null) parts.push([a.first_frame, a.last_frame ?? a.first_frame]);
+      fr.forEach((n, k) => { if (k && n - fr[k - 1] <= gap) parts[parts.length - 1][1] = n; else parts.push([n, n]); });
+      return parts.length ? { a, parts } : null;
+    }).filter(Boolean);
+    box.hidden = !rows.length;
+    const pc = (n) => Math.min(100, Math.max(0, (n - 1) / fps / duration * 100));
+    box.innerHTML = rows.map(({ a, parts }) => `<div class="tr-row" style="--c:${colorOf(a.species)}">
+      <button type="button" class="tr-name" data-tr="${a.animal}" title="Seguir a este individuo"><i></i>${esc(spName(a.species))}</button>
+      <span class="tr-lane" title="Clic para ir a ese momento">${parts.map(([x, y]) => `<i style="left:${pc(x)}%;width:max(4px, ${pc(y) - pc(x)}%)"></i>`).join("")}</span></div>`).join("");
+  }
+  $("smTrail").addEventListener("click", (e) => {
+    const name = e.target.closest("[data-tr]"), lane = e.target.closest(".tr-lane"), v = $("smStage").querySelector("video");
+    if (name) focusAnimal(+name.dataset.tr);
+    else if (lane && v && v.duration) { const r = lane.getBoundingClientRect(); v.currentTime = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)) * v.duration; }
+  });
+
   function renderAnimals(f, duration) {
     const fps = f.fps || 0;
+    renderTrail(f, duration);
     $("smAnimalList").innerHTML = f.animals.map((a) => {
       const t = a.species;
       const first = a.trajectory.length ? a.trajectory[0][0] : a.first_frame ?? a.frame_number;
@@ -242,8 +264,8 @@
       const changed = a.status === "corregido" && a.model_species ? `<span class="was">modelo: ${esc(spName(a.model_species))}</span>` : "";
       return `<li data-n="${a.animal}" class="${sm.focus === a.animal ? "focus" : ""}" title="Clic: reproducir siguiendo a este individuo">
         <span class="sm-acts">
-          ${a.id && a.top5.length ? `<button type="button" class="sm-fix" data-fix="${a.animal}" title="Corregir la especie de este individuo">✎ Corregir</button>` : ""}
-          ${f.animals.length > 1 && a.id ? `<button type="button" class="sm-fix del" data-del="${a.animal}" title="Quitar este individuo: el modelo contó el mismo animal más de una vez">✕ Quitar</button>` : ""}
+          ${a.id && a.top5.length ? `<button type="button" class="sm-fix" data-fix="${a.animal}" title="Corregir la especie de este individuo">Corregir</button>` : ""}
+          ${f.animals.length > 1 && a.id ? `<button type="button" class="sm-fix del" data-del="${a.animal}" title="Quitar este individuo: el modelo contó el mismo animal más de una vez">Quitar</button>` : ""}
         </span>
         <span class="th" style="--c:${colorOf(t)}">${a.crop ? `<img src="${fileUrl(a.crop)}" alt="" loading="lazy">` : ""}<b>${a.animal}</b></span>
         <span class="nm"><b>${esc(spName(t))}</b>${sci(t) ? ` <i>${esc(sci(t))}</i>` : ""}${changed}
@@ -252,7 +274,7 @@
     }).join("") + (f.removed || []).map((r) => `<li class="removed" data-restore="${r.animal}">
         <span class="th">${r.crop ? `<img src="${fileUrl(r.crop)}" alt="" loading="lazy">` : ""}<b>${r.animal}</b></span>
         <span class="nm"><b>Individuo ${r.animal} quitado</b><i>${esc(spName(r.species))}${r.by ? ` · por ${esc(r.by)}` : ""}</i></span>
-        <span class="sm-acts"><button type="button" class="sm-fix" data-res="${r.animal}" title="Devolver este individuo al archivo">↺ Restaurar</button></span></li>`).join("");
+        <span class="sm-acts"><button type="button" class="sm-fix" data-res="${r.animal}" title="Devolver este individuo al archivo">Restaurar</button></span></li>`).join("");
     $("smAnimalList").querySelectorAll("li[data-n]").forEach((li) => li.addEventListener("click", () => focusAnimal(+li.dataset.n)));
     $("smAnimalList").querySelectorAll("button[data-del]").forEach((b) => b.addEventListener("click", (e) => {
       e.stopPropagation(); removeAnimal(+b.dataset.del);
@@ -321,6 +343,7 @@
     if (isVideo) {
       const t = media.paused || sm.mediaTime == null ? media.currentTime || 0 : sm.mediaTime;
       fr = Math.round(t * (f.fps || 20)) + 1;
+      if (media.duration) $("smTrail").style.setProperty("--t", `${t / media.duration * 100}%`);
       $("smTime").textContent = `${num(t)} s${media.duration ? " / " + num(media.duration) + " s" : ""} · cuadro ${fr}`;
     } else {
       $("smTime").textContent = "";
@@ -512,9 +535,9 @@
         action: isModel ? "aceptar" : "corregir", reviewer: who, label: chosen.etiqueta,
         origin: isModel ? "modelo" : (ed.origin || "resumen"), comment: "", all_in_file: all, override: all } });
       $("smEditDlg").close();
-      toast(all ? `✓ ${spName(chosen)} en ${r.applied} ${r.applied === 1 ? "individuo" : "individuos"} de ${f.name}`
+      toast(all ? `${spName(chosen)} en ${r.applied} ${r.applied === 1 ? "individuo" : "individuos"} de ${f.name}`
         + (r.kept ? ` · ${r.kept} con otra especie verificada se dejó igual` : "")
-        : `✓ Individuo ${a.animal}: ${spName(chosen)}`);
+        : `Individuo ${a.animal}: ${spName(chosen)}`);
       await load(true);
     } catch (err) { toast(err.message, true); $("smEditSave").disabled = false; }
   }
@@ -674,7 +697,7 @@
     body.innerHTML = kpi
       + `<div class="im-legend"><span><i class="ok"></i>La IA acertó</span><span><i class="fix"></i>Hubo que corregir</span><span><i class="pend"></i>Sin revisar</span></div>`
       + `<div class="im-phases">${cards.join("")}</div>`
-      + `<p class="im-note">ⓘ Cada porcentaje se calcula sobre lo que ya revisó una persona; lo que falta por revisar no cuenta. «Precisar» no es un error del modelo: cuando duda entre especies parecidas sube a género, familia u orden a propósito.</p>`;
+      + `<p class="im-note">Cada porcentaje se calcula sobre lo que ya revisó una persona; lo que falta por revisar no cuenta. «Precisar» no es un error del modelo: cuando duda entre especies parecidas sube a género, familia u orden a propósito.</p>`;
   }
 
   async function showImpact(on) {

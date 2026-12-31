@@ -96,3 +96,12 @@ class AgentStore:
             data = self.table(name)
             data.update(values)
             self._write(f"{name}.json", data)
+
+    def drop_row(self, name: str, key: str) -> dict | None:
+        """Quita una fila y la devuelve (None si no estaba)."""
+        with _lock:
+            data = self.table(name)
+            row = data.pop(key, None)
+            if row is not None:
+                self._write(f"{name}.json", data)
+            return row

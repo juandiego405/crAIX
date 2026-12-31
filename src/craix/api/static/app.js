@@ -106,17 +106,19 @@ async function showEnv() {
   let info;
   try { info = await api("/api/info"); }
   catch (e) { $("env").innerHTML = `<span class="warn">Sin conexión con el servidor local</span>`; setTimeout(showEnv, 3000); return; }
-  const dev = info.gpu ? `GPU <b>${info.gpu}</b>` : "<b>CPU</b> (sin GPU: será más lento)";
   if (!info.model_found) {
-    $("env").innerHTML = `<span class="warn">No se encontró el modelo</span><br>${info.model_path}`;
+    $("env").innerHTML = `<span class="warn">Falta el modelo</span>`;
+    $("env").title = `No se encontró MegaDetector en ${info.model_path}`;
     return;
   }
+  const dev = info.gpu ? `GPU <b>${info.gpu}</b>` : "<b>CPU</b> (sin GPU: será más lento)";
   const st = info.model_state || "";
   const model = info.model_loaded && st !== "cargando"
     ? `<span class="ok">● MegaDetector listo</span>`
     : st.startsWith("error") ? `<span class="warn">MegaDetector no cargó</span>`
     : `<span class="loading"><span class="spinner"></span>Cargando MegaDetector…</span>`;
   $("env").innerHTML = `${dev}<br>${model} · umbral ${String(info.confidence_threshold).replace(".", ",")} · ${info.etiqueta || `v${info.version}`}`;
+  $("env").title = "Ver el estado del sistema";
   mdSetValue(info.confidence_threshold);
   if (st === "cargando" || (!info.model_loaded && !st.startsWith("error") && st !== "sin_cargar")) setTimeout(showEnv, 1500);
   else if (st === "sin_cargar" && !info.model_loaded) setTimeout(showEnv, 3000);
@@ -500,8 +502,8 @@ function showProcessHero() {
         : "MegaDetector ya separó los archivos y la revisión está al día.",
       stats: [[fmtN(st.processed), "archivos procesados"], [fmtN(st.with_animals), "con animales"],
               [fmtN(st.cameras), st.cameras === 1 ? "cámara" : "cámaras"]],
-      button: heroGo("Continuar a Revisar →", "viewReview"),
-      note: left ? `ⓘ Hay ${left} cámara${left === 1 ? "" : "s"} sin procesar: márcala${left === 1 ? "" : "s"} a la izquierda si quiere incluirla${left === 1 ? "" : "s"}.` : "",
+      button: heroGo("Continuar a Revisar", "viewReview"),
+      note: left ? `Hay ${left} cámara${left === 1 ? "" : "s"} sin procesar: márcala${left === 1 ? "" : "s"} a la izquierda si quiere incluirla${left === 1 ? "" : "s"}.` : "",
     });
   } else {
     const tip = $("viewerEmpty").querySelector(".hero-tip");
@@ -763,7 +765,7 @@ function refreshSteps() {
       tab.classList.toggle("locked", locked);
       tab.setAttribute("aria-disabled", locked ? "true" : "false");
       const rest = (st.process || {}).pending || 0;
-      tab.title = locked ? `🔒 ${LOCK_TIPS[k]}` : s.done ? `✓ ${STEP_TIPS[k][0]}` : s.pending ? `${s.pending} ${STEP_TIPS[k][1]}`
+      tab.title = locked ? `${LOCK_TIPS[k]}` : s.done ? `${STEP_TIPS[k][0]}` : s.pending ? `${s.pending} ${STEP_TIPS[k][1]}`
         : rest ? `Al día con lo procesado · quedan ${rest} archivos sin procesar` : "";
     });
     // «Continuar» aparece al terminar cada etapa
@@ -796,7 +798,8 @@ function lastUnlockedView() {
 window.refreshSteps = refreshSteps;
 
 // =============================================================== portadas (paujil desvanecido + dato curioso)
-// Camara, fecha y hora del archivo como etiquetas visibles en la cabecera del visor (Revisar, Especies, Resumen).
+const uiIcon = (n) => `<svg class="ic" aria-hidden="true"><use href="#i-${n}"/></svg>`;
+// Camara, fecha y hora del archivo en una linea de texto en la cabecera del visor (Revisar, Especies, Resumen).
 const MESES = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
 const MC_ICONS = {
   cam: '<svg viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></g></svg>',
@@ -912,7 +915,7 @@ function renderReviewHero(force = false) {
         + (running ? " El procesamiento sigue: si llegan archivos nuevos aparecerán en la lista." : ""),
       stats: [[fmtN(withA), "con animales"], [fmtN(ap), ap === 1 ? "aprobado" : "aprobados"], [fmtN(co), co === 1 ? "corregido" : "corregidos"]],
       // el boton siempre esta: la revision completa es justo lo que habilita la etapa siguiente
-      button: heroGo("Continuar a Identificar especies →", "viewSpecies") + heroAct("Ver trazabilidad", "rv-log"),
+      button: heroGo("Continuar a Identificar especies", "viewSpecies") + heroAct("Ver trazabilidad", "rv-log"),
     });
   } else if (variant === "filter") {
     const scope = rv.cat === "sin_animales" ? "«Sin animales»" : rv.cat === "con_animales" ? "«Con animales»" : "este filtro";
@@ -920,7 +923,7 @@ function renderReviewHero(force = false) {
       done: "Al día en " + scope.replace(/[«»]/g, ""),
       title: "Nada pendiente aquí",
       lead: `Quedan <b>${fmtN(pend)}</b> archivo${pend === 1 ? "" : "s"} por revisar con otros filtros.`,
-      button: heroAct(`Ver los ${fmtN(pend)} pendientes →`, "rv-pend", true),
+      button: heroAct(`Ver los ${fmtN(pend)} pendientes`, "rv-pend", true),
     });
   } else {
     media.innerHTML = heroHTML({
@@ -945,7 +948,7 @@ $("rvMedia").addEventListener("click", (e) => {
 function showView(view, force = false) {
   const key = VIEW_STEP[view];
   if (!force && stepState && key && !stepState[key].unlocked) {
-    toast(`🔒 ${LOCK_TIPS[key]}`, true);
+    toast(`${LOCK_TIPS[key]}`, true);
     return;
   }
   // Al pasar de Procesar a Revisar se abre directo en «Con animales», que es lo que hay que confirmar.
@@ -1147,7 +1150,7 @@ function updateBulkButton() {
   const btn = $("bulkBtn");
   btn.disabled = n === 0;
   const scope = [rv.cat !== "todos" ? CAT_LABEL[rv.cat].toLowerCase() : "", $("cameraFilter").value].filter(Boolean).join(" · ");
-  btn.textContent = n ? `✓ Aprobar ${n} pendiente${n === 1 ? "" : "s"}${scope ? ` (${scope})` : ""}` : "✓ No hay pendientes";
+  $("bulkText").textContent = n ? `Aprobar ${n} pendiente${n === 1 ? "" : "s"}${scope ? ` (${scope})` : ""}` : "No hay pendientes";
 }
 
 function renderReviewList() {
@@ -1155,7 +1158,7 @@ function renderReviewList() {
   setTimeout(updateNav, 0);
   const list = $("rvList");
   if (!rv.filtered.length) {
-    list.innerHTML = `<li class="rv-empty">${rv.items.length ? "No hay archivos con estos filtros. 🎉" : "No hay archivos procesados en esta carpeta."}</li>`;
+    list.innerHTML = `<li class="rv-empty">${rv.items.length ? "No hay archivos con estos filtros." : "No hay archivos procesados en esta carpeta."}</li>`;
     return;
   }
   list.innerHTML = rv.filtered.map((i) => `
@@ -1277,7 +1280,7 @@ function selectItem(id, scroll = "nearest") {
   updateNav();
   $("reopenBtn").hidden = item.status === "pendiente";
   $("moveBtn").innerHTML = item.category === "con_animales"
-    ? `⇄ Pasar a sin animales <kbd>M</kbd>` : `⇄ Pasar a con animales <kbd>M</kbd>`;
+    ? `${uiIcon("swap")}Pasar a sin animales <kbd>M</kbd>` : `${uiIcon("swap")}Pasar a con animales <kbd>M</kbd>`;
   $("rvLast").textContent = item.status === "pendiente"
     ? (item.last_decision === "reabierto" ? `Reabierto por ${item.reviewer} el ${item.reviewed_at}. Pendiente de revisar.` : "Sin revisar.")
     : `Última decisión: ${item.status} por ${item.reviewer} el ${item.reviewed_at}${item.comment ? ` · «${item.comment}»` : ""}. `
@@ -1370,9 +1373,9 @@ async function decide(action, extra = null) {
   try {
     const res = await api("/api/review/decision", { method: "POST", body });
     exitCropMode();
-    toast(action === "reabrir" ? `↺ ${item.name} quedó pendiente otra vez`
-      : action === "aprobar" ? `✓ ${item.name} aprobado`
-      : `⇄ ${item.name} pasó a ${item.category === "con_animales" ? "sin animales" : "con animales"} · Z para deshacer`);
+    toast(action === "reabrir" ? `${item.name} quedó pendiente otra vez`
+      : action === "aprobar" ? `${item.name} aprobado`
+      : `${item.name} pasó a ${item.category === "con_animales" ? "sin animales" : "con animales"} · Z para deshacer`);
     // Se recarga la lista apuntando directo al siguiente archivo: la lista sigue desde ahi, no vuelve al inicio.
     await loadReview(true, { preferId: nextId || res.id, scroll: "follow" });
   } catch (e) {
@@ -1731,7 +1734,7 @@ function enterCropMode(mode = "mover") {
     setCount(1, null);
     $("countModel").textContent = "¿cuántos individuos ve?";
   }
-  $("cropTitle").textContent = adding ? "✎ Dibuje un recuadro por cada individuo que falta" : "✎ Dibuje un recuadro por cada animal";
+  $("cropTitle").textContent = adding ? "Dibuje un recuadro por cada individuo que falta" : "Dibuje un recuadro por cada animal";
   $("cropSave").innerHTML = adding ? "Guardar individuos <kbd>Enter</kbd>" : "Guardar y pasar a con animales <kbd>Enter</kbd>";
   $("cropFull").hidden = adding;
   const ov = document.createElement("div");
@@ -1956,7 +1959,7 @@ async function confirmBulk() {
       data_folder: reviewFolder(), ids: items.map((i) => i.id), reviewer: $("reviewerInput").value.trim(),
       comment: $("commentInput").value.trim() } });
     $("bulkDialog").close();
-    toast(`✓ ${res.approved} archivos aprobados${res.skipped ? ` (${res.skipped} ya tenían decisión y no se cambiaron)` : ""}`);
+    toast(`${res.approved} archivos aprobados${res.skipped ? ` (${res.skipped} ya tenían decisión y no se cambiaron)` : ""}`);
     await loadReview(true);
   } catch (e) {
     toast(e.message, true);
@@ -1981,16 +1984,16 @@ async function refreshUndo() {
   const lastRm = rv.removals && rv.removals[rv.removals.length - 1];
   if (lastRm) {
     btn.disabled = undoBusy;
-    btn.textContent = `↶ Deshacer: quitar a${lastRm.animal}`;
+    $("undoText").textContent = `Deshacer: quitar a${lastRm.animal}`;
     btn.title = `Restaura el individuo a${lastRm.animal} (Ctrl+Z)`;
     refreshRedo();
     return;
   }
-  if (!reviewFolder() || !reviewer) { btn.disabled = true; btn.textContent = "↶ Deshacer"; return; }
+  if (!reviewFolder() || !reviewer) { btn.disabled = true; $("undoText").textContent = "Deshacer"; return; }
   try {
     const r = await api("/api/review/undo-info", { method: "POST", body: { data_folder: reviewFolder(), reviewer } });
     btn.disabled = !r.undo || undoBusy;
-    btn.textContent = r.undo ? `↶ Deshacer: ${r.undo.label}` : "↶ Nada para deshacer";
+    $("undoText").textContent = r.undo ? `Deshacer: ${r.undo.label}` : "Nada para deshacer";
     btn.title = r.undo ? `Revierte: ${r.undo.label} (Ctrl+Z)` : "Aún no tiene decisiones en esta carpeta";
   } catch (e) { btn.disabled = true; }
   refreshRedo();
@@ -2016,7 +2019,7 @@ async function undoLast() {
   pauseReviewVideo();
   try {
     const res = await api("/api/review/undo", { method: "POST", body: { data_folder: reviewFolder(), reviewer } });
-    toast(`↶ Deshecho: ${res.label}`);
+    toast(`Deshecho: ${res.label}`);
     await loadReview(true, { preferId: res.id, scroll: "follow" });   // vuelve al archivo restaurado
   } catch (e) {
     toast(e.message, true);
@@ -2049,7 +2052,7 @@ async function redoLast() {
   pauseReviewVideo();
   try {
     const res = await api("/api/review/redo", { method: "POST", body: { data_folder: reviewFolder(), reviewer } });
-    toast(`↷ Rehecho (${res.redone})`);
+    toast(`Rehecho (${res.redone})`);
     await loadReview(true, { preferId: res.id, scroll: "follow" });
   } catch (e) {
     toast(e.message, true);

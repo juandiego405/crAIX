@@ -45,7 +45,10 @@ FILES = (
 )
 TOTAL = 3_432_000_000
 SPARE = 2 * 1024 ** 3               # disco que siempre se deja libre
-RAM_START, RAM_STOP = 5.0, 1.2      # GB libres para empezar y para seguir
+RAM_START, RAM_STOP = 5.0, 1.2      # GB libres para empezar y para seguir, si el modelo va en la RAM
+# Si cabe en la tarjeta, la RAM solo hace falta para abrir. Medido con una RTX 5060: baja 1,1 GB unos segundos al abrir
+# (con 1,2 libres quedaban 0,2), despues Windows recupera casi todo, y ocupa 4,1 GB de la tarjeta.
+CARD_START, CARD_STOP, CARD_FREE = 1.4, 0.4, 5.2
 CONTEXT = 11264
 START_S, ANSWER_S = 180, 600
 _NET = urllib.request.build_opener()
@@ -71,6 +74,24 @@ def gpu() -> bool:
         return torch.cuda.is_available()
     except Exception:                                    # noqa: BLE001
         return False
+
+
+def _gb(n: float) -> str:
+    return f"{round(n, 1):g}".replace(".", ",")
+
+
+def card_free() -> float:
+    """GB libres en la tarjeta NVIDIA (0 si no hay)."""
+    try:
+        import torch
+        return torch.cuda.mem_get_info()[0] / 1024 ** 3 if torch.cuda.is_available() else 0.0
+    except Exception:                                    # noqa: BLE001
+        return 0.0
+
+
+def limits() -> tuple[float, float]:
+    """RAM libre (GB) para empezar y para seguir: mucho menos si el modelo cabe entero en la tarjeta."""
+    return (CARD_START, CARD_STOP) if card_free() >= CARD_FREE else (RAM_START, RAM_STOP)
 
 
 def _sha(path: Path, stop: threading.Event | None = None) -> str:
@@ -239,6 +260,7 @@ class Engine:
         self._job = None
         self._lock = threading.RLock()
         self._url = self._key = ""
+        self._floor = RAM_STOP
         atexit.register(self.stop)
 
     def alive(self) -> bool:
@@ -250,20 +272,23 @@ class Engine:
                 return
             if not self.files.ready():
                 raise EngineError("Falta descargar el análisis en este equipo.")
-            if (free := free_ram()) < RAM_START:
-                raise EngineError(f"Hay poca memoria libre ({free:.1f} GB; hacen falta {RAM_START:.0f}). Cierre otros programas o pestañas del "
-                                  "navegador y vuelva a intentar, o use una IA en la nube.".replace(".", ",", 1))
+            need, self._floor = limits()                 # antes de abrir: despues la tarjeta ya esta ocupada
+            if (free := free_ram()) < need:
+                raise EngineError(f"Hay poca memoria libre ({_gb(free)} GB; hacen falta {_gb(need)}). Cierre otros programas o pestañas del "
+                                  "navegador y vuelva a intentar, o use una IA en la nube.")
             with socket.socket() as s:
                 s.bind(("127.0.0.1", 0))
                 port = s.getsockname()[1]
             self._url, self._key = f"http://127.0.0.1:{port}", secrets.token_urlsafe(24)
             exe = self.files.server()
             # La clave va en el entorno y no en la linea de comandos, que otros programas pueden leer. Sin cache de consultas: llenaba la RAM.
+            # load-mode none: pasa el modelo a la tarjeta por partes; con mmap (lo normal) ocupaba antes 3 GB de RAM.
             # Las capas que no quepan en la tarjeta van al procesador (lo decide llama.cpp).
             self._log = open(ROOT / "motor.log", "w", encoding="utf-8", errors="replace")
             self._proc = subprocess.Popen(
                 [str(exe), "-m", str(ROOT / FILES[2][0]), "--mmproj", str(ROOT / FILES[1][0]), "--host", "127.0.0.1", "--port", str(port),
-                 "-c", str(CONTEXT), "-np", "1", "--cache-ram", "0", "--ctx-checkpoints", "0", "--no-webui", "--offline"],
+                 "-c", str(CONTEXT), "-np", "1", "--cache-ram", "0", "--ctx-checkpoints", "0",
+                 "--load-mode", "none", "--no-webui", "--offline"],
                 cwd=exe.parent, stdin=subprocess.DEVNULL, stdout=self._log, stderr=self._log, env={**os.environ, "LLAMA_API_KEY": self._key},
                 creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
             self._job = _die_with_us(self._proc)
@@ -320,7 +345,7 @@ class Engine:
             if halt():
                 self.stop()
                 raise Stopped
-            if free_ram() < RAM_STOP:
+            if free_ram() < self._floor:
                 self.stop()
                 raise EngineError("El equipo se quedó con muy poca memoria y el análisis se detuvo para no trabarlo. Lo ya analizado se conserva.")
         if "e" in out:

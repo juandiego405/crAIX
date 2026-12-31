@@ -23,6 +23,12 @@ class Decision(BaseModel):
     id: str
     persona: str = ""
     conductas: list[str] | None = None
+    descripcion: str | None = None
+
+
+class Who(BaseModel):
+    carpeta: str
+    persona: str = ""
 
 
 def install(app, svc, guard) -> Behavior:
@@ -65,7 +71,19 @@ def install(app, svc, guard) -> Behavior:
 
     @router.post("/decidir")
     def decide(d: Decision):
-        return run(lambda: b.decide(d.carpeta, d.id, d.persona, d.conductas))
+        return run(lambda: b.decide(d.carpeta, d.id, d.persona, d.conductas, d.descripcion))
+
+    @router.post("/eliminar")
+    def remove(d: Decision):
+        return run(lambda: b.remove(d.carpeta, d.id, d.persona))
+
+    @router.post("/deshacer")
+    def undo(d: Who):
+        return run(lambda: b.undo(d.carpeta, d.persona))
+
+    @router.post("/rehacer")
+    def redo(d: Who):
+        return run(lambda: b.undo(d.carpeta, d.persona, again=True))
 
     @router.get("/tabla.csv")
     def table(carpeta: str):

@@ -2206,5 +2206,5 @@
   $("ecoRecDlg").addEventListener("click", onAction);
   $("viewEco").addEventListener("keydown", (e) => { if ((e.key === "Enter" || e.key === " ") && e.target.matches("tr[data-sp], tr[data-camp], tr[data-detsel], rect[data-ids]")) { e.preventDefault(); onAction(e); } });
 
-  window.ecoView = { open() { E.a = null; E.proj = null; load(); }, refresh() { load(); } };
+  window.ecoView = { go(v, sub) { if (sub) E.sub[v] = sub; E.v = v; if (E.a || v === "campanas") render(); else load(); }, open() { E.a = null; E.proj = null; load(); }, refresh() { load(); } };
 })();

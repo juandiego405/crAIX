@@ -11,6 +11,7 @@ import base64
 import json
 import math
 import re
+import unicodedata
 from pathlib import Path
 
 import cv2
@@ -38,7 +39,8 @@ SCHEMA = {"type": "object", "properties": {"que_se_ve": {"type": "string", "maxL
 GUIDE = (
     "Las imágenes son cuadros en orden de un video de cámara trampa, tomados mientras el animal está a la vista. La última imagen es una "
     "ampliación del mismo animal. Usted ayuda a un biólogo que estudia el comportamiento. {especie}Primero describa en `que_se_ve`, en máximo dos "
-    "frases cortas, solo lo visible: postura, cabeza, boca, patas y cómo cambia de un cuadro a otro. Después responda cada pregunta con si, no o "
+    "frases cortas, solo lo visible. Empiece con el animal como sujeto y articulo definido («El jaguarundi camina…», «La paloma picotea…»), nunca «un», «una» ni «se observa»: "
+    " postura, cabeza, boca, patas y cómo cambia de un cuadro a otro. Después responda cada pregunta con si, no o "
     "no_se_ve. Diga si únicamente cuando se vea en algún cuadro; no lo deduzca de la especie. Mire con cuidado la boca y el suelo delante de la "
     "cabeza en todos los cuadros.\n" + "\n".join(f"- {k}: {v}" for k, v in ASK.items()) +
     "\nEn `prueba` diga en una frase qué se ve que demuestra lo más llamativo.")
@@ -120,6 +122,25 @@ def images(ev, folder: Path, f: dict, cloud: bool) -> list[str]:
     shots = [ev.protect(path, rec, got[n]) if cloud else got[n] for n in sorted(got)]
     zoom = ev.crop(folder, crop_id, rec) if cloud else read_image(ev.path(folder, crop_id, crop=True))
     return [_b64(i, width=WIDTH) for i in shots] + ([_b64(zoom, side=ZOOM)] if zoom is not None else [])
+
+
+def shown(r: dict) -> str:
+    """La descripcion como la lee la persona: «El jaguarundi», no «Un jaguarundi». Lo que escribio una persona no se toca."""
+    text = r["que_se_ve"]
+    if r.get("descripcion_ia", text) != text or "varios_animales" in r["conductas"]:
+        return text
+    flat = lambda t: unicodedata.normalize("NFD", t.lower()).encode("ascii", "ignore").decode()                         # noqa: E731
+    own = {w for w in re.findall(r"\w+", flat(r.get("especie") or "")) if len(w) > 3 and w != "especie"}
+
+    def fix(m):
+        before, one, noun = m.groups()
+        if not (flat(noun) in own or m.start() < 16 and flat(noun) in ("animal", "ave", "ejemplar", "individuo")):      # «lleva un ave en la boca» queda igual
+            return m.group(0)
+        art = "la" if one.lower() == "una" and flat(noun) != "ave" else "el"
+        out = f"{before or ''}{art} {noun}"
+        out = re.sub(r"^(de|a) el ", lambda x: x.group(1) + "l ", out, flags=re.I)
+        return out[0].upper() + out[1:] if m.group(0)[0].isupper() else out
+    return re.sub(r"\b(de |a )?(una?) (\w+)", fix, text, flags=re.I)
 
 
 def parse(text: str) -> dict:

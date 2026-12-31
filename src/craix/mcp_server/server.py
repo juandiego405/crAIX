@@ -387,7 +387,8 @@ async def query_campaign_data(fuente: str, columnas: list[str] | None = None, fi
 @tool(READ)
 async def get_behavior_results(especie: str = "") -> list:
     """Que hacen los animales en los videos (come, busca en el suelo, lleva algo, con cria…), segun el analisis ya hecho en Resumen → Analizar
-    comportamiento. Solo texto: use esto antes que abrir videos. especie filtra por nombre. Lo «sugerido» aun no lo confirma una persona."""
+    comportamiento. Solo texto: use esto antes que abrir videos. especie filtra por nombre. Lo «sugerido» aun no lo confirma una persona.
+    Es una mirada rapida: si piden analizar a fondo un video, mirelo por tramos con get_video_contact_sheet y de cerca con get_video_frames."""
     return await _call("get_behavior_results", especie=especie)
 
 
@@ -678,6 +679,13 @@ async def set_camera_locations(ctx: Context, ubicaciones: list[Location] | None 
     Si las coordenadas no son de campo (al azar, de prueba), empiece `sitio` con «SIMULADA»: asi el mapa de los informes lo advierte."""
     return await _call("set_camera_locations", ctx, ubicaciones=[u.model_dump(exclude_none=True) for u in ubicaciones or []], sistema=sistema,
                        adjunto=adjunto, justificacion=justificacion)
+
+
+@tool(READ)
+async def get_app_help(pregunta: str) -> list:
+    """Donde esta y como se usa una funcion de crAIX: pasos y enlace que la señala en pantalla. Uselo SIEMPRE que pregunten «¿donde…?», «¿como…?» o
+    «¿se puede…?» sobre el programa. Responda solo con lo que devuelva; si no esta, digalo: no invente botones ni pasos."""
+    return await _call("get_app_help", pregunta=pregunta)
 
 
 @tool(READ)

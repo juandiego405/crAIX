@@ -279,6 +279,7 @@ modelo lo declara el propio agente.
 - `create_report`: reporte con la plantilla de crAIX (PDF, Word, página interactiva, imagen o Excel) en una sola llamada. Fechas, cámaras, especies,
   secciones, fotos y tablas a la medida son opcionales; con `sobre_el_anterior`, `agregar` y `quitar` se cambia el último; vea [chat.md](chat.md). `create_document` es para tablas sueltas (Excel, CSV); en PDF, Word o página también sale con la plantilla.
 - `generate_chart` acepta `forma` (barras, columnas, torta, línea) y `a_medida`: cualquier gráfica con fuente, filtros, grupo y cálculo. `mapa` lo ve la persona, no el agente.
+- `get_app_help`: dónde está cada función y cómo se usa. Es la misma guía del botón **?** (`api/static/ayuda.json`); si algo no está, lo dice.
 - `list_app_actions` y `run_app_action`: lo que se hace con los botones de crAIX. Ver, exportar y crear archivos ocurre de una vez; lo que cambia datos
   queda como propuesta para que una persona la apruebe, y se puede deshacer.
 - `set_camera_locations`: coordenadas, lugares y fechas de una o muchas cámaras, también desde un Excel. Las coordenadas guardadas no se le devuelven al

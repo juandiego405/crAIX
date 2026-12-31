@@ -36,6 +36,7 @@
     </button>
     <div class="env" id="env" role="button" tabindex="0" title="Ver el estado del sistema">Conectando…</div>
     <button type="button" class="theme-btn agent-link" id="chatBtn" title="Abrir el agente" aria-expanded="false" aria-controls="chatDock"><svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 6V3.6M2.6 11v3M21.4 11v3"/><rect x="4.8" y="6" width="14.4" height="12.4" rx="5"/><path d="M9.5 14.7c1.5 1.1 3.5 1.1 5 0"/></g><g fill="currentColor"><circle cx="12" cy="2.7" r="1.4"/><circle cx="9.2" cy="11.2" r="1.35"/><circle cx="14.8" cy="11.2" r="1.35"/></g></svg>Agente<i id="agentCount" hidden></i></button>
+    <button type="button" class="theme-btn help-btn" id="helpBtn" title="¿Cómo se usa crAIX?" aria-label="Ayuda">?</button>
     <button type="button" class="theme-btn" id="themeBtn" title="Cambiar a modo oscuro" aria-label="Cambiar entre modo claro y oscuro">
       <svg class="sun" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6"/></g></svg>
       <svg class="moon" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>
@@ -66,6 +67,11 @@
     <symbol id="i-download" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" d="M12 4v11m-5-5 5 5 5-5M5 20h14"/></symbol>
     <symbol id="i-check" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
     <symbol id="i-undo" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" d="M9 14 4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3"/></symbol>
+    <symbol id="i-redo" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" d="m15 14 5-5-5-5M20 9H10a6 6 0 0 0 0 12h3"/></symbol>
+    <symbol id="i-edit" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M4 20h4L19 9l-4-4L4 16zM13 7l4 4"/></symbol>
+    <symbol id="i-swap" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" d="M4 8h15m-4-4 4 4-4 4M20 16H5m4-4-4 4 4 4"/></symbol>
+    <symbol id="i-full" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" d="m6 6 12 12M18 6 6 18"/></symbol>
     <symbol id="i-left" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" d="m15 18-6-6 6-6"/></symbol>
     <symbol id="i-right" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" d="m9 18 6-6-6-6"/></symbol>
     <symbol id="i-chat" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" d="M4 5h16v11H9l-5 4z"/></symbol>
@@ -164,7 +170,7 @@
               <li><span>2</span><div><b>Seleccione las cámaras</b></div></li>
               <li><span>3</span><div><b>Inicia la detección</b></div></li>
             </ol>
-            <button type="button" class="btn approve hero-btn" id="heroBrowse"><svg class="ic"><use href="#i-folder"/></svg>Elegir carpeta madre →</button>
+            <button type="button" class="btn approve hero-btn" id="heroBrowse"><svg class="ic"><use href="#i-folder"/></svg>Elegir carpeta madre</button>
             <p class="hero-tip"></p>
           </div>
         </div>
@@ -191,7 +197,7 @@
         </div>
         <div class="progress-actions">
           <button class="btn outline" id="detailBtn" title="Tabla por cámara, último recorte y registro">Ver detalle</button>
-          <button class="btn next-btn" id="nextFromProcess" hidden>Continuar a Revisar →</button>
+          <button class="btn next-btn" id="nextFromProcess" hidden>Continuar a Revisar</button>
           <button class="btn secondary" id="openFolderBtn2" hidden>Abrir carpeta</button>
         </div>
       </div>
@@ -236,18 +242,18 @@
       <div class="rv-progress-text"><b id="rvDone">0</b> de <b id="rvTotal">0</b> revisados
         <span class="muted" id="rvBreak"></span></div>
       <div class="bar thin"><div id="rvBar"></div></div>
-      <button class="btn bulk" id="bulkBtn" disabled title="Aprueba de una vez los pendientes que se ven con los filtros actuales">✓ Aprobar pendientes</button>
+      <button class="btn bulk" id="bulkBtn" disabled title="Aprueba de una vez los pendientes que se ven con los filtros actuales"><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg><span id="bulkText">Aprobar pendientes</span></button>
       <div class="rv-complete" id="rvComplete" hidden>
-        <div><b>✓ Revisión completa</b><span id="rvCompleteText"></span></div>
+        <div><b>Revisión completa</b><span id="rvCompleteText"></span></div>
         <div class="rv-complete-actions">
           <button class="btn secondary" id="rvCompleteOpen">Abrir carpeta</button>
           <button class="btn outline" id="rvCompleteLog" title="Ver revision_humana.csv">Ver trazabilidad</button>
         </div>
-        <button class="btn next-btn wide" id="nextFromReview" hidden>Continuar a Identificar especies →</button>
+        <button class="btn next-btn wide" id="nextFromReview" hidden>Continuar a Identificar especies</button>
       </div>
       <div class="undo-row">
-        <button class="btn undo" id="undoBtn" disabled title="Revierte su última decisión en esta carpeta (Ctrl+Z)">↶ Deshacer</button>
-        <button class="btn undo redo" id="redoBtn" disabled title="Rehacer (Ctrl+Y)">↷</button>
+        <button class="btn undo" id="undoBtn" disabled title="Revierte su última decisión en esta carpeta (Ctrl+Z)"><svg class="ic" aria-hidden="true"><use href="#i-undo"/></svg><span id="undoText">Deshacer</span></button>
+        <button class="btn undo redo" id="redoBtn" disabled title="Rehacer (Ctrl+Y)" aria-label="Rehacer"><svg class="ic" aria-hidden="true"><use href="#i-redo"/></svg></button>
       </div>
     </div>
 
@@ -268,12 +274,12 @@
             <label class="sm-toggle" title="Mostrar los recuadros de MegaDetector"><input type="checkbox" id="rvShowBoxes" checked><span>Recuadros</span></label>
             <label class="sm-toggle" title="Mostrar a1, a2… sobre cada recuadro"><input type="checkbox" id="rvShowLabels" checked><span>Nombres</span></label>
           </span>
-          <button type="button" class="dl-btn" id="rvDownload" hidden title="Descargar este archivo. Con «Recuadros» y «Nombres» marcados, sale con los recuadros y el nombre de la especie; si no, el original.">⬇ Descargar</button>
+          <button type="button" class="dl-btn" id="rvDownload" hidden title="Descargar este archivo. Con «Recuadros» y «Nombres» marcados, sale con los recuadros y el nombre de la especie; si no, el original."><svg class="ic" aria-hidden="true"><use href="#i-download"/></svg>Descargar</button>
           <div class="speed" id="speedCtl" hidden title="Velocidad de reproducción (teclas − y +)">
             <span>Velocidad</span>
             <button data-r="1">1×</button><button data-r="1.5">1,5×</button><button data-r="2">2×</button><button data-r="3">3×</button><button data-r="4">4×</button>
           </div>
-          <button type="button" class="icon-btn" id="rvFull" title="Pantalla completa">⛶</button>
+          <button type="button" class="icon-btn" id="rvFull" title="Pantalla completa"><svg class="ic" aria-hidden="true"><use href="#i-full"/></svg></button>
         </div>
       </div>
       <div class="viewer-fit">
@@ -285,15 +291,15 @@
         <div id="rvMore"></div>
       </details>
       <div class="crop-bar" id="cropBar" hidden>
-        <span class="crop-title" id="cropTitle">✎ Dibuje un recuadro por cada animal</span>
+        <span class="crop-title" id="cropTitle">Dibuje un recuadro por cada animal</span>
         <button class="btn approve" id="cropSave">Guardar y pasar a con animales <kbd>Enter</kbd></button>
         <button class="btn ghost" id="cropFull" title="Usar todo el cuadro como recorte">Cuadro completo <kbd>F</kbd></button>
         <button class="btn ghost" id="cropCancel">Cancelar <kbd>Esc</kbd></button>
       </div>
       <div class="rv-navbar">
-        <button class="btn nav" id="prevBtn" title="Archivo anterior (← o ↑)">← Anterior <kbd>↑</kbd></button>
+        <button class="btn nav" id="prevBtn" title="Archivo anterior (← o ↑)"><svg class="ic" aria-hidden="true"><use href="#i-left"/></svg>Anterior <kbd>↑</kbd></button>
         <span class="rv-pos" id="rvPos"></span>
-        <button class="btn nav" id="nextBtn" title="Archivo siguiente (→ o ↓)">Siguiente → <kbd>↓</kbd></button>
+        <button class="btn nav" id="nextBtn" title="Archivo siguiente (→ o ↓)">Siguiente<svg class="ic" aria-hidden="true"><use href="#i-right"/></svg> <kbd>↓</kbd></button>
       </div>
     </div>
   </section>
@@ -305,7 +311,7 @@
       <span class="rv-label" id="rvRoiTitle">Recorte de referencia</span>
       <div class="roi-strip" id="rvStrip" hidden></div>
       <div class="roi-box"><img id="rvRoi" alt="" hidden><canvas id="rvCropPreview" hidden></canvas><span id="rvRoiEmpty" class="muted">Sin recorte</span></div>
-      <div class="roi-foot"><span class="roi-name" id="rvCropSize"></span><button type="button" class="link-btn" id="rvGoFrame" hidden>Ir a este cuadro ↗</button></div>
+      <div class="roi-foot"><span class="roi-name" id="rvCropSize"></span><button type="button" class="link-btn" id="rvGoFrame" hidden>Ir a este cuadro</button></div>
     </div>
 
     <div class="rv-sec count-row" id="countRow" hidden>
@@ -319,7 +325,7 @@
         <button class="btn icon small" id="countPlus" title="Uno más">+</button>
       </div>
       <p class="count-gap" id="countGap" hidden></p>
-      <button type="button" class="btn count-add" id="countAdd" title="Dibuje un recuadro sobre el individuo que el modelo no señaló">＋ Señalar individuo que falta</button>
+      <button type="button" class="btn count-add" id="countAdd" title="Dibuje un recuadro sobre el individuo que el modelo no señaló"><svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg>Señalar individuo que falta</button>
     </div>
 
     <div class="rv-sec">
@@ -328,9 +334,9 @@
     </div>
 
     <div class="rv-buttons" id="rvButtons">
-      <button class="btn approve" id="approveBtn" disabled>✓ Aprobar <kbd>A</kbd></button>
-      <button class="btn move" id="moveBtn" disabled>⇄ Mover <kbd>M</kbd></button>
-      <button class="btn ghost" id="reopenBtn" hidden title="Deshace la decisión y lo deja pendiente">↺ Reabrir <kbd>R</kbd></button>
+      <button class="btn approve" id="approveBtn" disabled><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg>Aprobar <kbd>A</kbd></button>
+      <button class="btn move" id="moveBtn" disabled><svg class="ic" aria-hidden="true"><use href="#i-swap"/></svg>Mover <kbd>M</kbd></button>
+      <button class="btn ghost" id="reopenBtn" hidden title="Deshace la decisión y lo deja pendiente"><svg class="ic" aria-hidden="true"><use href="#i-undo"/></svg>Reabrir <kbd>R</kbd></button>
     </div>
     <p class="rv-hint" id="rvHint"></p>
     <div class="rv-last" id="rvLast"></div>
@@ -395,10 +401,10 @@
         <button class="btn approve sp-bulk" id="spBulk" disabled title="Acepta la predicción de SpeciesNet en todos los pendientes que se ven (los «sin identificar» se dejan para revisar a mano)"><svg class="ic"><use href="#i-check"/></svg><span id="spBulkText">Aceptar todas</span></button>
         <button class="btn soft" id="spExport" title="Ver la tabla de identificación (una fila por recorte) y descargarla en Excel o CSV"><svg class="ic"><use href="#i-book"/></svg>Tabla</button>
       </div>
-      <p class="sp-bulk-hint" id="spBulkHint" hidden>ⓘ Se habilitan después de clasificar.</p>
+      <p class="sp-bulk-hint" id="spBulkHint" hidden>Se habilitan después de clasificar.</p>
       <button type="button" class="sp-trace-link" id="spTrace">Ver trazabilidad de especies</button>
       <button type="button" class="sp-trace-link" id="spOkOpen" hidden title="Lo que aceptó la IA no cuenta como confirmado hasta que usted lo vea. Una foto por visita del animal."></button>
-      <button class="btn next-btn wide" id="nextFromSpecies" hidden>Continuar al Resumen →</button>
+      <button class="btn next-btn wide" id="nextFromSpecies" hidden>Continuar al Resumen</button>
     </div>
 
     <div class="card sp-queue">
@@ -428,12 +434,12 @@
               <label class="sm-toggle" title="Mostrar los recuadros"><input type="checkbox" id="spShowBoxes" checked><span>Recuadros</span></label>
               <label class="sm-toggle" title="Mostrar el nombre de la especie sobre el recuadro"><input type="checkbox" id="spShowLabels" checked><span>Nombres</span></label>
             </span>
-            <button type="button" class="dl-btn" id="spDownload" title="Descargar la foto o el video de este recorte, con los recuadros y nombres que estén marcados">⬇ Descargar</button>
+            <button type="button" class="dl-btn" id="spDownload" aria-label="Descargar" title="Descargar la foto o el video de este recorte, con los recuadros y nombres que estén marcados"><svg class="ic" aria-hidden="true"><use href="#i-download"/></svg><span>Descargar</span></button>
             <span class="sp-zoom">
               <button type="button" class="icon-btn" id="spZoomOut" title="Alejar">−</button>
               <button type="button" class="icon-btn" id="spZoomIn" title="Acercar">+</button>
-              <button type="button" class="btn soft small" id="spZoomFit" title="Ajustar al recuadro">⤢ Ajustar</button>
-              <button type="button" class="icon-btn" id="spFull" title="Pantalla completa">⛶</button>
+              <button type="button" class="btn soft small" id="spZoomFit" title="Ajustar al recuadro">Ajustar</button>
+              <button type="button" class="icon-btn" id="spFull" title="Pantalla completa"><svg class="ic" aria-hidden="true"><use href="#i-full"/></svg></button>
             </span>
           </div>
           <div class="viewer-fit">
@@ -457,7 +463,7 @@
               <li><span>1</span><div><b>Configura el país y las cámaras</b></div></li>
               <li><span>2</span><div><b>Ejecuta la clasificación automática</b></div></li>
             </ol>
-            <button type="button" class="btn approve hero-btn" id="spHeroBtn" data-act="sp-config"><svg class="ic"><use href="#i-gear"/></svg>Configurar identificación →</button>
+            <button type="button" class="btn approve hero-btn" id="spHeroBtn" data-act="sp-config"><svg class="ic"><use href="#i-gear"/></svg>Configurar identificación</button>
           </div>
         </div>
       </div>
@@ -496,9 +502,9 @@
       <div class="sp-last-row">
         <div class="sp-last" id="spLast"></div>
         <div class="sp-hist">
-          <button type="button" class="hist-b sp-discard" id="spDiscard" hidden>✕ Sacar video <kbd>X</kbd></button>
-          <button type="button" class="hist-b" id="spUndo" disabled title="Deshacer (Ctrl+Z)">↶ Deshacer</button>
-          <button type="button" class="hist-b" id="spRedo" disabled title="Rehacer (Ctrl+Y)">↷ Rehacer</button>
+          <button type="button" class="hist-b sp-discard" id="spDiscard" hidden><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg>Sacar video <kbd>X</kbd></button>
+          <button type="button" class="hist-b" id="spUndo" disabled title="Deshacer (Ctrl+Z)"><svg class="ic" aria-hidden="true"><use href="#i-undo"/></svg>Deshacer</button>
+          <button type="button" class="hist-b" id="spRedo" disabled title="Rehacer (Ctrl+Y)"><svg class="ic" aria-hidden="true"><use href="#i-redo"/></svg>Rehacer</button>
         </div>
       </div>
     </div>
@@ -507,12 +513,12 @@
   <!-- columna derecha: todos los individuos del video o foto -->
   <section class="card sp-right">
     <div class="sp-right-head">
-      <h3>Individuos del video</h3>
+      <h3 id="spIndTitle">Individuos del archivo</h3>
       <div class="sp-right-sub"><span id="spIndCounts">—</span><span id="spIndSimul"></span></div>
       <label class="sp-only-pend"><input type="checkbox" id="spOnlyPend"> Solo pendientes</label>
     </div>
     <ul class="sp-indiv-list" id="spIndiv"></ul>
-    <p class="sp-right-foot" id="spIndFoot">ⓘ Seleccione un individuo para revisarlo.</p>
+    <p class="sp-right-foot" id="spIndFoot">Seleccione un individuo para revisarlo.</p>
   </section>
 </main>
 
@@ -542,9 +548,9 @@
     </div>
 
     <button type="button" class="card sm-eco-card" id="smEco" data-go="viewEco" title="Abrir la Vista general de Analítica con esta campaña">
-      <svg class="ic"><use href="#i-chart"/></svg>
+      <span class="ai-badge"><svg class="ic"><use href="#i-chart"/></svg></span>
       <span class="sm-eco-txt"><b>Ver analítica de la campaña</b><small id="smEcoName">Mapa, especies verificadas y encuentros</small></span>
-      <span class="sm-eco-arrow" aria-hidden="true">→</span>
+      <span class="sm-eco-arrow" aria-hidden="true"><svg class="ic" aria-hidden="true"><use href="#i-right"/></svg></span>
     </button>
 
     <button type="button" class="card sm-impact-card" id="smImpactBtn" title="Cuánto acertó la IA y cuánto hubo que corregir en cada fase">
@@ -587,7 +593,7 @@
         <span class="sp-head-right">
           <label class="sm-toggle" title="Mostrar los recuadros (B)"><input type="checkbox" id="smShowBoxes" checked><span>Recuadros</span></label>
           <label class="sm-toggle" title="Mostrar el nombre de la especie sobre cada recuadro (L)"><input type="checkbox" id="smShowLabels" checked><span>Nombres</span></label>
-          <button type="button" class="dl-btn" id="smDownload" title="Descargar este archivo con los recuadros y nombres que estén marcados">⬇ Descargar</button>
+          <button type="button" class="dl-btn" id="smDownload" title="Descargar este archivo con los recuadros y nombres que estén marcados"><svg class="ic" aria-hidden="true"><use href="#i-download"/></svg>Descargar</button>
           <span class="seg small" id="smRate"><button data-r="0.5">0,5×</button><button data-r="1" class="on">1×</button><button data-r="2">2×</button></span>
           <span class="st" id="smStatus" hidden></span>
         </span>
@@ -598,10 +604,11 @@
       </div>
       <div class="sm-track-chip" id="smTrackChip" hidden><span class="spinner"></span><span id="smTrackText">Calculando el recorrido…</span></div>
       <div class="sm-note" id="smNote" hidden></div>
+      <div class="sm-trail" id="smTrail" hidden></div>
       <div class="rv-navbar sm-navbar">
-        <button class="btn nav" id="smPrev" title="Archivo anterior (← o ↑)">← Anterior <kbd>↑</kbd></button>
+        <button class="btn nav" id="smPrev" title="Archivo anterior (← o ↑)"><svg class="ic" aria-hidden="true"><use href="#i-left"/></svg>Anterior <kbd>↑</kbd></button>
         <span class="rv-pos"><span id="smPos"></span><span class="sm-time" id="smTime"></span></span>
-        <button class="btn nav" id="smNext" title="Archivo siguiente (→ o ↓)">Siguiente → <kbd>↓</kbd></button>
+        <button class="btn nav" id="smNext" title="Archivo siguiente (→ o ↓)">Siguiente<svg class="ic" aria-hidden="true"><use href="#i-right"/></svg> <kbd>↓</kbd></button>
       </div>
     </div>
   </section>
@@ -612,7 +619,7 @@
         <h2><span class="ai-badge"><svg class="ic-ai" viewBox="0 0 24 24"><use href="#i-ai"/></svg></span>Impacto de la IA</h2>
         <p class="muted">Cuánto acertó la máquina, cuánto hubo que corregir y cuánto trabajo humano se ahorró en esta carpeta.</p>
       </div>
-      <button type="button" class="btn outline" id="smImpactBack">← Volver a los archivos</button>
+      <button type="button" class="btn outline" id="smImpactBack"><svg class="ic" aria-hidden="true"><use href="#i-left"/></svg>Volver a los archivos</button>
     </div>
     <div class="im-tabs" id="imTabs" role="tablist">
       <button type="button" data-t="precision" class="on">Precisión por fase</button>
@@ -630,7 +637,7 @@
     <span class="sm-count" id="smAnimalsTitle">Individuos en el archivo</span>
     <ul class="sm-animals" id="smAnimalList"></ul>
     <div class="cp-card" id="smComp" hidden></div>
-    <p class="sp-right-foot">ⓘ Clic: reproduce siguiendo a ese individuo · ✎ corrige la especie · ✕ quita un repetido.</p>
+    <p class="sp-right-foot">Haga clic en un individuo para seguirlo. «Corregir» cambia la especie y «Quitar» elimina un repetido.</p>
   </section>
 </main>
 
@@ -749,7 +756,7 @@
         <button data-v="speciesnet">SpeciesNet</button>
         <button data-v="agregada">Agregadas</button>
       </div>
-      <button class="btn primary small" id="dictNew">＋ Agregar especie</button>
+      <button class="btn primary small" id="dictNew"><svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg>Agregar especie</button>
     </div>
     <form class="dict-form" id="dictForm" hidden autocomplete="off">
       <div class="dict-grid">
@@ -835,7 +842,7 @@
       Después puede editar cualquier decisión (Mover o Reabrir).</p>
     <div class="bulk-actions">
       <button class="btn ghost" id="bulkCancel">Cancelar</button>
-      <button class="btn approve" id="bulkConfirm">✓ Aprobar</button>
+      <button class="btn approve" id="bulkConfirm">Aprobar</button>
     </div>
   </div>
 </dialog>
@@ -855,7 +862,7 @@
       <div class="done-actions">
         <button class="btn secondary" id="openFolderBtn">Abrir carpeta</button>
         <button class="btn outline" id="openCsvBtn">Ver resumen</button>
-        <button class="btn next-btn" id="nextFromProcessDlg" hidden>Continuar a Revisar →</button>
+        <button class="btn next-btn" id="nextFromProcessDlg" hidden>Continuar a Revisar</button>
       </div>
     </div>
     <div class="table-wrap">
@@ -950,7 +957,7 @@
           <button class="btn outline" id="spApply" hidden title="Recalcula con el país y el umbral elegidos, sin volver a correr el modelo">Aplicar país y umbral</button>
           <button class="btn approve" id="spCfgDone">Listo</button>
         </div>
-        <p class="sp-note">ⓘ Los cambios se guardan solos. La identificación se inicia con «Identificar especies», en el panel de la izquierda.</p>
+        <p class="sp-note">Los cambios se guardan solos. La identificación se inicia con «Identificar especies», en el panel de la izquierda.</p>
       </div>
 </dialog>
 
@@ -1039,6 +1046,7 @@
 <script src="/static/species.js"></script>
 <script src="/static/chatdock.js"></script>
 <script src="/static/visor.js"></script>
+<script src="/static/ayuda.js"></script>
 <script src="/static/agentlive.js"></script>
 <script src="/static/repaso.js"></script>
 <script src="/static/comportamiento.js"></script>

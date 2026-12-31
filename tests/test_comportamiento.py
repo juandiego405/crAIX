@@ -24,7 +24,7 @@ def said(**yes):
 
 
 def web(env, path, ok=True, **body):  # noqa: F811
-    r = env.http.post(f"{API}/{path}", json={"carpeta": str(env.data), **body}) if path in ("iniciar", "detener", "decidir", "descargar") else \
+    r = env.http.post(f"{API}/{path}", json={"carpeta": str(env.data), **body}) if path in ("iniciar", "detener", "decidir", "eliminar", "deshacer", "rehacer", "descargar") else \
         env.http.get(f"{API}/{path}", params={"carpeta": str(env.data)})
     assert (r.status_code == 200) == ok, r.text
     return r.json()["datos"] if ok else r.json()["detail"]
@@ -93,6 +93,47 @@ def test_local_run_suggests_and_the_person_decides(ready):
     assert csv.count("\r\n") == 2 and "uno_de_dos.mp4" in csv and "confirmado" in csv
     b = ready.op("get_behavior_results")
     assert b["total"] == 1 and "Busca en el suelo" in b["videos"][0]["conductas"]
+
+
+def test_the_person_corrects_the_text_or_deletes_the_analysis(ready):
+    confirm(ready)
+    vid = ready.fid("uno_de_dos.mp4")
+    web(ready, "iniciar", opcion="local")
+    finish(ready)
+    first = web(ready, "resultados")["videos"][vid]
+    fixed = web(ready, "decidir", id=vid, persona="Ana", conductas=[], descripcion="  Está\nquieto. ")
+    assert (fixed["estado"], fixed["conductas"], fixed["que_se_ve"], fixed["descripcion_ia"]) == ("corregido", [], "Está quieto.", first["que_se_ve"])
+    back = web(ready, "decidir", id=vid, persona="Ana", conductas=first["conductas"], descripcion=first["que_se_ve"])
+    assert back["estado"] == "confirmado"
+
+    assert "nombre" in web(ready, "eliminar", ok=False, id=vid, persona="IA · x")
+    web(ready, "eliminar", id=vid, persona="Ana")
+    assert web(ready, "resultados")["videos"] == {} and web(ready, "opciones")["pendientes"] == [vid]
+    assert "todavía no tiene" in web(ready, "eliminar", ok=False, id=vid, persona="Ana")
+    from craix.agent.store import AgentStore
+    last = AgentStore(ready.data).history()[-1]
+    assert (last["evento"], last["quien"], last["analisis"]["que_se_ve"]) == ("comportamiento_eliminado", "Ana", first["que_se_ve"])
+
+
+def test_undo_and_redo_of_a_persons_decisions(ready):
+    confirm(ready)
+    vid = ready.fid("uno_de_dos.mp4")
+    web(ready, "iniciar", opcion="local")
+    finish(ready)
+    now = lambda: web(ready, "resultados")["videos"].get(vid)                                                          # noqa: E731
+    first = now()
+    fixed = web(ready, "decidir", id=vid, persona="Ana", conductas=["corre"])
+    web(ready, "eliminar", id=vid, persona="Ana")
+    assert "nada que deshacer" in web(ready, "deshacer", ok=False, persona="Luis")                # cada quien deshace lo suyo
+    assert web(ready, "deshacer", persona="Ana")["video"] == fixed == now()
+    assert web(ready, "deshacer", persona="Ana")["video"] == first == now()
+    assert "nada que deshacer" in web(ready, "deshacer", ok=False, persona="Ana")
+    web(ready, "rehacer", persona="Ana")
+    assert now() == fixed
+    assert web(ready, "rehacer", persona="Ana")["video"] is None and now() is None
+    web(ready, "deshacer", persona="Ana")
+    web(ready, "decidir", id=vid, persona="Luis", conductas=["vuela"])
+    assert "cambió después" in web(ready, "deshacer", ok=False, persona="Ana") and now()["conductas"] == ["vuela"]
 
 
 def test_a_changed_species_asks_for_a_new_analysis(ready):
@@ -215,3 +256,17 @@ def test_movement_is_measured_by_craix_not_by_the_ai():
     data = json.loads(said(cambia_de_lugar="si"))
     assert "cambia_de_lugar" not in A.result(f(still), data)["conductas"] and "cambia_de_lugar" in A.result(f(walk), json.loads(said()))["conductas"]
     assert A.choose(f(walk), 100) == sorted(set(A.choose(f(walk), 100))) and len(A.choose(f(walk), 100)) == A.FRAMES
+
+
+def test_the_model_on_the_card_needs_little_ram(monkeypatch):
+    """Con 1,6 GB libres y sitio en la tarjeta tiene que arrancar; sin tarjeta, o con ella llena, siguen haciendo falta 5."""
+    class Ready:
+        ready = staticmethod(lambda: True)
+    monkeypatch.setattr(M, "free_ram", lambda: 1.6)
+    monkeypatch.setattr(M, "card_free", lambda: 6.0)
+    assert M.limits() == (M.CARD_START, M.CARD_STOP) and M.CARD_START < 1.6
+    for card in (0.0, 3.0):
+        monkeypatch.setattr(M, "card_free", lambda card=card: card)
+        assert M.limits() == (M.RAM_START, M.RAM_STOP)
+        with pytest.raises(M.EngineError, match="1,6 GB; hacen falta 5\\)"):
+            M.Engine(Ready()).start()

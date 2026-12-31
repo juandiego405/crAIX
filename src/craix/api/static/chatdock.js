@@ -18,7 +18,7 @@
     const full = window.innerWidth, side = !dock.hidden && full >= 1100, w = Math.round(Math.max(360, Math.min(wide || (full >= 1700 ? 520 : 420), Math.max(360, full - 700))));
     document.body.classList.toggle("dock-side", side);
     document.body.style.setProperty("--dock", w + "px");
-    document.body.style.setProperty("--z", "currentCSSZoom" in Element.prototype ? Math.max(.78, Math.min(1, (full - w) / 1360)).toFixed(3) : 1);
+    document.body.style.setProperty("--z", "currentCSSZoom" in Element.prototype ? Math.max(.745, Math.min(1, (full - w) / 1360)).toFixed(3) : 1);
     return w;
   };
   const redraw = () => window.dispatchEvent(new Event("resize"));      // mapas y recuadros se vuelven a medir
@@ -44,7 +44,10 @@
   };
   btn.addEventListener("click", () => toggle(false));
   /* Abre el panel directamente en las decisiones pendientes. */
-  window.craixAgente = { ajustes: () => { const had = !!frame; if (dock.hidden) toggle(false, true); if (had) frame.contentWindow.postMessage({ craix: "ajustes" }, location.origin); }, abierto: () => !dock.hidden, revisar: () => { const had = !!frame; if (dock.hidden) toggle(true); if (had) frame.contentWindow.postMessage({ craix: "revisar" }, location.origin); } };
+  window.craixAgente = { ajustes: () => { const had = !!frame; if (dock.hidden) toggle(false, true); if (had) frame.contentWindow.postMessage({ craix: "ajustes" }, location.origin); }, abierto: () => !dock.hidden,
+    /* Deja un mensaje escrito en el chat, sin enviarlo. */
+    escribir: (texto) => { const had = !!frame; if (dock.hidden) toggle(false); tell(); const put = () => frame.contentWindow.postMessage({ craix: "escribir", texto, carpeta: input.value.trim() }, location.origin);
+      if (had && frame.contentDocument && frame.contentDocument.readyState === "complete") put(); else frame.addEventListener("load", put, { once: true }); }, revisar: () => { const had = !!frame; if (dock.hidden) toggle(true); if (had) frame.contentWindow.postMessage({ craix: "revisar" }, location.origin); } };
   window.addEventListener("message", (e) => {
     if (e.origin === location.origin && e.data && e.data.craix === "cerrar" && !dock.hidden) { toggle(false); btn.focus(); }
   });

@@ -7,7 +7,7 @@ sirven (especie confirmada por una persona mirando el recorte; nunca lo que acep
 Nunca se sugiere a partir del mismo animal: se dejan por fuera el mismo recorte, el mismo video (aunque este copiado en otra campaña) y lo
 de esa camara a menos de 30 minutos. Asi, volver a procesar un lote ya revisado no «recuerda» las respuestas y lo que se mide es de verdad.
 
-Memoria: hasta PER_SPECIES recortes por especie, de encuentros variados (5 KB cada uno; si pasan de FAST_MB, la mitad). Se cargan al usarse y se
+Memoria: hasta PER_SPECIES recortes por especie, de encuentros variados (5 KB cada uno; lo que pase de FAST_MB, la mitad). Se cargan al usarse y se
 sueltan al empezar a procesar.
 """
 
@@ -28,7 +28,7 @@ from . import memoria
 
 VERY, NEAR = 0.25, 0.35            # distancia coseno: «muy parecido» y el limite para sugerir (medidos entre camaras distintas)
 PER_SPECIES, SHOWN, CHUNK = 500, 3, 4096
-FAST_MB = 256                       # hasta aqui, precision completa (compara unas 15 veces mas rapido); si no cabe, media
+FAST_MB = 256                       # hasta aqui, precision completa (compara mucho mas rapido); solo lo que no quepa, en media
 FIELDS = ("rowid AS n, campana, recorte, huella, camara, archivo, momento, pais, prediccion, estado, etiqueta, via, revisor, fecha, "
           "CASE WHEN vector IS NULL THEN NULL ELSE 1 END AS vector")
 log = get_logger(__name__)
@@ -70,14 +70,17 @@ class Book:
                 (tax.version,))]
             self.rows = _varied([r for r in memoria.classify(found, tax) if r["sirve"]])
             have = {(r["n"], r["huella"]): i for i, r in enumerate(old.rows)} if old and old.version == tax.version else {}
-            self.matrix = None
+            self.fast = self.compact = np.empty((0, 0), "f4")
             for i, r in enumerate(self.rows):
                 at = have.get((r["n"], r["huella"]))
-                v = old.matrix[at] if at is not None else _unit(db.execute("SELECT vector FROM recortes WHERE rowid=?", (r["n"],)).fetchone()[0])
-                if self.matrix is None:
-                    small = len(self.rows) * len(v) * 4 <= FAST_MB * 2 ** 20
-                    self.matrix = np.empty((len(self.rows), len(v)), "f4" if small else "f2")
-                self.matrix[i] = v
+                v = old.vector(at) if at is not None else _unit(db.execute("SELECT vector FROM recortes WHERE rowid=?", (r["n"],)).fetchone()[0])
+                if i == 0:
+                    n = min(len(self.rows), int(FAST_MB * 2 ** 20 // (len(v) * 4)))
+                    self.fast, self.compact = np.empty((n, len(v)), "f4"), np.empty((len(self.rows) - n, len(v)), "f2")
+                if i < len(self.fast):
+                    self.fast[i] = v
+                else:
+                    self.compact[i - len(self.fast)] = v
         self.species = np.array([r["especie"] for r in self.rows])
         self.camera = np.array([(r["camara"] or "").lower() for r in self.rows])
         self.video = np.array([_video(r["archivo"]) for r in self.rows])
@@ -91,12 +94,16 @@ class Book:
         same = (self.mark == row["huella"]) | (self.video == _video(row["archivo"])) & ((apart < 1) | (cam & np.isnan(apart)))
         return ~(same | cam & (apart <= memoria.ENCOUNTER_MIN * 60))
 
+    def vector(self, i: int) -> np.ndarray:
+        n = len(self.fast)
+        return self.fast[i] if i < n else self.compact[i - n].astype("f4")
+
     def distance(self, v: np.ndarray) -> np.ndarray:
-        if self.matrix.dtype == np.float32:
-            return 1 - self.matrix @ v
-        out = np.empty(len(self.rows), "f4")
-        for i in range(0, len(out), CHUNK):
-            out[i:i + CHUNK] = self.matrix[i:i + CHUNK].astype("f4") @ v
+        n, out = len(self.fast), np.empty(len(self.rows), "f4")
+        if n:
+            out[:n] = self.fast @ v
+        for i in range(0, len(self.compact), CHUNK):
+            out[n + i:n + i + CHUNK] = self.compact[i:i + CHUNK].astype("f4") @ v
         return 1 - out
 
     def nearest(self, row: dict, v: np.ndarray, limit: float = NEAR) -> list[tuple[str, list[tuple[float, dict]]]]:
@@ -236,7 +243,7 @@ def measure(tax, limit: int = 2000) -> dict:
 
 def _apart(b: Book, r: dict, i: int):
     """Como `nearest`, pero ademas sin nada de esa misma camara: mide si reconoce al animal, no al fondo."""
-    d = b.distance(b.matrix[i].astype("f4"))
+    d = b.distance(b.vector(i))
     good = np.where(b.others(r) & (b.camera != (r["camara"] or "").lower()) & (d <= NEAR))[0]
     by: dict[str, list] = {}
     for k in good[np.argsort(d[good])]:

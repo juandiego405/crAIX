@@ -39,6 +39,11 @@ def _words(text: str) -> list[str]:
     return [w for w in re.findall(r"[a-z0-9]+", flat) if len(w) > 2]
 
 
+def _bold(text: str) -> str:
+    """En el chat los nombres de la pantalla van en negrita, no entre comillas."""
+    return re.sub(r"«([^»]+)»", r"**\1**", text)
+
+
 def _best(entries: list[dict], ask: set, most: int) -> list[dict]:
     scored = []
     for t in entries:
@@ -55,8 +60,8 @@ def search(question: str) -> dict:
     if not found and not read:
         return {"temas": [], "titulos_que_existen": [t["titulo"] for t in topics() + articles()],
                 "nota": "La guia no trae eso. Si algun titulo sirve, consultelo; si no, digale a la persona que no encontro esa funcion. No invente botones ni pasos."}
-    return {"temas": [{"titulo": t["titulo"], "pasos": t["pasos"], "enlace": f"[{t['titulo']}](craix:ayuda/{t['id']})",
+    return {"temas": [{"titulo": t["titulo"], "pasos": [_bold(p) for p in t["pasos"]], "enlace": f"[{t['titulo']}](craix:ayuda/{t['id']})",
                        **({"usted_puede_hacerlo_con": t["agente"]} if t.get("agente") else {})} for t in found],
-            **({"explicacion": {"titulo": read[0]["titulo"], "texto": read[0]["cuerpo"], "enlace": f"[{read[0]['titulo']}](craix:ayuda/{read[0]['id']})"}} if read else {}),
-            "nota": "Conteste en una o dos frases, solo con estos pasos o esta explicacion, y copie el enlace tal cual: abre el lugar y señala el boton. "
+            **({"explicacion": {"titulo": read[0]["titulo"], "texto": _bold(read[0]["cuerpo"]), "enlace": f"[{read[0]['titulo']}](craix:ayuda/{read[0]['id']})"}} if read else {}),
+            "nota": "Conteste en una o dos frases, solo con estos pasos o esta explicacion, y copie el enlace tal cual: abre el lugar y señala el boton. Los nombres de la pantalla van en **negrita**. "
                     "Si usted puede hacerlo, ofrezcalo y pida solo el dato que falte."}

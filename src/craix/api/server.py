@@ -62,6 +62,7 @@ class ReviewerRequest(BaseModel):
 class SpeciesPrefs(BaseModel):
     country: str
     threshold: float
+    views: int | None = None         # momentos del video por animal; None: no se cambia
 
 
 class SpeciesRun(BaseModel):
@@ -69,6 +70,7 @@ class SpeciesRun(BaseModel):
     cameras: list[str] | None = None
     country: str = "COL"
     threshold: float = 0.5
+    redo: bool = False               # repetir lo identificado con otro metodo y sin verificar
 
 
 class SpeciesDecision(BaseModel):
@@ -649,7 +651,7 @@ def create_app(settings: Settings) -> FastAPI:
     def species_config():
         cfg = settings.section("species")
         return {"countries": countries, "country": cfg.get("country", "COL"),
-                "threshold": float(cfg.get("threshold", 0.5)), "model_available": species_engine.available,
+                "threshold": float(cfg.get("threshold", 0.5)), "model_available": species_engine.available, "views": stage3.views,
                 "model_dir": str(species_engine.model_dir)}
 
     @app.post("/api/species/preferencias")
@@ -661,6 +663,8 @@ def create_app(settings: Settings) -> FastAPI:
             new = {"country": country_code(req.country), "threshold": round(min(max(float(req.threshold), 0.05), 0.99), 2)}
         except ValueError as exc:
             raise HTTPException(400, str(exc))
+        if req.views is not None:
+            new["vistas_por_animal"] = min(max(req.views, 0), 10)
         for k, v in new.items():
             if settings.section("species").get(k) != v:
                 save_value(settings, "species", k, v)
@@ -685,7 +689,7 @@ def create_app(settings: Settings) -> FastAPI:
         if not species_engine.available:
             raise HTTPException(400, f"No se encontro el modelo de SpeciesNet en {species_engine.model_dir}.")
         try:
-            job = stage3.start(_folder(req.data_folder), req.cameras or [], req.country, req.threshold)
+            job = stage3.start(_folder(req.data_folder), req.cameras or [], req.country, req.threshold, req.redo)
         except (RuntimeError, ValueError) as exc:
             raise HTTPException(409, str(exc))
         return job.to_dict()

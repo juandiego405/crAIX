@@ -32,6 +32,8 @@
     const th = parseFloat(own("craix.sp.threshold") || sp.cfg.threshold);
     $("spThreshold").value = th;
     showThreshold();
+    if (![...$("spViews").options].some((o) => +o.value === sp.cfg.views)) $("spViews").add(new Option(`El recorte y ${sp.cfg.views} momentos más`, sp.cfg.views));      // puesto a mano en settings.yaml
+    $("spViews").value = sp.cfg.views;
     $("spReviewer").value = store.get("craix.reviewer") || "";
     if (!sp.cfg.model_available) toast(`No se encontró el modelo de SpeciesNet en ${sp.cfg.model_dir}.`, true);
   }
@@ -146,7 +148,9 @@
   // pasaron por SpeciesNet aparecen como «ya identificada» y no se vuelven a procesar: asi nunca se tocan las
   // verificaciones y correcciones hechas.
   function renderCams() {
-    const box = $("spCams");
+    const box = $("spCams"), other = sp.cams.reduce((n, c) => n + (c.lista ? c.otro_metodo : 0), 0);
+    $("spOther").hidden = !other || sp.locked;
+    $("spOther").firstElementChild.textContent = `${other} ${other === 1 ? "recorte sin verificar se identificó" : "recortes sin verificar se identificaron"} mirando otra cantidad de momentos. Lo que ya verificó una persona no cambia.`;
     if (!sp.cams.length) { box.innerHTML = `<span class="muted">No hay cámaras con resultados en esta carpeta.</span>`; updateStart(); return; }
     const order = (c) => (c.lista && c.recortes > c.identificados ? 0 : !c.lista && c.recortes ? 1 : 2);
     box.innerHTML = [...sp.cams].sort((x, y) => order(x) - order(y)).map((c) => {
@@ -159,7 +163,7 @@
         return `<label class="sp-cam done" title="Ya pasó por SpeciesNet: no se vuelve a procesar y sus verificaciones se conservan">
           <span class="sp-cam-ok">✓</span><span><b>${esc(c.camara)}</b><small>Ya identificada · ${c.recortes} recortes · ${c.especie_revisada} verificados</small></span></label>`;
       }
-      const why = c.recortes ? `<small class="warn">Faltan ${c.pendientes_revision} por revisar en «Revisar»</small>` : `<small class="muted">Sin recortes de animales</small>`;
+      const why = c.recortes ? `<small class="warn">Faltan ${c.pendientes_revision} por revisar en <b>Revisar</b></small>` : `<small class="muted">Sin recortes de animales</small>`;
       return `<label class="sp-cam off"><input type="checkbox" value="${esc(c.camara)}" disabled><span><b>${esc(c.camara)}</b>${why}</span></label>`;
     }).join("");
     box.querySelectorAll("input").forEach((i) => i.addEventListener("change", () => { if (i.checked) sp.off.delete(i.value); else sp.off.add(i.value); updateStart(); }));
@@ -192,8 +196,8 @@
     $("spApply").hidden = !changed || !!sp.poll;
   }
 
-  async function start() {
-    const body = { data_folder: folder(), cameras: selectedCams(), country: $("spCountry").value,
+  async function start(redo = false) {
+    const body = { data_folder: folder(), cameras: redo ? null : selectedCams(), redo, country: $("spCountry").value,
       threshold: parseFloat($("spThreshold").value) };
     try {
       await api("/api/species/start", { method: "POST", body });
@@ -373,6 +377,7 @@
     $("spSuggNote").innerHTML = it.source === "sin_identificar"
       ? "El detector encontró un animal; SpeciesNet no logró identificarlo."
       : why ? `${esc(why)}` : "Teclas <kbd>1</kbd>–<kbd>5</kbd> eligen · <kbd>←</kbd><kbd>→</kbd> navegan";
+    if (it.blank >= .5 && it.status === "pendiente") $("spSuggNote").innerHTML = `<b class="warn">Mire bien este recorte.</b> SpeciesNet dudó de que hubiera un animal (${pct(it.blank)}). Los porcentajes de abajo solo comparan especies entre sí.`;
     $("spMeta").innerHTML = meta.map((m) => `<span>${m}</span>`).join("");
 
     // barras del top 5
@@ -501,7 +506,7 @@
       hero.innerHTML = H({
         inner: true, done: `${window.fmtN(sm.total)} verificados`,
         title: "Faltan cámaras por revisar",
-        lead: `${waiting.map((c) => `<b>${esc(c.camara)}</b>`).join(", ")} tiene${waiting.length === 1 ? "" : "n"} <b>${window.fmtN(n)}</b> archivo${n === 1 ? "" : "s"} por confirmar en «Revisar». Al terminar, sus recortes se podrán identificar aquí.`,
+        lead: `${waiting.map((c) => `<b>${esc(c.camara)}</b>`).join(", ")} tiene${waiting.length === 1 ? "" : "n"} <b>${window.fmtN(n)}</b> archivo${n === 1 ? "" : "s"} por confirmar en <b>Revisar</b>. Al terminar, sus recortes se podrán identificar aquí.`,
         button: window.heroGo("Ir a Revisar", "viewReview") + window.heroAct("Ver el resumen", "sp-summary"),
       });
     } else if (variant === "done") {
@@ -1217,9 +1222,14 @@
     document.querySelectorAll("#dictFilter button").forEach((x) => x.classList.toggle("on", x === b));
     loadDictionary();
   }));
-  $("spStart").addEventListener("click", start);
+  $("spStart").addEventListener("click", () => start());
   $("spCfgDone").addEventListener("click", () => $("spConfigDlg").close());
   $("spApply").addEventListener("click", applyParams);
+  $("spRedo").addEventListener("click", () => { $("spOther").hidden = true; start(true); });
+  $("spViews").addEventListener("change", async () => {
+    try { await api("/api/species/preferencias", { method: "POST", body: { country: $("spCountry").value, threshold: parseFloat($("spThreshold").value), views: +$("spViews").value } }); sp.cfg.views = +$("spViews").value; await loadStatus(); }
+    catch (e) { $("spViews").value = sp.cfg.views; toast(e.message, true); }
+  });
   $("spCancel").addEventListener("click", () => api("/api/species/cancel", { method: "POST" }));
   $("spRefresh").addEventListener("click", (e) => { spin(e.currentTarget); refresh(); });
   $("spStatusFilter").addEventListener("change", () => applyFilters(sp.selected));

@@ -127,7 +127,8 @@ clasifica ya fue confirmado como animal por una persona.
    umbral. Si no, se suman las probabilidades por género, familia, orden y clase, y se toma el primer nivel que
    lo supere (por ejemplo, «familia Pecarí» si duda entre los dos pecaríes). La taxonomía se llena hasta ese
    nivel. Si nada supera el umbral, queda como «animal sin identificar».
-3. **Identificar especies**: SpeciesNet mira el recorte y otros momentos del mismo animal en el video, y promedia (`vistas_por_animal`).
+3. **Identificar especies**: SpeciesNet mira el recorte y otros momentos del mismo animal en el video, y promedia (`vistas_por_animal`, igual con o sin tarjeta
+   gráfica para que el resultado no dependa del equipo; se elige en «Configurar identificación»). Cada predicción guarda con cuántos momentos se hizo.
    Como una persona ya confirmó que hay un animal, «en blanco» no cuenta como respuesta. Guarda las 5 mejores opciones. Cambiar
    el país o el umbral después no vuelve a correr el modelo: **Aplicar país y umbral** recalcula al instante.
 4. **Verificación**: aparece el recorte (o el video en ese cuadro, con «Video»), la predicción, la taxonomía

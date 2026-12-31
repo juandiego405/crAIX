@@ -258,10 +258,29 @@ def test_movement_is_measured_by_craix_not_by_the_ai():
     assert A.choose(f(walk), 100) == sorted(set(A.choose(f(walk), 100))) and len(A.choose(f(walk), 100)) == A.FRAMES
 
 
+def test_a_changed_engine_is_extracted_again(monkeypatch, tmp_path):
+    import zipfile
+    monkeypatch.setattr(M, "ROOT", tmp_path)
+    with zipfile.ZipFile(tmp_path / M.FILES[0][0], "w") as z:
+        z.writestr("llama-server.exe", b"bueno")
+        z.writestr("ggml.dll", b"tambien")
+    f = M.Files()
+    assert not f.intact()
+    f.unpack()
+    out = f.server().parent
+    assert f.intact()
+    for change in (lambda: (out / "ggml.dll").write_bytes(b"cambiad"), lambda: (out / "extra.dll").write_bytes(b"x"), lambda: (out / "ggml.dll").unlink()):
+        change()
+        assert not f.intact()
+        f.unpack()
+        assert f.intact() and sorted(p.name for p in out.iterdir()) == ["ggml.dll", "llama-server.exe"] and (out / "ggml.dll").read_bytes() == b"tambien"
+
+
 def test_the_model_on_the_card_needs_little_ram(monkeypatch):
     """Con 1,6 GB libres y sitio en la tarjeta tiene que arrancar; sin tarjeta, o con ella llena, siguen haciendo falta 5."""
     class Ready:
         ready = staticmethod(lambda: True)
+        unpack = staticmethod(lambda: None)
     monkeypatch.setattr(M, "free_ram", lambda: 1.6)
     monkeypatch.setattr(M, "card_free", lambda: 6.0)
     assert M.limits() == (M.CARD_START, M.CARD_STOP) and M.CARD_START < 1.6

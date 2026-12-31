@@ -160,6 +160,52 @@ def test_stage3_requires_complete_review_and_reapplies_without_model(project):
     assert FakeClassifier.calls == 2
 
 
+def test_the_method_does_not_depend_on_the_computer_and_can_be_repeated(project):
+    """Con o sin tarjeta grafica se miran los mismos momentos. Al cambiar el metodo solo se repite lo que nadie verifico."""
+    settings, engine, data = project
+    rv = ReviewService(settings)
+    for it in rv.list_items(data)["items"]:
+        rv.decide(data, it["id"], "aprobar", "Ana")
+    runner, seen = Stage3Runner(settings, engine), []
+    for device in ("cuda", "cpu"):
+        class Clf:
+            device_name = device
+
+            @staticmethod
+            def predict_views(groups, batch=16):
+                return [], None
+        Clf.device = device
+        import craix.pipeline.stage3 as s3
+        old = s3.vistas.crops
+        s3.vistas.crops = lambda media, video, animals, n: seen.append(n) or {}
+        try:
+            job = s3.Stage3Job(data, ["CAM"], "COL", 0.5, runner.views)
+            job.animals[s3.norm("x")] = ({"video_filepath": "v.mp4"}, {})
+            runner._classify(Clf, job, [("x", None)])
+        finally:
+            s3.vistas.crops = old
+    assert seen == [5, 5]
+
+    runner.start(data, [], "COL", 0.5)
+    _wait(runner)
+    first = SpeciesReview(settings, engine).list_items(data)["items"][0]
+    SpeciesReview(settings, engine).decide(data, first["id"], "aceptar", "Ana")
+    assert runner.cameras_status(data)[0]["otro_metodo"] == 0
+    engine.cfg["vistas_por_animal"] = 2
+    assert runner.cameras_status(data)[0]["otro_metodo"] == 0                               # en una foto solo hay un momento
+    from craix.storage import detections_json
+    detections_json.update(data / settings.output["detections_json"], lambda rows: [r.update(media_type="video") for r in rows] and None)
+    pending = runner.cameras_status(data)[0]["otro_metodo"]
+    assert pending == 1                                    # el otro ya lo verifico una persona
+    with pytest.raises(ValueError, match="ya están identificadas"):
+        runner.start(data, [], "COL", 0.5)
+    runner.start(data, [], "COL", 0.5, redo=True)
+    _wait(runner)
+    assert runner.current.status == "terminado" and runner.current.total == 1 and runner.cameras_status(data)[0]["otro_metodo"] == 0
+    after = next(i for i in SpeciesReview(settings, engine).list_items(data)["items"] if i["id"] == first["id"])
+    assert after["reviewer"] == "Ana" and after["final"] and after["prediction"]
+
+
 def test_species_review_accept_correct_reopen_and_export(project):
     settings, engine, data = project
     rv = ReviewService(settings)

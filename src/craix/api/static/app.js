@@ -76,7 +76,8 @@ function serverGone() {
 
 function toast(msg, isErr = false) {
   const t = $("toast");
-  t.textContent = msg;
+  // los nombres de la pantalla van en negrita, no entre comillas
+  t.replaceChildren(...String(msg).split(/«([^»]+)»/).map((x, k) => (k % 2 ? Object.assign(document.createElement("b"), { textContent: x }) : x)));
   t.className = "toast" + (isErr ? " err" : "");
   t.hidden = false;
   clearTimeout(t._h);

@@ -81,6 +81,19 @@ def test_two_videos_in_the_same_minute_are_not_copies(two, monkeypatch):
     assert (d["archivos"], d["copias"]) == (1, 1)
 
 
+def test_without_a_date_nothing_is_called_a_copy(two, monkeypatch):
+    d = fake(monkeypatch, two, data=[("001.mp4", "Puma", None)], other=[("001.mp4", "Puma", None)])
+    assert (d["archivos"], d["copias"]) == (2, 0) and [x.get("posible_copia_de") for x in d["registros"]] == [None, "Primera"] and "posible_copia_de" in d["nota"]
+
+
+def test_the_name_of_a_campaign_does_not_change_the_count(two, monkeypatch):
+    rows = [("001.mp4", "Puma", "2026-01-01T14:23:01")]
+    apart = fake(monkeypatch, two, data=rows, other=rows)
+    two.rows[1]["nombre"] = "Primera"
+    same = fake(monkeypatch, two, data=rows, other=rows)
+    assert (same["archivos"], same["copias"]) == (apart["archivos"], apart["copias"]) == (1, 1)
+
+
 def test_words_plurals_and_nothing_found(two):
     fits = buscar.matcher("Paujiles de pico azul")
     assert fits({"nombre_comun": "Paujil de pico azul"}) and not fits({"nombre_comun": "Pava"})

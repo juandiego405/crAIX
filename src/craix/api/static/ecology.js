@@ -73,7 +73,7 @@
   // ------------------------------------------------------------------ carga
   async function load() {
     if (E.v === "campanas") return render();          // el registro no depende de la carpeta abierta
-    if (!folder()) { body().innerHTML = `<p class="eco-empty">Elija una carpeta madre en «Procesar».</p>`; return; }
+    if (!folder()) { body().innerHTML = `<p class="eco-empty">Elija una carpeta madre en <b>Procesar</b>.</p>`; return; }
     if (E.busy) return;
     E.busy = true;
     if (!E.a) body().innerHTML = `<p class="eco-empty">Calculando…</p>`;
@@ -284,7 +284,7 @@
     body().innerHTML = `
       ${mapToolsHTML()}
       <div class="eco-sumchips" ${E.mapView !== "camaras" ? "hidden" : ""}>${chip(pl(cams.length, "cámara", "cámaras"), "soft", "cam")}${chip(pl(n("ubicada"), "ubicada", "ubicadas"), "ok", "check")}${n("pendiente") ? `<button type="button" class="ec warn" data-tab="pendientes">${ic("warn")}${pl(n("pendiente"), "pendiente", "pendientes")}</button>` : ""}${n("conflicto") ? `<button type="button" class="ec bad" data-tab="conflictos">${ic("warn")}${n("conflicto")} en conflicto</button>` : ""}${n("traslado") ? `<button type="button" class="ec warn" data-tab="traslados">${ic("pin")}${pl(n("traslado"), "traslado por confirmar", "traslados por confirmar")}</button>` : ""}</div>
-      ${n("pendiente") && E.mapView === "camaras" ? banner("pending", "pin", `<b>${pl(n("pendiente"), "cámara sin ubicación", "cámaras sin ubicación")}</b> · sus archivos no traen GPS. Pegue desde Excel la cámara y sus coordenadas Este y Norte (CTM12 / Origen Nacional) en «Completar ubicaciones» y verá cada punto antes de guardarlo.`) : ""}
+      ${n("pendiente") && E.mapView === "camaras" ? banner("pending", "pin", `<b>${pl(n("pendiente"), "cámara sin ubicación", "cámaras sin ubicación")}</b> · sus archivos no traen GPS. Pegue desde Excel la cámara y sus coordenadas Este y Norte (CTM12 / Origen Nacional) en <b>Completar ubicaciones</b> y verá cada punto antes de guardarlo.`) : ""}
       <div class="eco-mapgrid">
         <div class="eco-mapbox"><div class="eco-map" id="ecoMap" role="application" aria-label="Mapa de cámaras"></div><div class="eco-map-msg" id="ecoMapMsg" hidden></div><button type="button" class="eco-map-hint" id="ecoMapHint" data-mapcfg="1" hidden></button></div>
         <aside class="eco-card eco-camlist" id="ecoCamList"></aside>
@@ -1055,7 +1055,7 @@
     $("ecoTitleChips").innerHTML = chip(`${live.length} ${live.length === 1 ? "campaña" : "campañas"}`, "soft", "folder");
     if (!list.length) {
       body().innerHTML = card("", `<div class="eco-empty-big">${ic("folder")}<b>Aún no hay campañas registradas</b>
-        <p class="muted">Cada carpeta madre que abras en «Procesar» se registra aquí como una campaña, con su avance, sus informes y sus entregas.</p></div>`);
+        <p class="muted">Cada carpeta madre que abras en <b>Procesar</b> se registra aquí como una campaña, con su avance, sus informes y sus entregas.</p></div>`);
       return;
     }
     const n = (st) => live.filter((c) => c.estado === st).length;
@@ -2033,7 +2033,7 @@
       : !an.length ? "MegaDetector no marcó animales en este archivo." : "";
     $("ecoMediaInfo").innerHTML = (an.length ? `<span class="muted">En el archivo:</span>${chips}<label><input type="checkbox" id="ecoMediaBoxes" ${window.CraixBoxes.pref.get("boxes") ? "checked" : ""}> Recuadros</label>` : "")
       + (why ? `<p class="eco-note">${ic("info")}${why}</p>` : "")
-      + (an.some((a) => !a.verificado) ? `<p class="eco-note">${ic("info")}Línea discontinua: especie propuesta por el modelo, aún sin verificar en «Identificar especies».</p>` : "")
+      + (an.some((a) => !a.verificado) ? `<p class="eco-note">${ic("info")}Línea discontinua: especie propuesta por el modelo, aún sin verificar en <b>Identificar especies</b>.</p>` : "")
       + (info && info.ruta ? `<div class="eco-dlrow"><span class="muted">Descargar:</span>${an.length ? `<label><input type="checkbox" id="ecoDlBoxes" ${LS.get("craix.eco.dlboxes", "1") === "1" ? "checked" : ""}> Recuadros</label><label><input type="checkbox" id="ecoDlNames" ${LS.get("craix.eco.dlnames", "1") === "1" ? "checked" : ""}> Nombres de la especie</label>` : ""}${btn(info.tipo === "video" ? "Descargar video" : "Descargar foto", 'id="ecoDlGo"', "outline", "download")}</div>` : "");
     if ($("ecoDlGo")) $("ecoDlGo").onclick = () => {
       const b = $("ecoDlBoxes"), n = $("ecoDlNames");

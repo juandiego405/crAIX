@@ -14,7 +14,11 @@
     });
   }
 
-  const inline = (t) => esc(t).replace(/`([^`]+)`/g, "<code>$1</code>").replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/\*(.+?)\*/g, "<i>$1</i>");
+  // «Nombre» de algo de la pantalla: se ve en negrita, sin comillas, y si se sabe dónde está es un enlace que lleva allá
+  let places = {};
+  const setPlaces = (p) => { places = p; };
+  const names = (t, links = true) => esc(t).replace(/«([^»]+)»/g, (_, n) => (links && places[n] ? `<button type="button" class="hp-ui" data-place="${n}" title="Mostrármelo en pantalla">${n}</button>` : `<b class="hp-ui">${n}</b>`));
+  const inline = (t) => names(t).replace(/`([^`]+)`/g, "<code>$1</code>").replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/\*(.+?)\*/g, "<i>$1</i>");
   function html(text) {
     return text.split(/\n{2,}/).map((block) => {
       const rows = block.split("\n"), items = (re) => rows.map((r) => `<li>${inline(r.replace(re, ""))}</li>`).join("");
@@ -34,7 +38,7 @@
 
   // ------------------------------------------------ buscador: palabras, sinónimos (campo «busca») y errores de escritura
   const SKIP = new Set("como donde cuando cual que quiero puedo puede hago hacer para por con sin los las del una uno unos mis sus esta este esto hay mas muy craix programa necesito favor ver son".split(" "));
-  const WEAK = new Set("cambiar cambio agregar agrego poner usar buscar sacar".split(" "));      // solas no dicen de qué se trata
+  const WEAK = new Set("animal cambiar cambio agregar agrego poner usar buscar sacar".split(" "));      // solas no dicen de qué se trata
   function typo(a, b, max) {                     // distancia de edición, con las letras vecinas cambiadas como un solo error
     if (Math.abs(a.length - b.length) > max) return false;
     let old = null, prev = Array.from({ length: b.length + 1 }, (_, i) => i);
@@ -57,7 +61,7 @@
   }
   const best = (q, list) => list.reduce((m, w) => (m === 1 ? 1 : Math.max(m, like(q, w))), 0);
   function search(docs, text) {
-    const all = words(text).filter((w) => w.length > 1), ask = all.filter((w) => w.length > 2 && !SKIP.has(w)), firm = ask.filter((w) => !WEAK.has(w)), use = firm.length ? firm : ask.length ? ask : all;
+    const all = words(text).filter((w) => w.length > 1), ask = all.filter((w) => w.length > 2 && !SKIP.has(w)), firm = ask.filter((w) => !WEAK.has(w)), use = firm.length ? firm : ask.length ? ask : all, extra = ask.filter((w) => !use.includes(w));
     if (!use.length) return [];
     return docs.map((d) => {
       d._t = d._t || words(d.titulo); d._b = d._b || words(d.busca); d._c = d._c || new Set(words(d.cuerpo || (d.pasos || []).join(" ")));
@@ -66,6 +70,7 @@
         const s = 3 * best(q, d._t) + 2 * best(q, d._b) + (d._c.has(q) ? .5 : 0);
         if (s) hit++; score += s;
       }
+      for (const q of extra) score += best(q, d._t) + best(q, d._b);      // «cambiar» desempata, pero no basta
       return { d, score: hit * 2 >= use.length ? score * hit / use.length : 0 };
     }).filter((x) => x.score > 0).sort((a, b) => b.score - a.score).filter((x, i, l) => x.score >= l[0].score * .3).slice(0, 12).map((x) => x.d);
   }
@@ -77,6 +82,6 @@
     return out;
   }
 
-  const lib = { esc, parse, html, search, events };
+  const lib = { esc, parse, html, search, events, names, setPlaces };
   if (typeof module !== "undefined") module.exports = lib; else root.ayudaTexto = lib;
 })(this);

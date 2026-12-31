@@ -77,7 +77,7 @@ def test_the_memory_is_limited_and_varied_and_follows_corrections(book, monkeypa
     for k in range(2):
         put(book.old, f"B/solo{k}.jpg", [1, 0, 0, 0], PECARI, when=f"2026-01-0{k + 2}T10:00:00")
     b = parecidos.book(book.tax)
-    assert len(b.rows) == 3 and len({r["encuentro"] for r in b.rows}) == 3 and b.matrix.dtype == np.float32
+    assert len(b.rows) == 3 and len({r["encuentro"] for r in b.rows}) == 3 and b.fast.dtype == np.float32 and not len(b.compact)
     assert parecidos.book(book.tax) is b                                                    # sin cambios no se vuelve a cargar
     put(book.old, "B/solo0.jpg", [1, 0, 0, 0], JABALI, when="2026-01-02T10:00:00")
     assert ("Sus scrofa", "alto", 1) in book.names()
@@ -96,6 +96,19 @@ def test_the_likeness_shown_is_the_one_of_the_photo_shown(book):
     assert t[1]["revisor"] == "Luis" and t[1]["distancia"] == pytest.approx(.275, abs=.002)
 
 
+def test_one_more_reference_does_not_slow_down_the_rest(book, monkeypatch):
+    rng = np.random.default_rng(1)
+    for k in range(5):
+        put(book.old, f"A/{k}.jpg", [1, *rng.random(3) * .5], (PECARI, JABALI)[k % 2], when=f"2026-01-0{k + 1}T10:00:00")
+    full = parecidos.book(book.tax)
+    v, want = np.array([1, 0, 0, 0], "f4"), full.distance(np.array([1, 0, 0, 0], "f4"))
+    parecidos.release()
+    monkeypatch.setattr(parecidos, "FAST_MB", 3 * 16 / 2 ** 20)                             # caben tres de las cinco
+    b = parecidos.book(book.tax)
+    assert (len(b.fast), len(b.compact), b.compact.dtype) == (3, 2, np.float16) and b.distance(v) == pytest.approx(want, abs=.002)
+    assert [b.vector(i) for i in range(5)] == [pytest.approx(full.vector(i), abs=.002) for i in range(5)]
+
+
 def test_a_big_memory_takes_half_and_answers_the_same(book, monkeypatch):
     rng = np.random.default_rng(1)
     for k in range(5):
@@ -104,7 +117,7 @@ def test_a_big_memory_takes_half_and_answers_the_same(book, monkeypatch):
     parecidos.release()
     monkeypatch.setattr(parecidos, "FAST_MB", 0)
     half = [(x["nombre_cientifico"], x["distancia"]) for x in parecidos.find(book.tax, book.new, "C/x.jpg")]
-    assert parecidos.book(book.tax).matrix.dtype == np.float16 and full
+    assert parecidos.book(book.tax).compact.dtype == np.float16 and not len(parecidos.book(book.tax).fast) and full
     assert [s for s, _ in half] == [s for s, _ in full] and [d for _, d in half] == pytest.approx([d for _, d in full], abs=.002)
 
 

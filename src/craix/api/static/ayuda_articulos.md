@@ -37,17 +37,23 @@ Cambio de cámaras/     ← la carpeta que se elige
 La campaña nace con esa carpeta. Si después agrega archivos, se suman a la misma campaña.
 
 # sin-internet | Trabajar sin internet | Primeros pasos
-busca: internet offline conexion desconectado campo sin red local
+busca: internet offline conexion desconectado campo sin red local descargar modelo
 ver: privacidad, abrir-campana
 
-Detectar, revisar, identificar especies, resumir y calcular la analítica funciona sin conexión. Esta ayuda también.
+Casi todo crAIX funciona sin conexión. Dos funciones necesitan descargar antes su modelo, una sola vez:
 
-Necesitan internet:
+| Función | Sin internet | Antes de salir a campo |
+|---|---|---|
+| Detectar, revisar e identificar especies | Sí | Nada |
+| Resumen, analítica y esta ayuda | Sí | Nada |
+| Memoria visual | Sí | Nada |
+| Comportamiento en este equipo | Sí | Descargar el modelo (3,4 GB) |
+| Dictado por voz | Sí | Descargar el modelo (0,5 a 1,6 GB) |
+| Agente y comportamiento con ChatGPT o Claude | No | |
+| Capas de mapa externas | No | |
+| Actualizar las fuentes de conservación | No | Hacerlo antes |
 
-- el agente, si usa ChatGPT o Claude;
-- las capas de mapa externas;
-- consultar las fuentes de conservación en Analítica. Solo se envían nombres científicos;
-- la primera descarga del modelo de dictado por voz.
+> El modelo de comportamiento se descarga desde «Analizar comportamiento». Haga una prueba sin conexión antes de viajar.
 
 # retomar | Seguir otro día donde quedó | Primeros pasos
 busca: retomar continuar guardar cerrar guardado avance pausa detener otro dia perder
@@ -245,13 +251,32 @@ El archivo pasa a «con animales» y cada recuadro queda como un recorte para id
 # speciesnet | Cómo identifica SpeciesNet | Especies
 busca: speciesnet identificar especie funciona familia genero orden umbral sube animal sin identificar
 vista: viewSpecies
-ver: probabilidades, geocerca, pais, se-parece
+ver: vistas, probabilidades, geocerca, pais
 
 SpeciesNet mira el recorte y otros momentos del mismo animal en el video, y promedia lo que ve. Guarda sus cinco mejores opciones.
 
 Si ninguna especie alcanza el umbral, crAIX suma las opciones por género, familia, orden y clase, y se queda con el primer nivel que lo alcance. Por eso a veces dice «familia» y no una especie: duda entre dos parecidas.
 
 > Cambiar el país o el umbral después no vuelve a correr el modelo. Se recalcula al instante.
+
+# vistas | Mirar varios momentos del mismo animal | Especies
+busca: varias vistas multivista multiples fotos momentos angulos rapida media completa metodo protocolo cpu
+vista: viewSpecies
+ver: speciesnet, probabilidades, confianza
+
+Un solo cuadro puede salir movido, tapado o de espaldas. Por eso SpeciesNet mira el recorte y otros momentos del video, y promedia sus respuestas. En las fotos solo hay un momento.
+
+Se elige en «Configurar identificación»:
+
+| Opción | Mira |
+|---|---|
+| Rápida | Solo el recorte |
+| Media | El recorte y 2 momentos más |
+| Completa | El recorte y 5 momentos más |
+
+La opción es parte del método: cambiarla puede cambiar la especie propuesta. No depende de la tarjeta gráfica, que solo cambia cuánto tarda.
+
+Use la misma en toda la campaña y dígala en su informe. Si hay recortes sin verificar identificados con otra, crAIX ofrece volver a identificarlos. Lo que ya verificó una persona no cambia.
 
 # probabilidades | Cómo leer las cinco opciones | Especies
 busca: cinco opciones probabilidades predicciones top 5 porcentaje interpretar sugerencias
@@ -261,6 +286,8 @@ ver: confianza, speciesnet, se-parece
 - **Una opción muy por encima de las demás:** el modelo no duda. Compruébela igual.
 - **Dos opciones parejas:** suelen ser especies parecidas. Busque el rasgo que las separa.
 - **Todas bajas:** el recorte es difícil. Mire el video antes de decidir.
+
+Los porcentajes comparan especies entre sí, porque una persona ya confirmó que hay un animal. Si SpeciesNet dudó de que lo hubiera, crAIX lo avisa: mire ese recorte con más cuidado.
 
 Si no es ninguna, escriba el nombre común o científico en el buscador. Si no se puede saber, deje el nivel que sí es seguro, como género o familia.
 
@@ -273,8 +300,8 @@ SpeciesNet conoce especies de todo el mundo. La geocerca evita aceptar una que n
 
 Trabaja por **país**, no por municipio ni por altitud. Que una especie pase la geocerca no significa que viva en su sitio de muestreo.
 
-# se-parece | «Se parece a…»: la memoria visual | Especies
-busca: se parece memoria visual aprende aprendizaje referencia similitud parecido confirmadas revisiones
+# se-parece | Memoria visual: Se parece a… | Especies
+busca: se parece memoria visual aprende aprendizaje referencia similitud parecido confirmadas
 vista: viewSpecies
 ver: probabilidades, confianza, privacidad
 

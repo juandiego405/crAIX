@@ -258,7 +258,7 @@
     </div>
 
     <div class="rv-label rv-list-head" id="rvListHead">Archivos</div>
-    <ul class="rv-list" id="rvList"><li class="rv-empty">Seleccione la carpeta madre en «Procesar» o con «Cambiar…».</li></ul>
+    <ul class="rv-list" id="rvList"><li class="rv-empty">Seleccione la carpeta madre en <b>Procesar</b> o con <b>Cambiar…</b>.</li></ul>
   </section>
 
   <section class="rv-main">
@@ -637,7 +637,7 @@
     <span class="sm-count" id="smAnimalsTitle">Individuos en el archivo</span>
     <ul class="sm-animals" id="smAnimalList"></ul>
     <div class="cp-card" id="smComp" hidden></div>
-    <p class="sp-right-foot">Haga clic en un individuo para seguirlo. «Corregir» cambia la especie y «Quitar» elimina un repetido.</p>
+    <p class="sp-right-foot">Haga clic en un individuo para seguirlo. <b>Corregir</b> cambia la especie y <b>Quitar</b> elimina un repetido.</p>
   </section>
 </main>
 
@@ -684,7 +684,7 @@
       </div>
       <div class="ef-chips" id="efChips"></div>
     </div>
-    <div class="eco-body" id="ecoBody"><p class="eco-empty">Elija una carpeta madre en «Procesar».</p></div>
+    <div class="eco-body" id="ecoBody"><p class="eco-empty">Elija una carpeta madre en <b>Procesar</b>.</p></div>
   </section>
   <svg width="0" height="0" style="position:absolute" aria-hidden="true">
     <symbol id="e-chart" viewBox="0 0 24 24"><path d="M4 20h16M7 16v-4M12 16V7M17 16v-7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
@@ -838,7 +838,7 @@
     <p class="bulk-lead" id="bulkLead"></p>
     <ul class="bulk-list" id="bulkList"></ul>
     <p class="muted small-note">Solo se aprueban archivos <b>pendientes</b>: lo que ya aprobó o corrigió alguien no cambia.
-      Cada archivo queda en la trazabilidad con su nombre de revisor y la nota «aprobación en bloque».
+      Cada archivo queda en la trazabilidad con su nombre de revisor y la nota <b>aprobación en bloque</b>.
       Después puede editar cualquier decisión (Mover o Reabrir).</p>
     <div class="bulk-actions">
       <button class="btn ghost" id="bulkCancel">Cancelar</button>
@@ -951,13 +951,19 @@
         <div class="sp-th-head"><span class="lbl">Umbral de confianza <button type="button" class="help-i" data-ayuda="speciesnet" title="Qué pasa si no se alcanza el umbral" aria-label="Qué pasa si no se alcanza el umbral">?</button></span><b id="spThresholdVal">0,65</b></div>
         <input type="range" id="spThreshold" min="0.30" max="0.95" step="0.05" value="0.50">
         <p class="sp-note" id="spThresholdHint">Más alto = más exigente: si la especie no alcanza el umbral, se sube a género, familia u orden.</p>
+        <span class="lbl">Cuánto mira de cada video <button type="button" class="help-i" data-ayuda="vistas" title="Por qué mirar varios momentos" aria-label="Por qué mirar varios momentos">?</button></span>
+        <select id="spViews" class="rv-input" aria-label="Cuánto mira de cada video">
+          <option value="0">Rápida: solo el recorte</option><option value="2">Media: el recorte y 2 momentos más</option><option value="5">Completa: el recorte y 5 momentos más (recomendada)</option>
+        </select>
+        <p class="sp-note" id="spViewsNote">Mira lo mismo con o sin tarjeta gráfica; sin ella, cada momento suma cerca de un segundo por animal.</p>
+        <div class="sp-other" id="spOther" hidden><span></span><button type="button" class="btn outline" id="spRedo">Volver a identificarlos</button></div>
         <span class="lbl">Cámaras</span>
-        <div class="sp-cams" id="spCams"><span class="muted">Seleccione la carpeta madre en «Procesar».</span></div>
+        <div class="sp-cams" id="spCams"><span class="muted">Seleccione la carpeta madre en <b>Procesar</b>.</span></div>
         <div class="sp-run">
           <button class="btn outline" id="spApply" hidden title="Recalcula con el país y el umbral elegidos, sin volver a correr el modelo">Aplicar país y umbral</button>
           <button class="btn approve" id="spCfgDone">Listo</button>
         </div>
-        <p class="sp-note">Los cambios se guardan solos. La identificación se inicia con «Identificar especies», en el panel de la izquierda.</p>
+        <p class="sp-note">Los cambios se guardan solos. La identificación se inicia con <b>Identificar especies</b>, en el panel de la izquierda.</p>
       </div>
 </dialog>
 
@@ -1015,7 +1021,7 @@
     <div class="sp-th-head"><span class="lbl">Umbral de confianza <button type="button" class="help-i" data-ayuda="umbral" title="Qué cambia al mover el umbral" aria-label="Qué cambia al mover el umbral">?</button></span><b id="mdThVal">0,50</b></div>
     <input type="range" id="mdTh" min="0.10" max="0.90" step="0.05" value="0.50">
     <div class="md-scale"><span>Más sensible</span><span>Más estricto</span></div>
-    <p class="sp-note">Un archivo pasa a «con animales» si MegaDetector ve un animal con al menos esta confianza.
+    <p class="sp-note">Un archivo pasa a <b>con animales</b> si MegaDetector ve un animal con al menos esta confianza.
       <b>Más bajo</b>: encuentra animales pequeños, lejanos o de noche, pero deja más falsos positivos (hojas, sombras) para revisar.
       <b>Más alto</b>: menos falsos positivos, pero puede dejar pasar animales difíciles. El valor recomendado es <b>0,50</b>.</p>
     <p class="sp-note" id="mdBusy" hidden>⚠ No se puede cambiar mientras se procesa.</p>

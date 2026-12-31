@@ -51,7 +51,8 @@ COMO SE USA
   5. RESUMEN y ANALITICA
      - "Analizar comportamiento" es opcional: sugiere que hace cada animal en
        los videos. En este equipo es gratis, pero la primera vez descarga
-       3,4 GB; tambien puede usar Claude o ChatGPT si los tiene conectados.
+       3,4 GB (la entrega completa ya los trae); tambien puede usar Claude o
+       ChatGPT si los tiene conectados.
      - Resultados por camara, mapa, especies, esfuerzo de muestreo y
        exportaciones (plantilla SiB, Darwin Core, Camtrap DP, Timelapse, fotos
        y videos con recuadros).

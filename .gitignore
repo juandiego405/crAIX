@@ -53,6 +53,8 @@ _flags_tmp.zip
 config/agente_carpetas.json
 # Registro de las campañas de este equipo: rutas, instituciones, especies
 config/campanas.json
+# Tiempos medidos en este equipo
+config/comportamiento.json
 *.db-journal
 *.db-wal
 *.db-shm

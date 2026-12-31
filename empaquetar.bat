@@ -87,6 +87,13 @@ if exist "config\fuentes" xcopy /e /i /y /q "config\fuentes" "%STAGE%\crAIX\conf
 copy /y "models\md_v5a.0.0.pt" "%STAGE%\crAIX\models\" >nul
 rem Solo la version de SpeciesNet en uso (las anteriores quedan en este equipo para volver atras)
 xcopy /e /i /y /q "models\speciesnet\%SPECIESNET%" "%STAGE%\crAIX\models\speciesnet\%SPECIESNET%" >nul
+rem Entrega completa, para usar sin internet desde el primer dia: set CRAIX_COMPLETO=1 antes de ejecutar este archivo (unos 5 GB mas).
+if "%CRAIX_COMPLETO%"=="1" (
+    for %%M in (comportamiento whisper) do (
+        if exist "models\%%M" ( xcopy /e /i /y /q "models\%%M" "%STAGE%\crAIX\models\%%M" >nul ) else ( echo [AVISO] No esta models\%%M: la entrega no lo lleva. )
+    )
+    del /q "%STAGE%\crAIX\models\comportamiento\motor.log" 2>nul
+)
 copy /y "packaging\LEEME.txt" "%STAGE%\crAIX\" >nul
 copy /y "LICENSE" "%STAGE%\crAIX\LICENSE.txt" >nul
 if not exist "%STAGE%\crAIX\models\speciesnet\%SPECIESNET%\info.json" (

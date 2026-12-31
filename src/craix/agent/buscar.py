@@ -118,12 +118,12 @@ def find(svc, folder: Path, text: str, only_people: bool = False, sheet: bool = 
             found.append({"campana": name, "archivos": len({r["_archivo"] for r in mine}), **{f"segun_{k}": sum(r["segun"] == k for r in mine) for k in BACKED},
                           "camaras": len({r["camara"] for r in mine})})
             rows += [{"campana": name, **r} for r in mine]
-    seen: dict[tuple, str] = {}                            # el mismo video copiado en otra campaña no es otro registro
+    seen: dict[tuple, dict] = {}                           # el mismo video copiado en otra campaña no es otro registro
     for r in rows:
         plain = re.sub(r"_r\d+(?=\.\w+$)", "", r["archivo"]).lower()      # «05160010_r4.MOV» es 05160010.MOV renombrado
-        first = seen.setdefault((r["camara"], plain, r["_momento"], r["especie"]), r["campana"])
-        if first != r["campana"]:
-            r["copia_de"] = first
+        first = seen.setdefault((r["camara"], plain, r["_momento"], r["especie"]), r)
+        if first["_archivo"][0] != r["_archivo"][0]:       # la carpeta: dos campañas pueden llamarse igual
+            r["copia_de" if r["_momento"] else "posible_copia_de"] = first["campana"]        # sin fecha no hay prueba: se cuenta y se avisa
     rows.sort(key=lambda r: ("copia_de" in r, *r["_rank"]))
     for n, r in enumerate(rows, 1):
         r["n"] = n
@@ -151,6 +151,8 @@ def find(svc, folder: Path, text: str, only_people: bool = False, sheet: bool = 
     out["nota"] = "segun: persona = confirmado; IA o modelo = sugerencia sin confirmar, digalo asi. Al nombrar un archivo escriba campaña y CAMARA/archivo."
     if len(rows) > len(files) + len(copies):
         out["nota"] += " Un archivo con varias especies sale en una fila por especie: para contar archivos use `archivos`, no las filas."
+    if any("posible_copia_de" in r for r in rows):
+        out["nota"] += " posible_copia_de: igual camara y nombre en otra campaña, pero sin fecha para comprobarlo; se cuentan como archivos distintos, digalo."
     if sheet:
         path, shown = _sheet(folder, [r for r in page if "copia_de" not in r] or page)
         if path:

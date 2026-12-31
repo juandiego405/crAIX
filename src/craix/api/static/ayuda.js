@@ -1,12 +1,12 @@
 // crAIX - Centro de ayuda «?»: artículos, buscador local, recorrido, prácticas y el dibujo que señala cada botón. No necesita internet ni al agente.
 (() => {
-  const { esc, parse, html, search, events } = window.ayudaTexto;
+  const { esc, parse, html, search, events, names, setPlaces } = window.ayudaTexto;
   const PARTS = [["Aprender", ["Primeros pasos", "Conceptos de monitoreo"]], ["Consultar", ["Detección", "Revisión", "Especies", "Analítica", "Entregas", "Agente", "Acerca de"]], ["Resolver", ["Problemas"]]];
   const ASKED = ["carpetas", "eventos", "conteo", "umbral", "corregir-especie", "sib", "mover-campana"], BROKEN = ["lento", "gpu-no", "no-detecta", "no-camaras", "danados", "etapa-bloqueada"];
   const PLACE = { viewProcess: "Procesar", viewReview: "Revisar", viewSpecies: "Identificar especies", viewSummary: "Resumen", viewEco: "Analítica" };
-  let topics = null, articles = null, tour = null, ring = null, trail = [], last = null;
+  let topics = null, articles = null, tour = null, places = {}, ring = null, trail = [], last = null;
   const text = async (f) => { const r = await fetch("/static/" + f, { cache: "no-cache" }); if (!r.ok) throw new Error(f); return r.text(); };
-  const load = async () => { if (!articles) { const [a, b, c] = await Promise.all(["ayuda.json", "ayuda_recorrido.json", "ayuda_articulos.md"].map(text)); topics = JSON.parse(a); tour = JSON.parse(b); articles = parse(c); } };
+  const load = async () => { if (!articles) { const [a, b, p, c] = await Promise.all(["ayuda.json", "ayuda_recorrido.json", "ayuda_lugares.json", "ayuda_articulos.md"].map(text)); setPlaces(places = JSON.parse(p)); topics = JSON.parse(a); tour = JSON.parse(b); articles = parse(c); } };
   const seen = (el) => !!el && el.getClientRects().length > 0;
   const find = (sel) => [...document.querySelectorAll(sel)].find(seen);
   const get = (id) => articles.find((x) => x.id === id) || topics.find((x) => x.id === id);
@@ -55,7 +55,7 @@
       return `<h1>${hits.length ? "Resultados" : "No hay nada con esas palabras"}</h1>${hits.length ? `<ul class="hp-hits">${hits.map((t) => `<li><button type="button" data-go="${t.id}"><b>${esc(t.titulo)}</b><span>${esc(t.seccion || "Cómo hacer cada cosa")}</span></button></li>`).join("")}</ul>` : "<p>Pruebe con otra palabra o busque en los temas.</p>"}${ask}`; },
     page: (id) => { const t = get(id);
       if (!t) return `<h1>Ese tema no existe</h1>${ask}`;
-      if (t.pasos) return `<p class="hp-crumb">Cómo hacer cada cosa</p><h1>${esc(t.titulo)}</h1>${t.pasos.length > 1 ? `<ol>${t.pasos.map((p) => `<li>${esc(p)}</li>`).join("")}</ol>` : `<p>${esc(t.pasos[0])}</p>`}
+      if (t.pasos) return `<p class="hp-crumb">Cómo hacer cada cosa</p><h1>${esc(t.titulo)}</h1>${t.pasos.length > 1 ? `<ol>${t.pasos.map((p) => `<li>${names(p)}</li>`).join("")}</ol>` : `<p>${names(t.pasos[0])}</p>`}
         <button type="button" class="btn primary" data-act="show" data-id="${id}">Mostrármelo en pantalla</button>${near(t)}`;
       return `<p class="hp-crumb">${esc(t.seccion)}</p><h1>${esc(t.titulo)}</h1>${html(t.cuerpo)}${t.ver.length ? `<h2>Relacionado</h2>${links(t.ver)}` : ""}`; },
   };
@@ -117,11 +117,22 @@
 
   // ---------------------------------------------------------------- señalar: marco, flecha y nota translúcidos, que no parecen parte de la interfaz
   // Abre el lugar y señala el botón. No pulsa nada.
+  // Un nombre de la pantalla dentro de un artículo: lo abre, o lleva hasta él y lo señala.
+  async function visit(name) {
+    const p = places[name]; if (!p) return;
+    if (p.abre) return openDiagnosis();
+    if (!p.tema) return reach({ titulo: name, pasos: [`Aquí está «${name}».`], ...p });
+    if (articles.some((a) => a.id === p.tema)) return go("page", p.tema);
+    show(p.tema);
+  }
   async function show(id) {
     try { await load(); } catch (e) { return; }
     if (articles.some((a) => a.id === id)) return open("page", id, !!(window.craixAgente && window.craixAgente.abierto()));
     const t = topics.find((x) => x.id === id);
     if (!t) { toast("Esa función no está en la guía de crAIX.", true); return; }
+    reach(t);
+  }
+  async function reach(t) {
     if (document.querySelector("dialog[open]:not(.hp-full)")) { toast("Cierre primero la ventana abierta."); return; }
     if (full.open) close();
     let el = null, note = t.pasos[t.pasos.length - 1];
@@ -166,7 +177,7 @@
   function point(el, sel, t, foot = "") {
     clear(); if (el.closest("main, .eco-side")) el.scrollIntoView({ block: "center", inline: "nearest" });
     const layer = document.createElement("div"); layer.className = "hp-ring" + (foot ? " tour" : "");
-    layer.innerHTML = `${foot ? '<div class="hp-shield"></div>' : ""}<i class="hp-frame"></i><svg aria-hidden="true"><path/></svg><div class="hp-tip" role="${foot ? "dialog" : "status"}"${foot ? ' aria-label="Recorrido"' : ""}><small>${esc(t.paso || "Ayuda")}</small><b>${esc(t.titulo)}</b><p>${esc(t.texto)}</p>${foot}</div>`;
+    layer.innerHTML = `${foot ? '<div class="hp-shield"></div>' : ""}<i class="hp-frame"></i><svg aria-hidden="true"><path/></svg><div class="hp-tip" role="${foot ? "dialog" : "status"}"${foot ? ' aria-label="Recorrido"' : ""}><small>${esc(t.paso || "Ayuda")}</small><b>${esc(t.titulo)}</b><p>${names(t.texto, false)}</p>${foot}</div>`;
     document.body.append(layer);
     const tip = layer.querySelector(".hp-tip"), frame = layer.querySelector(".hp-frame"); let was = "";
     const place = () => {
@@ -189,9 +200,14 @@
     if (isOpen()) close();
     if (window.craixAgente && window.craixAgente.abierto()) window.craixAgente.cerrar();
     if (currentView !== "viewProcess") showView("viewProcess", true);
-    const s = tour[k], el = s && find(s.sel);
-    if (!el) return stop(true);
-    at = k; store.set("craix.recorrido", String(k));
+    let el = null;
+    for (let n = 0; n < 10 && !(el = find(tour[k].sel)); n++) await new Promise((r) => setTimeout(r, 150));      // la pantalla puede estar cargando
+    if (!el) {                                   // hoy no está en pantalla: se pasa al siguiente que sí, sin dar por terminado el recorrido
+      const step = k < at ? -1 : 1; let n = k + step;
+      while (tour[n] && !find(tour[n].sel)) n += step;
+      return tour[n] ? walk(n) : stop(false);
+    }
+    const s = tour[k]; at = k; store.set("craix.recorrido", String(k));
     const end = k === tour.length - 1;
     const layer = point(el, s.sel, { titulo: s.titulo, texto: s.texto, paso: `Paso ${k + 1} de ${tour.length}` },
       `<div class="hp-steps"><button type="button" class="btn ghost small" data-t="stop">${end ? "Cerrar" : "Salir"}</button>${k ? '<button type="button" class="btn ghost small" data-t="back">Atrás</button>' : ""}<button type="button" class="btn primary small" data-t="next">${end ? "Terminar" : "Siguiente"}</button></div>`);
@@ -216,6 +232,7 @@
   box.addEventListener("keydown", (e) => { if (e.key === "Escape" && !side.hidden) { e.preventDefault(); close(); } e.stopPropagation(); });       // las letras no llegan a los atajos de la pantalla
   box.addEventListener("click", (e) => {
     const b = e.target.closest("button"); if (!b) return;
+    if (b.dataset.place) return visit(b.dataset.place);
     if ("go" in b.dataset) return b.dataset.go ? go("page", b.dataset.go) : go("home");
     if (b.id === "helpClose") return close();
     if (b.id === "helpBack") { trail.pop(); const [k, a] = trail[trail.length - 1]; go(k, a, true); if (k === "find") $("helpSearch").value = a; return; }

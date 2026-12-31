@@ -123,7 +123,7 @@
     }
     body.innerHTML = `${end}<p><b>${n(left)} ${left === 1 ? "video" : "videos"}</b> con especie confirmada por analizar. <span class="muted">${notes}</span></p>
       <div class="cp-kind"><p><b>Esta es una mirada rápida, para muchos videos.</b> La IA ve unos pocos cuadros de cada uno: sirve para encontrar los interesantes, pero puede pasar por alto detalles o equivocarse.</p>
-        <p><b>¿Necesita detalle?</b> Abra el video en Resumen y pulse «Análisis detallado con el agente». Lo mira por partes y responde lo que usted pregunte; tarda más y usa tokens.</p></div>
+        <p><b>¿Necesita detalle?</b> Abra el video en Resumen y pulse <b>Análisis detallado con el agente</b>. Lo mira por partes y responde lo que usted pregunte; tarda más y usa tokens.</p></div>
       <div class="cp-opts" role="radiogroup" aria-label="Con qué analizar">${o.opciones.map(option).join("")}</div>
       ${left > TRY ? `<label class="cp-few"><input type="checkbox" data-few${C.few ? " checked" : ""}> Probar primero con ${TRY} videos</label>` : ""}
       <p class="muted">Lo que diga la IA es una sugerencia: usted la confirma o la corrige.</p>

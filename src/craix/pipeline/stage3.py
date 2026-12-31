@@ -90,11 +90,22 @@ def model_result(tax: Taxonomy, top5: dict, country: str, threshold: float) -> d
     }
 
 
+def other_method(rec: dict, ident: dict, views: int) -> bool:
+    """¿El modelo lo identifico mirando otra cantidad de momentos que la elegida hoy, y nadie lo ha verificado? En fotos da igual."""
+    top5 = (ident.get("modelo") or {}).get("top5")
+    if not top5 or ident.get("revision") or rec.get("media_type", "video") != "video":
+        return False
+    if "protocolo" in top5:
+        return top5["protocolo"].get("vistas_pedidas") != views
+    return views > 0 and "vistas" not in top5             # antes de anotarlo: solo se sabe de las que miraban un unico recorte
+
+
 class Stage3Job:
     """Estado observable de una corrida de la Etapa 3 (lo consulta la interfaz)."""
 
-    def __init__(self, data_folder: Path, cameras: list[str], country: str, threshold: float):
+    def __init__(self, data_folder: Path, cameras: list[str], country: str, threshold: float, views: int = 5, redo: bool = False):
         self.data_folder, self.cameras, self.country, self.threshold = data_folder, cameras, country, threshold
+        self.views, self.redo = views, redo
         self.status = "en_cola"          # en_cola | cargando_modelo | procesando | terminado | cancelado | error
         self.message = ""
         self.total = self.done = self.classified = self.errors = 0
@@ -108,7 +119,7 @@ class Stage3Job:
     def to_dict(self) -> dict:
         return {"status": self.status, "message": self.message, "total": self.total, "done": self.done,
                 "classified": self.classified, "errors": self.errors, "device": self.device,
-                "country": self.country, "threshold": self.threshold, "cameras": self.cameras,
+                "country": self.country, "threshold": self.threshold, "vistas": self.views, "cameras": self.cameras,
                 "data_folder": str(self.data_folder),
                 "elapsed_s": round((self.finished_at or time.time()) - self.started_at, 1)}
 
@@ -121,16 +132,21 @@ class Stage3Runner:
         self._job: Stage3Job | None = None
         self._thread: threading.Thread | None = None
 
+    @property
+    def views(self) -> int:
+        """Momentos del video que se miran ademas del recorte. Es parte del metodo: no cambia segun el equipo."""
+        return max(0, int(self.engine.cfg.get("vistas_por_animal", 5)))
+
     # ------------------------------------------------------------------ elegibilidad
     def cameras_status(self, data_folder: Path) -> list[dict]:
         """Por camara: archivos aun sin revisar, recortes listos y cuantos ya tienen especie."""
         items = self.review.list_items(data_folder)["items"]
-        records = self._records(data_folder)
+        records, views = self._records(data_folder), self.views
         cams: dict[str, dict] = {}
         for it in items:
             c = cams.setdefault(it["camera"], {"camara": it["camera"], "pendientes_revision": 0,
                                                "con_animales": 0, "recortes": 0, "identificados": 0,
-                                               "especie_revisada": 0})
+                                               "especie_revisada": 0, "otro_metodo": 0})
             if it["status"] == "pendiente":
                 c["pendientes_revision"] += 1
             if it["category"] == "con_animales":
@@ -146,6 +162,7 @@ class Stage3Runner:
                     ident = a.get("identificacion") or {}
                     cams[cam]["identificados"] += bool((ident.get("modelo") or {}).get("top5"))
                     cams[cam]["especie_revisada"] += bool(ident.get("revision"))
+                    cams[cam]["otro_metodo"] += other_method(rec, ident, views)
         for c in cams.values():
             c["lista"] = c["pendientes_revision"] == 0 and c["recortes"] > 0
         return sorted(cams.values(), key=lambda c: c["camara"])
@@ -164,7 +181,8 @@ class Stage3Runner:
     def is_running(self) -> bool:
         return self._thread is not None and self._thread.is_alive()
 
-    def start(self, data_folder: Path, cameras: list[str], country: str, threshold: float) -> Stage3Job:
+    def start(self, data_folder: Path, cameras: list[str], country: str, threshold: float, redo: bool = False) -> Stage3Job:
+        """`redo`: repite tambien lo que se identifico con otro metodo y nadie ha verificado."""
         if self.is_running():
             raise RuntimeError("Ya hay una identificacion de especies en curso.")
         country = country_code(country)
@@ -172,14 +190,14 @@ class Stage3Runner:
         ready = {c["camara"] for c in status if c["lista"]}
         # Solo camaras con recortes nuevos: las ya identificadas no se vuelven a procesar (sus verificaciones
         # y correcciones no se tocan).
-        pending = {c["camara"] for c in status if c["lista"] and c["recortes"] > c["identificados"]}
+        pending = {c["camara"] for c in status if c["lista"] and (c["recortes"] > c["identificados"] or redo and c["otro_metodo"])}
         chosen = [c for c in (cameras or sorted(pending)) if c in pending]
         if not chosen:
             if any(c in ready for c in (cameras or ready)):
                 raise ValueError("Esas cámaras ya están identificadas: no hay recortes nuevos para SpeciesNet.")
             raise ValueError("Ninguna de las camaras elegidas tiene la revision completa con recortes de animales.")
         threshold = min(max(float(threshold), 0.05), 0.99)
-        job = self._job = Stage3Job(data_folder, chosen, country, threshold)
+        job = self._job = Stage3Job(data_folder, chosen, country, threshold, self.views, redo)
         self._thread = threading.Thread(target=self._run, args=(job,), name="craix-etapa3", daemon=True)
         self._thread.start()
         return job
@@ -198,7 +216,8 @@ class Stage3Runner:
                 continue
             for a in ReviewService.animals_of(rec):
                 p = a.get("roi_filepath")
-                if p and Path(p).exists() and not ((a.get("identificacion") or {}).get("modelo") or {}).get("top5"):
+                ident = a.get("identificacion") or {}
+                if p and Path(p).exists() and (not (ident.get("modelo") or {}).get("top5") or job.redo and other_method(rec, ident, job.views)):
                     todo.append(p)
                     job.files[norm(p)] = rec["video_filepath"]
                     job.animals[norm(p)] = (rec, a)
@@ -227,7 +246,8 @@ class Stage3Runner:
                     job.errors += len(arrays) - len(ok)
                     results, vectors = self._classify(clf, job, ok) if ok else ([], None)
                     stamp = dt.datetime.now().isoformat(timespec="seconds")
-                    found = {norm(p): {**r, "version_modelo": tax.version, "fecha": stamp} for (p, _), r in zip(ok, results)}
+                    found = {norm(p): {**r, "version_modelo": tax.version, "fecha": stamp,
+                                         "protocolo": {"nombre": "promedio-v1", "vistas_pedidas": job.views, "precision": "FP32"}} for (p, _), r in zip(ok, results)}
                     self._store_top5(json_path, found, {job.files[k] for k in found})
                     self._remember(job.data_folder, [p for p, _ in ok], vectors, tax.version)
                     job.done += len(paths)
@@ -254,7 +274,7 @@ class Stage3Runner:
         views = getattr(clf, "predict_views", None)
         if views is None:                                # otro clasificador: solo el recorte
             return [{"clases": c, "puntajes": s} for c, s in clf.predict([a for _, a in ok])], None
-        n = int(self.engine.cfg.get("vistas_por_animal" if clf.device == "cuda" else "vistas_por_animal_cpu", 5 if clf.device == "cuda" else 1))
+        n = job.views
         groups = {norm(p): [a] for p, a in ok}
         if n > 0:
             by: dict[str, dict[str, dict]] = {}
@@ -299,8 +319,8 @@ class Stage3Runner:
             for rec in records:
                 for a in ReviewService.animals_of(rec):
                     top5 = found.get(norm(a.get("roi_filepath", "")))
-                    if top5:
-                        ident = a.setdefault("identificacion", {})
+                    ident = a.setdefault("identificacion", {}) if top5 else {}
+                    if top5 and not (ident.get("revision") and (ident.get("modelo") or {}).get("top5")):      # la verificaron mientras se repetia: se respeta
                         ident["modelo"] = {"top5": top5}
                 # el recorte principal (roi_detection) es una copia del animal 1: se mantiene igual
                 if rec.get("animales") and rec.get("roi_detection"):

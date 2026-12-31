@@ -505,7 +505,7 @@
     ed.suggest = res; ed.idx = 0;
     ul.innerHTML = res.length ? res.map((t, i) => `<li data-i="${i}" class="${i === 0 ? "on" : ""} ${t.en_pais ? "" : "out"}">
         <b>${esc(spName(t))}</b> <i>${esc(t.nombre_cientifico || "")}</i> <small>${LEVEL[t.nivel] || ""}${t.en_pais ? "" : " · no esperada en el país"}</small></li>`).join("")
-      : `<li class="none">No está en la taxonomía. Agréguela en «Identificar especies» → Configuración → Diccionario.</li>`;
+      : `<li class="none">No está en la taxonomía. Agréguela en <b>Identificar especies</b> → Configuración → Diccionario.</li>`;
     ul.hidden = false;
     ul.querySelectorAll("li[data-i]").forEach((li) => li.addEventListener("mousedown", (e) => { e.preventDefault(); pickEdit(+li.dataset.i); }));
   }
@@ -661,7 +661,7 @@
       ${bar(iv.correct, fix, 0, "individuos")}
       <div class="im-nums"><span><i class="ok"></i>${nTxt(iv.correct)} correctos</span><span><i class="fix"></i>${nTxt(fix)} corregido${fix === 1 ? "" : "s"}</span></div>
       <ul class="im-details">
-        <li>Quitados por repetidos o falsos (en «Revisar» o «Identificar especies»): <b>${nTxt(iv.removed)}</b></li>
+        <li>Quitados por repetidos o falsos (en <b>Revisar</b> o <b>Identificar especies</b>): <b>${nTxt(iv.removed)}</b></li>
         <li>Agregados a mano porque el modelo no los vio: <b>${nTxt(iv.manual)}</b></li>
         <li>Archivos donde hubo que corregir individuos: <b>${nTxt(iv.files_fixed)}</b> de ${nTxt(iv.files)}</li>
         ${co.files ? `<li>Conteo simultáneo ajustado a mano: <b>${nTxt(co.over + co.under)}</b> de ${nTxt(co.files)} archivos (${nTxt(co.over)} de más, ${nTxt(co.under)} de menos)</li>` : ""}
@@ -697,7 +697,7 @@
     body.innerHTML = kpi
       + `<div class="im-legend"><span><i class="ok"></i>La IA acertó</span><span><i class="fix"></i>Hubo que corregir</span><span><i class="pend"></i>Sin revisar</span></div>`
       + `<div class="im-phases">${cards.join("")}</div>`
-      + `<p class="im-note">Cada porcentaje se calcula sobre lo que ya revisó una persona; lo que falta por revisar no cuenta. «Precisar» no es un error del modelo: cuando duda entre especies parecidas sube a género, familia u orden a propósito.</p>`;
+      + `<p class="im-note">Cada porcentaje se calcula sobre lo que ya revisó una persona; lo que falta por revisar no cuenta. <b>Precisar</b> no es un error del modelo: cuando duda entre especies parecidas sube a género, familia u orden a propósito.</p>`;
   }
 
   async function showImpact(on) {

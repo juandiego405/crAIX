@@ -58,7 +58,6 @@ DEFAULTS: dict[str, Any] = {
         "threshold": 0.5,
         "batch_size": 16,
         "vistas_por_animal": 5,         # momentos del video que mira SpeciesNet ademas del recorte (0: solo el recorte)
-        "vistas_por_animal_cpu": 1,     # sin tarjeta grafica: cada vista cuesta alrededor de un segundo
         "force_cpu": False,
         "export_csv": "identificacion_especies.csv",
         "review_log": "revision_especies.csv",

@@ -34,7 +34,8 @@ EXPORT_COLUMNS = ["camara", "video", "ruta_video", "tipo", "fecha_hora_captura",
                   "prediccion_modelo", "puntaje_modelo", "nivel_modelo", "fuente_modelo",
                   "top1", "p1", "top2", "p2", "top3", "p3", "top4", "p4", "top5", "p5",
                   "estado", "clase", "orden", "familia", "genero", "especie", "nombre_cientifico",
-                  "nombre_comun", "nivel", "origen_taxon", "revisor", "fecha_revision", "version_modelo"]
+                  "nombre_comun", "nivel", "origen_taxon", "revisor", "fecha_revision", "version_modelo",
+                  "vistas_modelo", "modelo_en_blanco"]
 
 
 class SpeciesReview:
@@ -646,6 +647,8 @@ class SpeciesReview:
                                "pendiente" if not rev else rev.get("decision", "")),
                     "revisor": rev.get("revisor", ""), "fecha_revision": rev.get("fecha", ""),
                     "version_modelo": (model.get("top5") or {}).get("version_modelo", ""),
+                    "vistas_modelo": (model.get("top5") or {}).get("vistas", 1) if model.get("top5") else "",
+                    "modelo_en_blanco": round(blank_of(model["top5"]), 4) if model.get("top5") else "",
                 }
                 for i, (c, s) in enumerate(top[:5], start=1):
                     row[f"top{i}"] = Taxon.parse(c).nombre_comun

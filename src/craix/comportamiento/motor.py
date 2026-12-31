@@ -22,6 +22,7 @@ import time
 import urllib.error
 import urllib.request
 import zipfile
+import zlib
 from pathlib import Path
 
 import psutil
@@ -111,6 +112,7 @@ class Files:
         self._lock, self._halt = threading.Lock(), threading.Event()
         self._thread: threading.Thread | None = None
         self._error, self._step = "", ""
+        self._seen: dict | None = None
 
     def _good(self, name: str, sha: str) -> bool:
         """Comprobado antes y sin cambios desde entonces: leer 3 GB en cada arranque no hace falta."""
@@ -133,6 +135,22 @@ class Files:
 
     def ready(self) -> bool:
         return self.server().is_file() and all(self._good(n, sha) for n, _, _, sha in FILES)
+
+    def intact(self) -> bool:
+        """El programa extraido es exactamente el del .zip, cuya huella ya se comprobo: ni cambiado, ni con archivos de mas o de menos."""
+        out = self.server().parent
+        try:
+            with zipfile.ZipFile(ROOT / FILES[0][0]) as z:
+                want = {i.filename: i for i in z.infolist() if not i.is_dir()}
+            have = {p.relative_to(out).as_posix(): p for p in out.rglob("*") if p.is_file()}
+            sign = {n: (p.stat().st_size, p.stat().st_mtime_ns) for n, p in have.items()}
+            if sign and sign == self._seen:              # ya comprobado en esta sesion y sin cambios
+                return True
+            good = have.keys() == want.keys() and all(p.stat().st_size == want[n].file_size and zlib.crc32(p.read_bytes()) == want[n].CRC for n, p in have.items())
+            self._seen = sign if good else None
+            return good
+        except (OSError, zipfile.BadZipFile):
+            return False
 
     def busy(self) -> bool:
         return bool(self._thread and self._thread.is_alive())
@@ -167,7 +185,7 @@ class Files:
             for name, url, size, sha in FILES:
                 if not self._good(name, sha):
                     self._get(name, url, size, sha)
-            self._unpack()
+            self.unpack()
         except Stopped:
             self._error = "Descarga detenida. Puede continuarla cuando quiera."
         except EngineError as exc:
@@ -223,9 +241,9 @@ class Files:
         part.replace(dest)
         self._remember(name, sha)
 
-    def _unpack(self) -> None:
+    def unpack(self) -> None:
         out = self.server().parent
-        if self.server().is_file():
+        if self.intact():
             return
         self._step = "Preparando"
         tmp = out.with_name(out.name + ".tmp")
@@ -272,6 +290,10 @@ class Engine:
                 return
             if not self.files.ready():
                 raise EngineError("Falta descargar el análisis en este equipo.")
+            try:
+                self.files.unpack()                      # si algo cambio, se vuelve a extraer del .zip comprobado
+            except (OSError, zipfile.BadZipFile) as exc:
+                raise EngineError(f"El motor de análisis tiene archivos cambiados y no se pudo reparar: {exc}") from exc
             need, self._floor = limits()                 # antes de abrir: despues la tarjeta ya esta ocupada
             if (free := free_ram()) < need:
                 raise EngineError(f"Hay poca memoria libre ({_gb(free)} GB; hacen falta {_gb(need)}). Cierre otros programas o pestañas del "

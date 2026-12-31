@@ -2603,6 +2603,9 @@ body.dock-side .sm-results .btn .ic { display: none; }
 .hp-main h2 { margin: 24px 0 6px; font-size: 16px; } .hp-main p { margin: 0 0 12px; } .hp-main :is(ul, ol) { margin: 0 0 14px; padding-left: 22px; } .hp-main li { margin-bottom: 5px; }
 .hp-crumb { margin-bottom: 4px !important; font-size: 13px; color: var(--muted); }
 .hp-note { padding: 10px 14px; border-left: 3px solid var(--beak); background: var(--bg); }
+.hp-ui { font-weight: 700; } button.hp-ui { display: inline; padding: 0; border: 0; background: none; color: var(--green); font: inherit; font-weight: 700; text-align: left; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; cursor: pointer; } button.hp-ui:hover { text-decoration-thickness: 2px; }
+.hp-tip p .hp-ui { font-size: inherit; }
+.sp-other { display: flex; align-items: center; gap: 12px; margin: 4px 0 10px; padding: 10px 12px; border-left: 3px solid var(--warn); background: var(--bg); font-size: 13px; } .sp-other[hidden] { display: none; } .sp-other .btn { flex: none; width: auto; }
 .hp-formula { padding: 12px 14px; border-radius: 6px; background: var(--bg); font-weight: 600; }
 .hp-main pre { margin: 0 0 14px; padding: 12px 14px; border-radius: 6px; background: var(--bg); font-size: 13px; line-height: 1.5; overflow-x: auto; }
 .hp-table { margin-bottom: 14px; overflow-x: auto; } .hp-table table { width: 100%; border-collapse: collapse; font-size: 14px; } .hp-table :is(th, td) { padding: 7px 10px 7px 0; border-bottom: 1px solid var(--line); background: none; text-align: left; vertical-align: top; white-space: normal; }

@@ -1,3 +1,3 @@
 """crAIX: clasificacion de camaras trampa con IA (autor: Juan Diego Sanchez Cardona; Mineros Aluvial S.A.S. BIC - Ecosistemas y Desarrollo Tecnologico)."""
 
-__version__ = "0.4.1"
+__version__ = "0.4.2"

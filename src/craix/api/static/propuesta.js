@@ -60,7 +60,7 @@ const clock_ = s => s == null ? "" : ` · ${Math.floor(s / 60)}:${String(Math.fl
 function videoLinks(p, folder, max, play) {
   const box = el("div", null, "vids"), all = p.lugares || [], draw = n => {
     box.replaceChildren(...all.slice(0, n).map(l => {
-      const x = el("span", null, "vid"), a = enlaceA(l.id.split("/").pop() + (l.tipo === "video" ? clock_(l.segundo) : ""), { ...l }, folder);
+      const x = el("span", null, "vid"), a = enlaceA(l.id.split("/").pop() + (l.tipo === "video" ? clock_(l.segundo) : ""), { ...l, ...(l.recorte ? {} : { fase: "deteccion" }) }, folder);
       a.title = `Abrir en crAIX · ${l.camara}`; if (play && l.tipo === "video") { const b = el("button", "▶", "vplay"); b.type = "button"; b.title = "Ver el video aquí"; b.setAttribute("aria-label", "Ver aquí " + l.id.split("/").pop()); b.onclick = () => play(l, b); x.append(b); }
       x.append(a); return x;
     }));

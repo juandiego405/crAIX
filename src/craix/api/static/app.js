@@ -158,11 +158,15 @@ $("sysSave").addEventListener("click", () => {
 function renderPerformance(p) {
   $("perfBox").hidden = !(p && p.archivos);
   if ($("perfBox").hidden) return;
-  const n = (v) => String(v).replace(".", ","), gap = p.partes_ms["Entre cuadros de la vista"], late = p.partes_ms["Del modelo a la pantalla"];
+  const n = (v) => String(v).replace(".", ","), m = p.partes_ms, gap = m["Entre cuadros de la vista"], late = m["Del modelo al navegador"] || m["Del modelo a la vista lista"];
+  const stops = (p.pausas || {}).mas_de_1000_ms || 0, share = Math.max(0, ...Object.values(p.reparto_pct || {}));
   $("perfBox").innerHTML = `<b>Rendimiento.</b> ${p.velocidad ? `Los videos se analizan a <b>${n(p.velocidad)}×</b> su duración · ` : ""}`
     + `${n(p.cuadros_por_segundo)} cuadros analizados/s`
-    + (gap ? ` · vista en vivo ${n(p.vista_por_segundo)}/s, el 95 % de los cuadros sale antes de ${n(Math.round(gap.p95))} ms (retraso ${n(Math.round(late.p95))} ms)` : "")
-    + ` · memoria máxima ${n(p.ram_gb)} GB${p.vram_gb ? ` y ${n(p.vram_gb)} GB de la GPU` : ""}${p.limita ? `. Lo que marca el ritmo: ${p.limita}.` : "."}`;
+    + (gap ? ` · vista en vivo ${n(p.vista_por_segundo)}/s, retraso ${n(Math.round(late.p95))} ms, `
+      + (stops ? `<b>${stops} ${stops === 1 ? "congelamiento" : "congelamientos"}</b> de más de 1 s (el mayor, ${n((gap.maximo / 1000).toFixed(1))} s)` : "sin congelamientos") : "")
+    + ` · memoria máxima ${n(p.ram_gb)} GB${p.vram_gb ? ` y ${n(p.vram_gb)} GB de la GPU` : ""}`
+    + (p.ram_libre_minima_gb !== null && p.ram_libre_minima_gb < 1 ? ` · <b>al equipo le quedaron solo ${n(p.ram_libre_minima_gb)} GB libres</b>: cierre otros programas` : "")
+    + (p.limita ? `. Lo que marca el ritmo: ${p.limita}${p.limita.startsWith("nada") ? "" : `, ${share} % del tiempo`}.` : ".");
 }
 
 // ---------------------------------------------------------------- abierto / cerrado

@@ -9,13 +9,13 @@
 
   /* Ir a un archivo (y al instante exacto) en crAIX: «Identificar» si ya tiene especie, o «Revisar». */
   window.irA = (lugar, carpeta) => {
-    if (inside) { window.parent.postMessage({ craix: "ir", lugar }, here); return; }
+    if (inside) { window.parent.postMessage({ craix: "ir", lugar: { ...lugar, desde: carpeta } }, here); return; }
     if (window.craixIr) { window.craixIr(lugar); return; }
     window.open("/#ir=" + encodeURIComponent(JSON.stringify({ ...lugar, carpeta })), "_blank");
   };
   window.enlaceA = (texto, lugar, carpeta) => {
     const a = document.createElement("a"); a.href = "#"; a.className = "ir"; a.textContent = texto; a.title = "Ver en crAIX";
-    a.addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); if (dlg && dlg.open) dlg.close(); window.irA(lugar, carpeta); });
+    a.addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); if (dlg && dlg.open) dlg.close(); const said = a.closest("#log > *"); window.irA(said ? { ...lugar, mensaje: said.textContent.slice(0, 6000) } : lugar, carpeta); });
     return a;
   };
   function show(src, lugares, carpeta) {

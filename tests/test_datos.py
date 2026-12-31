@@ -494,7 +494,9 @@ def _hand(a):
 def full(camp):
     recs = [_full(camp.parent, i) for i in range(5)]
     recs[0]["animales"].append(_hand(recs[0]["animales"][0]))            # a mano y todavia sin especie
-    recs[1]["animales_eliminados"] = [{**_hand(recs[1]["animales"][0]), "origen": "x", "recorte": "", "eliminado": {"revisor": "Ana"}}]
+    recs[1]["animales_eliminados"] = [{**_hand(recs[1]["animales"][0]), "origen": "x", "recorte": "", "eliminado": {"revisor": "Ana"},
+                                       "identificacion": {"modelo": {"etiquetas": ["puma"]}, "revision": {"etiqueta": "tigrillo", "revisor": "Ana"}}}]
+    recs[0]["conteo"]["individuos_revisado"] = 1
     D.update(camp, lambda r: r.__setitem__(slice(None), recs))
     D.mirror(camp)
     return camp
@@ -515,6 +517,20 @@ def full(camp):
     *[(lambda r, k=k, v=v: r[2].update({k: v}), "de otro tipo") for k, v in (("animales", False), ("animales", ""), ("animales", {}), ("roi_detection", False),
                                                                             ("roi_detection", []), ("conteo", 0), ("animales_eliminados", False))],
     (lambda r: r[2]["animales"][0].update(identificacion=False), "de otro tipo"),
+    (lambda r: r[1]["animales_eliminados"][0].pop("identificacion"), "una persona revisó en 1 archivo"),
+    (lambda r: r[1]["animales_eliminados"][0]["identificacion"].pop("modelo"), "borra datos de 1 archivo"),
+    (lambda r: r[0]["conteo"].update(individuos_revisado=True), "de otro tipo"), (lambda r: r[0]["conteo"].update(individuos_revisado=-1), "de otro tipo"),
+    (lambda r: r[0]["conteo"].update(individuos_revisado=1.5), "de otro tipo"), (lambda r: r[0]["conteo"].update(individuos_revisado="1"), "de otro tipo"),
+    (lambda r: r[2]["animales"][0].update(megadetector_confidence=float("nan")), "de otro tipo"),
+    (lambda r: r[2]["animales"][0].update(megadetector_confidence=1.2), "de otro tipo"),
+    (lambda r: r[2]["animales"][0].update(megadetector_bbox=[0, 0, True, 1]), "de otro tipo"),
+    (lambda r: r[2]["animales"][0].update(megadetector_bbox=[0, 0, 1]), "de otro tipo"),
+    (lambda r: r[2].update(nota=True), "borra datos de 1 archivo"),
+    (lambda r: r[2]["animales"].append(dict(r[2]["animales"][0])), "repite 1 animal"),
+    (lambda r: r[2]["animales"].append({**r[2]["animales"][0], "animal_id": 7}), "repite 1 animal"),
+    (lambda r: r[2]["animales"].append({**r[3]["animales"][0], "animal_id": 7}), "repite 1 animal"),
+    (lambda r: r[2]["animales"].append({**r[2]["animales"][0], "roi_filepath": "otro.jpg"}), "repite 1 animal"),
+    (lambda r: r[1]["animales"].append(dict(r[1]["animales_eliminados"][0])), "repite 1 animal"),
 ])
 def test_another_program_cannot_take_anything_away(full, change, why):
     before = D.load(full)
@@ -544,3 +560,24 @@ def test_an_old_campaign_written_with_the_other_slash_can_be_saved(camp):
     assert camp.parent.as_posix() in camp.read_text(encoding="utf-8")
     D.update(camp, lambda r: r[0].update(n="x"))
     assert len(D.load(camp)) == 5 and D.load(camp)[0]["n"] == "x"
+
+
+def test_a_file_named_by_the_agent_is_found_in_its_campaign(tmp_path):
+    from craix.ecology import registry as reg
+    cfg = tmp_path / "cfg"
+    cfg.mkdir()
+    for name, cam, files in (("A", "CAM1", ["1.JPG"]), ("B", "CAM2", ["1.JPG", "2.MOV"]), ("C", "CAM3", ["1.JPG"])):
+        d = tmp_path / name / cam / "detected_images"
+        d.mkdir(parents=True)
+        for f in files:
+            (d / f).touch()
+        reg.register(cfg, tmp_path / name, {"proyecto": {"id": f"PRY-{name}", "nombre": name}}, 1)
+    find = lambda *a, **k: (reg.find_file(cfg, *a, **k) or {}).get("nombre")                                           # noqa: E731
+    a = str(tmp_path / "A")
+    assert find("2.mov", skip=a) == "B" and find("CAM9/x/2.MOV", skip=a) == "B" and find("1.jpg", "| 3 | cam3 | 1.jpg", skip=a) == "C"
+    assert find("1.jpg", first=str(tmp_path / "B"), skip=a) == "B" and reg.find_file(cfg, "1.jpg", skip=a)["campanas"] == 2
+    assert find("1.jpg", message="Están en C.", skip=a) == "C" and reg._named("Natalia segundo cambio procesado", "En **Natalia segundo cambio** hay 5") == 3
+    assert reg._named("Muestra", "se muestra en Natalia") == 1 and reg._named("Campamento", "nada") == 0
+    assert find("no.jpg") is None and find("*") is None and find("*.jpg") is None and find("../../x.jpg") is None
+    shutil.rmtree(tmp_path / "B")
+    assert find("2.mov") is None

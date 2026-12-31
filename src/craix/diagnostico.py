@@ -122,16 +122,17 @@ def _coordinates(_):
 
 
 def _species_files(settings):
-    from .modelos import companions
+    from .modelos import companions, label_order
     from .species.taxonomy import Taxonomy
     tax = Taxonomy(settings.species_model_dir)
     labels = [x for x in (tax.model_dir / tax.info["classifier_labels"]).read_text(encoding="utf-8").splitlines() if x.strip()]
+    label_order(labels, tax.info)
     lost = [x for x in labels if x.split(";")[0].strip() not in tax.by_uuid]
     if lost:
         raise RuntimeError(f"{len(lost)} especies del clasificador no están en la taxonomía (p. ej. {lost[0].split(';')[-1]}): son de versiones distintas")
     if changed := companions(tax.model_dir, tax.info):
         raise Warn("distintos de los originales: " + ", ".join(changed))
-    return f"versión {tax.version}, {len(labels)} etiquetas en la taxonomía"
+    return f"versión {tax.version}, {len(labels)} etiquetas en su orden y en la taxonomía"
 
 
 def _export_video(_):

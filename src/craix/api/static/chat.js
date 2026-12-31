@@ -17,7 +17,7 @@ const PROV = { api: "claude", local: "ollama", chatgpt: "chatgpt" };
 const here = () => !!PROV[mode] || mode === "suscripcion";      // se conversa en este panel; con Claude Code, dibujando su registro
 
 /* ---------------------------------------------------------------- texto de la IA (Markdown) */
-/* Un archivo mencionado (con su instante, si lo dice) es un enlace que lo abre en «Revisar». */
+/* Un archivo mencionado (con su instante, si lo dice) es un enlace que lo abre: en «Identificar» si ya tiene especie; si no, en «Revisar». */
 const FILE = /(?:[^\s/()[\],;«»"]+\/){0,3}[\w-]+\.(?:mov|mp4|avi|jpe?g)\b(?:(?:\s+(?:de|en)\s+[\w-]{2,24})?[\s,(·–-]*(?:(?:en\s+)?(?:el\s+)?segundos?\s+(\d+(?:[.,]\d+)?)|(\d+(?:[.,]\d+)?)\s*s\b))?/gi;
 function linkify(node, s, line) {
   let at = 0;
@@ -27,14 +27,14 @@ function linkify(node, s, line) {
   }
   node.append(s.slice(at)); return node;
 }
-function inline(node, text) {
-  text.split(/(\*\*[^*]+\*\*|`[^`]+`|\[[^\]]+\]\(https:\/\/[^\s)]+\)|(?<![\w*])\*[^*\s][^*]*\*(?![\w*]))/).forEach(s => {
+function inline(node, text, line = text) {
+  text.split(/(\*\*(?:[^*]|\*[^*]+\*)+\*\*|`[^`]+`|\[[^\]]+\]\(https:\/\/[^\s)]+\)|(?<![\w*])\*[^*\s][^*]*\*(?![\w*]))/).forEach(s => {
     const link = s && /^\[([^\]]+)\]\((https:\/\/[^\s)]+)\)$/.exec(s);
     if (link) { const a = el("a", link[1]); a.href = link[2]; a.title = link[2]; a.target = "_blank"; a.rel = "noopener noreferrer"; node.append(a); }
-    else if (s && s.length > 4 && s.startsWith("**") && s.endsWith("**")) node.append(linkify(el("b"), s.slice(2, -2), text));
-    else if (s && s.length > 2 && s.startsWith("`") && s.endsWith("`")) node.append(linkify(el("code"), s.slice(1, -1), text));
+    else if (s && s.length > 4 && s.startsWith("**") && s.endsWith("**")) node.append(inline(el("b"), s.slice(2, -2), line));
+    else if (s && s.length > 2 && s.startsWith("`") && s.endsWith("`")) node.append(linkify(el("code"), s.slice(1, -1), line));
     else if (s && s.length > 2 && s.startsWith("*") && s.endsWith("*")) node.append(el("i", s.slice(1, -1)));
-    else if (s) linkify(node, s, text);
+    else if (s) linkify(node, s, line);
   });
   return node;
 }
@@ -88,7 +88,7 @@ const TOOL = { get_review_candidates: "Buscar lo más dudoso", get_original_imag
   list_processed_files: "Consultar los archivos", get_detection_results: "Consultar las detecciones", start_audit: "Preparar una auditoría", answer_audit: "Responder la auditoría", audit_status: "Consultar la auditoría",
   propose_species_batch: "Proponer especies", classify_animal_crop: "Identificar con SpeciesNet", get_review_proposal: "Consultar una propuesta", request_human_approval: "Pedir su aprobación",
   apply_review_proposal: "Aplicar un cambio aprobado", apply_review_batch: "Aplicar los cambios aprobados", reject_review_proposal: "Retirar una propuesta", undo_review_decision: "Deshacer un cambio",
-  get_review_history: "Consultar el historial", compare_campaigns: "Comparar campañas",
+  get_review_history: "Consultar el historial", compare_campaigns: "Comparar campañas", find_species: "Buscar la especie en sus campañas",
   start_campaign_processing: "Iniciar el procesamiento", start_detection: "Iniciar la detección", start_species_classification: "Iniciar la identificación", start_recheck: "Iniciar el reanálisis",
   mark_reviewed: "Marcar como mirado", get_job_status: "Consultar un trabajo", detect_animals_in_frame: "Pasar MegaDetector", rerun_detection: "Repetir la detección", preview_bounding_box: "Comprobar un recuadro",
   plan_review: "Calcular cuánto cuesta revisar", get_review_mosaic: "Mirar varios eventos en una imagen", resolve_review_mosaic: "Comparar con SpeciesNet y armar propuestas",
@@ -180,7 +180,7 @@ function drawGuide(steps) {
 let left_ = [], leftAll = 0;             // lo que no se pudo aprobar en bloque, con su motivo y su enlace
 function leftList() {
   const box = el("div", null, "left"); if (!left_.length) return box; box.append(el("b", leftAll === 1 ? "Queda 1 para usted" : `Quedan ${leftAll} para usted`));
-  left_.forEach(l => { const x = el("div"); x.append(enlaceA(base(l.id), { id: l.id }, $("folder").value), " · " + l.motivo); box.append(x); }); left_ = []; return box;
+  left_.forEach(l => { const x = el("div"); x.append(enlaceA(base(l.id), { id: l.id, fase: "deteccion" }, $("folder").value), " · " + l.motivo); box.append(x); }); left_ = []; return box;
 }
 function confirmAll(a, box) {
   const list = el("ul"), who = el("input"), info = el("div", null, "err"), acts = el("div", null, "acts"), yes = el("button", "Sí, aprobar", "ok"), no = el("button", "Volver");

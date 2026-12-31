@@ -604,7 +604,8 @@
     const isVideo = media.tagName === "VIDEO";
     const fr = isVideo ? CB.frameOf(media, it.fps, ov.mediaTime) : 0;
     const group = groupPreview(it);
-    const entries = sp.items.filter((i) => i.video_id === it.video_id).map((a) => {
+    const here = sp.items.filter((i) => i.video_id === it.video_id), n = (a) => (here.length > 1 ? `${a.animal} · ` : "");
+    const entries = here.map((a) => {
       const sel = a.id === it.id;
       const shownTaxon = sel || group ? (sp.chosen || a.final || a.prediction) : (a.final || proposed(a) || a.prediction);
       const changed = (sel || group) && sp.chosen && !(a.final && a.final.etiqueta === sp.chosen.etiqueta);
@@ -613,7 +614,7 @@
       return {
         b: isVideo ? CB.at(a, fr, a.fps, a.max_gap_frames) : a.bbox,
         col: CB.color(a.animal), sel, dim: !big, dashed: !verified, small: !big,
-        text: big ? `${a.animal} · ${taxName(shownTaxon)}${verified ? "  ✓" : ""}` : `${a.animal}`,
+        text: big || sp.named === it.video_id ? `${n(a)}${taxName(shownTaxon)}${verified ? "  ✓" : ""}` : `${a.animal}`,
       };
     });
     CB.paint(cv, box, media, entries, { boxes: $("spShowBoxes").checked, labels: $("spShowLabels").checked });
@@ -1233,15 +1234,32 @@
   async function visit(d) {
     const id = String(d.recorte || d.id || "").replaceAll("\\", "/");
     if (!d.recorte && !/\/ROI_/i.test(id)) return false;
-    if (!sp.items.some((i) => i.id === id)) await loadItems(true);
+    if (sp.pendFolder !== folder() || !sp.items.some((i) => i.id === id)) await loadItems(true);      // dos campañas pueden tener el mismo archivo
     const it = sp.items.find((i) => i.id === id);
     if (!it) return false;
+    sp.named = null;
     sp.proposed = d.especie ? Object.fromEntries([id, ...(d.recortes || [])].map((c) => [c, d.especie])) : {};
     const second = d.segundo != null ? d.segundo : it.second;
     sp.at = it.kind === "video" && second != null ? { id, second } : null;
     if (it.video_id && sp.view !== "video") { sp.view = "video"; store.set("craix.sp.view", "video"); }
     if (currentView !== "viewSpecies") showView("viewSpecies", true);
     if (sp.selected === id) select(id, "follow"); else await show(id);
+    return true;
+  }
+
+  // Enlace a un video o foto (no a un recorte): si alguno de sus animales ya tiene especie, se abre aquí con el nombre en el recuadro.
+  // Con varios, el que se nombra junto al enlace; si no, el más cercano al instante pedido. Falso si nadie tiene especie todavía.
+  async function visitFile(id, d) {
+    const mine = () => sp.items.filter((i) => { const t = i.final || i.prediction; return i.video_id === id && t && ![BLANK, VEHICLE].includes(t.uuid) && !["ninguno", "reino"].includes(t.nivel); });
+    if (sp.pendFolder !== folder() || !mine().length) await loadItems(true);
+    const plain = (x) => String(x || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+    const said = [plain(d.texto), plain(d.mensaje)];
+    const names = (i) => { const t = i.final || i.prediction, com = plain(t.nombre_comun), sci = plain(t.nombre_cientifico);
+      const n = said.findIndex((x) => (com && x.includes(com)) || (sci && x.includes(sci))); return n < 0 ? 2 : n; };
+    const far = (i) => (d.segundo != null && i.second != null ? Math.abs(i.second - d.segundo) : d.cuadro ? Math.abs((i.frame_number || 0) - d.cuadro) : 0);
+    const best = mine().sort((a, b) => names(a) - names(b) || far(a) - far(b) || (a.status === "pendiente") - (b.status === "pendiente") || (b.score || 0) - (a.score || 0))[0];
+    if (!best || !(await visit({ recorte: best.id, segundo: d.segundo }))) return false;
+    sp.named = id; drawOverlay();
     return true;
   }
 
@@ -1258,5 +1276,5 @@
   const place = () => ({ id: sp.selected, i: sp.filtered.findIndex((i) => i.id === sp.selected), n: sp.filtered.length });
   function leave() { if (!sp.items.length) return; $("spStatusFilter").value = "pendiente"; applyFilters(sp.selected); }
 
-  window.speciesView = { open, refresh, show, visit, all, first, place, leave, config: () => config().catch(() => {}), marks: () => { if (sp.loaded && current()) renderIndividuals(current()); } };
+  window.speciesView = { open, refresh, show, visit, visitFile, all, first, place, leave, config: () => config().catch(() => {}), marks: () => { if (sp.loaded && current()) renderIndividuals(current()); } };
 })();

@@ -66,7 +66,7 @@ def listing(folder: Path) -> list[dict]:
     return [{k: v for k, v in r.items() if k != "_t"} for r in out[:60]]
 
 
-MAKERS = {"run_app_action", "export_results", "edit_generated_file", "create_document", "create_report", "generate_campaign_report", "generate_chart"}
+MAKERS = {"run_app_action", "export_results", "edit_generated_file", "create_document", "create_report", "generate_campaign_report", "generate_chart", "find_species"}
 
 
 def made_by(name: str, data: dict) -> str:

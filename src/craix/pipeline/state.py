@@ -52,6 +52,8 @@ class JobState:
     _log_seq: int = 0
     _frame: bytes | None = field(default=None, repr=False)
     _frame_seq: int = 0
+    frame_since: float = 0.0
+    perf: object = field(default=None, repr=False)
 
     # --- logs ----------------------------------------------------------------
     def log(self, level: str, message: str) -> None:
@@ -65,9 +67,10 @@ class JobState:
             return [entry for entry in self._logs if entry["seq"] > seq]
 
     # --- vista en vivo ------------------------------------------------------
-    def set_frame(self, jpeg: bytes) -> None:
+    def set_frame(self, jpeg: bytes, since: float = 0.0) -> None:
+        """`since`: cuando lo entrego el modelo, para medir cuanto tarda en salir hacia la pagina."""
         with self._lock:
-            self._frame = jpeg
+            self._frame, self.frame_since = jpeg, since
             self._frame_seq += 1
 
     def get_frame(self) -> tuple[int, bytes | None]:

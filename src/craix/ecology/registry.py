@@ -18,7 +18,9 @@ abrir cada carpeta (salvo la línea de tiempo). Quitar una campaña del registro
 from __future__ import annotations
 
 import datetime as dt
+import glob
 import json
+import re
 import os
 import threading
 from pathlib import Path
@@ -245,6 +247,34 @@ def listing(config_dir: Path) -> list[dict]:
         out.append(e)
     out.sort(key=lambda c: (c["carpeta_estado"] == "reemplazada", -_ts(c.get("ultimo_evento"))))
     return out
+
+
+def _named(name: str, text: str) -> int:
+    """Cuantas palabras del comienzo del nombre estan seguidas en el texto: «Natalia segundo cambio» nombra a «Natalia segundo cambio procesado»."""
+    words, text = re.findall(r"\w+", name.lower()), " " + " ".join(re.findall(r"\w+", text.lower())) + " "
+    return next((n for n in range(len(words), 0, -1) if f" {' '.join(words[:n])} " in text), 0)
+
+
+def find_file(config_dir: Path, name: str, hint: str = "", message: str = "", first: str = "", skip: str = "") -> dict | None:
+    """En cual de las otras campañas registradas esta un archivo que la IA nombro. Manda la camara que diga la linea (`hint`),
+    despues la campaña que nombre el mensaje (`message`), la de la conversacion (`first`) y la mas reciente. `skip`: la que esta en pantalla, donde ya se busco."""
+    name, hint = Path(name.replace("\\", "/")).name, hint.lower()
+    if not name or not Path(name).suffix:
+        return None
+    found, seen = [], {_norm_path(skip)} if skip else set()
+    for c in listing(config_dir):
+        folder, key = Path(c.get("carpeta") or ""), _norm_path(c.get("carpeta") or "")
+        if c["carpeta_estado"] in ("reemplazada", "no_encontrada") or key in seen:
+            continue
+        seen.add(key)
+        for p in (p for pattern in ("*/", "*/*/") for p in folder.glob(pattern + glob.escape(name))):
+            camera = p.relative_to(folder).parts[0]
+            if not camera.startswith("_"):
+                found.append((camera.lower() in hint, _named(folder.name, message), bool(first) and key == _norm_path(first), {"carpeta": str(folder), "nombre": c.get("nombre") or folder.name, "camara": camera}))
+    if not found:
+        return None
+    best = max(found, key=lambda x: x[:3])               # entre iguales, el primero: la campaña mas reciente
+    return {**best[3], "camara_segura": best[0], "campanas": len({x[3]["carpeta"] for x in found})}
 
 
 def _ts(iso: str | None) -> float:

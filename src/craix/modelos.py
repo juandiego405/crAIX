@@ -28,6 +28,18 @@ def companions(folder: Path, info: dict) -> list[str]:
             if name in COMPANIONS and hashlib.sha256((Path(folder) / name).read_bytes().replace(b"\r\n", b"\n")).hexdigest() != COMPANIONS[name]]
 
 
+# El clasificador responde «la clase numero 812»: el nombre sale de la linea 812. Se pueden corregir los nombres en español, no el orden.
+ORDER = {"always_crop_99710272_22x8_v12_epoch_00148.pt": "19c80c579842c436426efca97ed343443ee9a74a0aa514e7826b82639fa0ebbd"}
+
+
+def label_order(labels: list[str], info: dict) -> None:
+    """Error si las etiquetas no van en el orden de ese modelo: todas las especies saldrian con el nombre de otra."""
+    want = ORDER.get(info.get("classifier"))
+    if want and hashlib.sha256("\n".join(x.split(";")[0].strip() for x in labels).encode()).hexdigest() != want:
+        raise RuntimeError(f"{info.get('classifier_labels')} no tiene las especies en el orden de SpeciesNet {info.get('version', '')}: "
+                           "daría nombres equivocados. Vuelva a copiar el archivo original.")
+
+
 def check(path: str | Path, allowed=()) -> str:
     """Huella del modelo. Error si no es uno conocido por crAIX ni uno propio autorizado (modelos_autorizados en la configuracion)."""
     path, h = Path(path), hashlib.sha256()

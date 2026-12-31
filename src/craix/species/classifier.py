@@ -15,7 +15,7 @@ import numpy as np
 from PIL import Image
 
 from ..logging_setup import get_logger
-from ..modelos import check, companions
+from ..modelos import check, companions, label_order
 
 logger = get_logger(__name__)
 
@@ -36,14 +36,15 @@ class SpeciesClassifier:
         self.device = "cuda" if torch.cuda.is_available() and not force_cpu else "cpu"
         self.device_name = (f"GPU: {torch.cuda.get_device_name(0)}" if self.device == "cuda" else "CPU")
         t0 = time.time()
+        lines = (Path(model_dir) / info["classifier_labels"]).read_text(encoding="utf-8").splitlines()
+        self.labels = [ln.strip() for ln in lines if ln.strip()]
+        label_order(self.labels, info)
         check(Path(model_dir) / info["classifier"], allowed)          # weights_only=False ejecuta lo que traiga el archivo
         self.model = torch.load(Path(model_dir) / info["classifier"], map_location=self.device,
                                 weights_only=False)
         self.model.eval()
         for p in self.model.parameters():
             p.requires_grad = False
-        lines = (Path(model_dir) / info["classifier_labels"]).read_text(encoding="utf-8").splitlines()
-        self.labels = [ln.strip() for ln in lines if ln.strip()]
         if changed := companions(Path(model_dir), info):
             logger.warning(f"SpeciesNet usa archivos distintos de los originales: {', '.join(changed)}.")
         logger.info(f"SpeciesNet {info.get('version', '')} cargado en {self.device_name} ({time.time() - t0:.1f} s).")

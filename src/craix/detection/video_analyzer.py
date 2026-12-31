@@ -75,12 +75,17 @@ class VideoAnalysis:
     incomplete: bool = False        # el archivo se corto antes de su final: no ver animales ahi no significa que no haya
 
 
-def _reader(cap, frames: queue.Queue, stop: threading.Event, skip_rate: list[int], max_queue: int, read: list[int], perf: Performance) -> None:
+def _reader(cap, frames: queue.Queue, stop: threading.Event, first_skip: int, plan: list[int], max_queue: int, read: list[int], perf: Performance) -> None:
     """
     Lee frames en segundo plano y conserva el numero real de cada frame.
     Los frames que se saltan solo se avanzan con grab() (sin convertirlos a imagen), y la conversion
     a RGB/PIL se hace aqui, en paralelo con la inferencia, igual que en la version original.
+
+    Que cuadros se analizan no depende de la velocidad del equipo: `plan[i]` es el salto que se decidio al analizar el cuadro i, y se
+    aplica siempre `max_queue + 1` cuadros despues. Es lo mas pronto que se puede sin que el modelo espere (es lo que ya va leido con la
+    cola llena). Antes se aplicaba «apenas se viera», y un equipo mas lento leyendo analizaba otros cuadros del mismo video.
     """
+    skip, taken = first_skip, 0
     counter, spent = 0, 0.0                              # solo lo que cuesta leer, no lo que espera a que haya campo
     while not stop.is_set():
         if frames.qsize() >= max_queue:
@@ -91,7 +96,7 @@ def _reader(cap, frames: queue.Queue, stop: threading.Event, skip_rate: list[int
             break
         counter += 1
         read[0] = counter
-        if counter % skip_rate[0] != 0:
+        if counter % skip != 0:
             spent += time.perf_counter() - t0
             continue
         ok, frame = cap.retrieve()
@@ -102,6 +107,12 @@ def _reader(cap, frames: queue.Queue, stop: threading.Event, skip_rate: list[int
         perf.add("lectura", t0 - spent)
         spent = 0.0
         frames.put((frame, rgb, counter))
+        taken += 1
+        due = taken - (max_queue + 1)
+        while due >= len(plan) and not stop.is_set():    # casi nunca espera: con la cola llena ya esta decidido
+            time.sleep(0.001)
+        if 0 <= due < len(plan):
+            skip = plan[due]
     stop.set()
 
 
@@ -148,13 +159,14 @@ class VideoAnalyzer:
         confirmed_at = -1
 
         read, to_the_end = [0], False
+        plan: list[int] = []        # el salto decidido tras cada cuadro analizado (ver _reader)
         perf = self.perf
         # La cola no se achica para ahorrar memoria: cuantos cuadros van por adelantado decide cuales se analizan despues de cambiar el
         # salto, y con ella el conteo (con 4 en vez de 16, un video real paso de 5 animales a 4).
         perf.queue = self.queue_size
         frames: queue.Queue = queue.Queue(maxsize=self.queue_size)
         stop = threading.Event()
-        reader = threading.Thread(target=_reader, args=(cap, frames, stop, skip_rate, self.queue_size, read, perf), daemon=True)
+        reader = threading.Thread(target=_reader, args=(cap, frames, stop, self.initial_skip, plan, self.queue_size, read, perf), daemon=True)
         reader.start()
 
         try:
@@ -231,6 +243,7 @@ class VideoAnalyzer:
                         skip_rate[0] = min(skip_rate[0] + 1, self.max_skip)
                         empty_streak = 0
 
+                plan.append(skip_rate[0])
                 perf.add("seguimiento", t0)
                 if on_frame is not None:
                     on_frame(frame, shown, frame_no, result.total_frames)

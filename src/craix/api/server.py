@@ -83,6 +83,14 @@ class SpeciesDecision(BaseModel):
     override: bool = False           # con all_in_file: tambien cambia los ya verificados con otra especie
 
 
+class FindFile(BaseModel):
+    nombre: str
+    texto: str = ""
+    mensaje: str = ""
+    desde: str = ""
+    en_pantalla: str = ""
+
+
 class NoticesSeen(BaseModel):
     data_folder: str
     vistos: list[dict]
@@ -380,6 +388,12 @@ def create_app(settings: Settings) -> FastAPI:
             "running": jobs.is_running(),
         }
 
+    @app.post("/api/archivos/buscar")
+    def find_file(req: FindFile):
+        """Un enlace del agente a un archivo que no esta en la campaña abierta: en cual de las registradas esta."""
+        from ..ecology import registry
+        return {"lugar": registry.find_file(eco.config_dir(), req.nombre, req.texto, req.mensaje, req.desde, req.en_pantalla)}
+
     @app.post("/api/diagnostico")
     def diagnose():
         """«Estado del sistema»: prueba cada pieza en este equipo. SpeciesNet no se carga (tarda y ocupa la GPU): se revisan sus archivos."""
@@ -495,6 +509,8 @@ def create_app(settings: Settings) -> FastAPI:
                         idle_loops = 0
                         yield (b"--" + boundary.encode() + b"\r\nContent-Type: image/jpeg\r\n"
                                + f"Content-Length: {len(frame)}\r\n\r\n".encode() + frame + b"\r\n")
+                        if job.perf is not None:         # al volver aqui, el cuadro ya se entrego a la conexion
+                            job.perf.sent(seq, job.frame_since if job.get_frame()[0] == seq else 0.0)
                         continue
                 idle_loops += 1
                 if idle_loops > 400 and not jobs.is_running() and jobs.visible is jobs.current:  # ~4 s sin trabajo: cerrar

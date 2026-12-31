@@ -69,18 +69,33 @@
   /* Un enlace del agente deja el archivo en pausa en el instante indicado. Si es de un recorte ya identificado, en «Identificar», con la
      especie propuesta en el recuadro; si no, en «Revisar». */
   window.craixIr = async (d) => {
-    touched = Date.now(); if (d.carpeta && !same(d.carpeta, $("folderInput").value.trim())) await openFolder(d.carpeta);
+    touched = Date.now(); if (d.carpeta && !same(d.carpeta, $("folderInput").value.trim())) { await openFolder(d.carpeta); await loadReview(true, { soft: true }); }
     if (window.speciesView && await window.speciesView.visit(d)) return;
     if (!rv.items.length) await loadReview(true, { soft: true });
     const id = String(d.id || "").replaceAll("\\", "/"), low = (x) => String(x).toLowerCase(), file = low(id.split("/").pop());
-    let it = rv.items.find((i) => i.id === id), frame = d.cuadro;
-    if (!it) { it = rv.items.find((i) => (i.animals || []).some((a) => a.roi === id)); if (it) frame = it.animals.find((a) => a.roi === id).frame_number; }
-    if (!it) {                                      // cambió de carpeta al corregirlo, o el agente escribió solo el nombre
-      const all = rv.items.filter((i) => low(i.name) === file), hint = low(id + " " + (d.texto || ""));
-      it = all.find((i) => hint.includes(low(i.camera))) || all[0];
-      if (it && all.length > 1 && !hint.includes(low(it.camera))) toast(`Hay ${all.length} archivos con ese nombre. Este es el de ${it.camera}.`);
+    const hint = low(id + " " + (d.texto || "")), named = (i) => hint.includes(low(i.camera));
+    let frame = d.cuadro;
+    const search = () => {
+      let it = rv.items.find((i) => i.id === id);
+      if (!it) { it = rv.items.find((i) => (i.animals || []).some((a) => a.roi === id)); if (it) frame = it.animals.find((a) => a.roi === id).frame_number; }
+      if (it) return it;                            // si no: cambió de carpeta al corregirlo, o el agente escribió solo el nombre
+      const all = rv.items.filter((i) => low(i.name) === file);
+      return all.find(named) || all[0];
+    };
+    let it = search();
+    if (!it || (it.id !== id && !named(it))) {      // el agente también habla de otras campañas: se abre la que lo tiene
+      const now = $("folderInput").value.trim(), other = (await api("/api/archivos/buscar", { method: "POST", body: { nombre: file, texto: hint, mensaje: d.mensaje || "", desde: d.desde || "", en_pantalla: now } }).catch(() => ({}))).lugar;
+      if (other && (!it || other.camara_segura)) {
+        if (typeof isRunning === "function" && lastJob && isRunning(lastJob.status)) { toast(`Ese archivo es de la campaña «${other.nombre}». Ábrala cuando termine el procesamiento.`, true); return; }
+        await openFolder(other.carpeta); await loadReview(true, { soft: true });
+        it = search();
+        if (it) toast(`Es de otra campaña: abrí «${other.nombre}».`);
+      }
     }
-    if (!it) { toast(`No encontré ${file} en esta campaña.`, true); return; }
+    if (!it) { toast(`No encontré ${file} en las campañas de crAIX. Puede que se haya movido.`, true); return; }
+    if (it.id !== id && !named(it)) { const n = rv.items.filter((i) => low(i.name) === file).length; if (n > 1) toast(`Hay ${n} archivos con ese nombre. Este es el de ${it.camera}.`); }
+    // con especie: en «Identificar», donde el recuadro dice el animal. Lo que es de detección (o aún no tiene especie) sigue en «Revisar».
+    if (!/\/ROI_/i.test(id) && d.fase !== "deteccion" && window.speciesView && await window.speciesView.visitFile(it.id, d)) return;
     const second = d.segundo != null ? d.segundo : frame && it.kind === "video" ? (frame - 1) / (it.fps || 20) : null;
     if (currentView !== "viewReview") showView("viewReview", true);
     if (rv.selected !== it.id) await reviewItem(it.id);

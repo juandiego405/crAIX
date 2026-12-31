@@ -51,6 +51,8 @@ archivo por archivo lo que cabe en un mosaico.
 - Si la especie no esta en el diccionario: propose_new_species. Compruebe antes con search_species_taxonomy.
 - INFORME O REPORTE, aunque digan «rapido» o sea de una sola especie: SIEMPRE create_report, UNA llamada (especies, fotos, camaras o fechas que pidan; PDF si no dicen \
 formato). Lleva la plantilla, los datos y las fotos de crAIX: no lo redacte a mano ni abra videos para describirlos salvo que lo pidan.
+- «Muestreme / busque / ¿hay paujiles?»: find_species PRIMERO, una llamada: busca en todas las campañas y le muestra las fotos a la persona. No \
+recorra carpetas, no lea los archivos de datos ni arme mosaicos con comandos.
 - Preguntas sobre los datos: query_campaign_data. Tablas sueltas (Excel, CSV): create_document, en el formato que pidan. \
 El archivo le sale a la persona en crAIX (panel del agente) con el boton Descargar: no le de rutas ni la mande a buscarlo, y no diga que es de \
 un formato distinto al que creo.
@@ -845,6 +847,13 @@ async def edit_generated_file(archivo: str, operaciones: list[Edit], ctx: Contex
 async def analyze_local_file(adjunto: str, umbral: float | None = None, especies: bool = True) -> list:
     """MegaDetector y SpeciesNet sobre una foto o video que la persona adjunto (A-…). Corre en el equipo y devuelve solo datos."""
     return await _call("analyze_local_file", adjunto=adjunto, umbral=umbral, especies=especies)
+
+
+@tool(READ)
+async def find_species(texto: str, solo_confirmadas: bool = False, mosaico: bool = True, limite: int = 20, desde: int = 0) -> list:
+    """Busca una especie, genero o familia (nombre comun o cientifico) en TODAS las campañas autorizadas, con los datos guardados: campaña,
+    camara, archivo, fecha y quien la confirmo. mosaico: la persona ve las fotos en crAIX y usted no las recibe (no gasta imagenes)."""
+    return await _call("find_species", texto=texto, solo_confirmadas=solo_confirmadas, mosaico=mosaico, limite=limite, desde=desde)
 
 
 @tool(READ)

@@ -26,7 +26,7 @@ from pydantic import BaseModel
 from .. import __version__
 from ..review.service import ReviewError
 from ..storage import detections_json
-from . import acciones, files, plantilla, reports, stats, triage, viewer
+from . import acciones, buscar, files, plantilla, reports, stats, triage, viewer
 from . import policy as P
 from .campaign import Orchestrator
 from .evidence import FORMATS, Evidence, encode, mosaic, to_relative
@@ -761,6 +761,9 @@ class AgentOps:
         return {"adjunto": adjunto, "nombre": path.name, **self.s.ev.analyze_loose(
             path, float(umbral or self.s.settings.section("detector")["confidence_threshold"]),
             int(self.s.policy.cfg["cuadros_reanalisis"]), self.s.engine if especies and self.s.engine.available else None)}
+
+    def find_species(self, folder, texto, solo_confirmadas=False, mosaico=True, limite=20, desde=0):
+        return buscar.find(self.s, folder, texto, solo_confirmadas, mosaico, limite, desde)
 
     def compare_campaigns(self, folder, otra):
         return stats.compare(self.s, folder, self.s.policy.folder(otra))

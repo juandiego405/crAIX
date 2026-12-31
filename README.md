@@ -297,9 +297,9 @@ Para entregar crAIX a otra entidad (por ejemplo, para pruebas) sin entregar el c
 2. Se arma en `en_preparacion` y ahí mismo corre `crAIX.exe --verificar`, sin internet. Solo si pasa se convierte en la entrega:
    si algo falla, la anterior queda intacta. Para otra carpeta de salida, defina antes `CRAIX_DIST`.
 3. Resultado:
-   - `crAIX_entrega_0.4.1\crAIX\`: el programa completo (`crAIX.exe`, `config\`, `models\` y `LEEME.txt`). Se puede entregar esa
+   - `crAIX_entrega_0.4.2\crAIX\`: el programa completo (`crAIX.exe`, `config\`, `models\` y `LEEME.txt`). Se puede entregar esa
      carpeta tal cual.
-   - `crAIX_entrega_0.4.1\instalador\`: si tiene **Inno Setup 6** instalado (gratuito), queda `crAIX_Setup_0.4.1.exe` más sus
+   - `crAIX_entrega_0.4.2\instalador\`: si tiene **Inno Setup 6** instalado (gratuito), queda `crAIX_Setup_0.4.2.exe` más sus
      archivos `.bin`. Hay que entregar todos los archivos de esa carpeta juntos. Instala sin permisos de
      administrador, crea el ícono en el Escritorio y en el menú Inicio, y aparece en «Agregar o quitar programas».
 

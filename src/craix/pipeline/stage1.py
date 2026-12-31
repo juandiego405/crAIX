@@ -55,7 +55,7 @@ class Stage1Runner:
         self.cancel = cancel
         self.show_preview = show_preview
         self.folders = FolderManager(settings)
-        self.perf = Performance()
+        self.perf = state.perf = Performance()
         self.video_analyzer = VideoAnalyzer(detector, settings.section("video"), self.perf)
         # Lo que MegaDetector ve con poca confianza se anota en la misma pasada (posibles omitidos): sin inferencia extra.
         self.faint = float(settings.section("agente").get("umbral_reanalisis", 0.15))
@@ -79,7 +79,7 @@ class Stage1Runner:
             return
         with self._preview_lock:
             self.perf.dropped += self._pending_preview is not None        # el modelo va mas rapido que la pantalla: se ve el mas nuevo
-            self._pending_preview = (frame, detections, time.perf_counter())
+            self._pending_preview = (frame, detections, time.perf_counter(), f"{self.state.current_camera}/{self.state.current_file}")
         self._preview_event.set()
 
     def _preview_loop(self) -> None:
@@ -91,7 +91,7 @@ class Stage1Runner:
                 item, self._pending_preview = self._pending_preview, None
             if item is None:
                 continue
-            frame, detections, since = item
+            frame, detections, since, media = item
             t0 = time.perf_counter()
             h, w = frame.shape[:2]
             if w > self._preview_width:  # reducir primero y dibujar despues: mucho mas barato
@@ -101,9 +101,9 @@ class Stage1Runner:
                 frame = frame.copy()
             jpeg = encode_preview(draw_boxes(frame, detections), self._preview_width, self._preview_quality)
             if jpeg:
-                self.state.set_frame(jpeg)
+                self.state.set_frame(jpeg, since)
                 self.perf.add("vista", t0)
-                self.perf.shown(since)
+                self.perf.shown(since, media)
 
     def _start_preview(self) -> None:
         self._preview_lock = threading.Lock()
@@ -122,7 +122,7 @@ class Stage1Runner:
             t.join(timeout=2)
         # Ultimo frame pendiente (por ejemplo, el mejor ROI del ultimo video).
         if self._pending_preview is not None:
-            frame, detections, _ = self._pending_preview
+            frame, detections, *_ = self._pending_preview
             jpeg = encode_preview(draw_boxes(frame.copy(), detections), self._preview_width, self._preview_quality)
             if jpeg:
                 self.state.set_frame(jpeg)
@@ -183,6 +183,7 @@ class Stage1Runner:
         Guarda un recorte por animal (a1, a2, ...). `animals` = [(cuadro, deteccion, n_cuadro, extra)],
         ordenados con el mejor recorte primero: a1 sigue siendo el recorte principal, como antes.
         """
+        t0 = time.perf_counter()
         ts_info = capture_timestamp(media_path, kind)
         saved = []
         for i, (frame, det, frame_no, extra) in enumerate(animals, start=1):
@@ -190,6 +191,7 @@ class Stage1Runner:
             if rec:
                 rec.update(extra)
                 saved.append(rec)
+        self.perf.add("recortes", t0)
         return saved
 
     @staticmethod
@@ -326,7 +328,9 @@ class Stage1Runner:
     # ------------------------------------------------------------------ imagen
     def _process_image(self, image_path: Path, cam: CameraProgress) -> None:
         self._begin(image_path.name, "imagen")
+        t0 = time.perf_counter()
         frame = _read_image(image_path)
+        self.perf.add("espera", t0)
         if frame is None:
             self._unreadable(image_path, "no se pudo leer completa: está dañada o cortada")
             self._count(cam, errors=1, images_done=1)
@@ -404,6 +408,7 @@ class Stage1Runner:
     def run(self, data_folder: Path, cameras: list[CameraFolder]) -> None:
         self._load_json(data_folder)
         self._start_preview()
+        self.perf.start()
         try:
             self.state.cameras = [CameraProgress(name=c.name, videos_total=len(c.pending_videos),
                                                  images_total=len(c.pending_images)) for c in cameras]
@@ -428,6 +433,7 @@ class Stage1Runner:
 
         finally:
             self._stop_preview()
+            self.perf.stop()
             try:
                 self._flush_signals()
             except Exception as exc:

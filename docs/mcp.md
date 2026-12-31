@@ -97,6 +97,13 @@ las claras (16 por imagen) y después las de poca confianza (4 por imagen, con p
 
 `get_review_candidates(exhaustiva=true, camaras=["OTMIN030"])`, por páginas, y `mark_reviewed` para no repetir.
 
+**Buscar una especie en todas las campañas**
+
+> Muéstrame los paujiles.
+
+`find_species(texto="paujil")`: busca en los datos guardados de las campañas autorizadas, sin abrir imágenes. La persona ve un
+mosaico numerado; la IA solo recibe la tabla. De una campaña sin autorizar únicamente se dice el nombre.
+
 **Comparar campañas**
 
 > Compara esta campaña con la de `D:\Camaras\Campaña_03`.

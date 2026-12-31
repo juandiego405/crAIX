@@ -48,12 +48,37 @@ def test_finds_in_every_campaign_and_sends_no_picture(two):
     assert {x["segun"] for x in only["registros"]} == {"persona"} and "archivo" not in only
 
 
-def test_a_campaign_without_permission_is_only_named(two, monkeypatch):
+def test_a_campaign_without_permission_is_not_even_looked_at(two, monkeypatch):
     monkeypatch.setattr(buscar, "is_authorized", lambda f: policy._key(f) != policy._key(two.other))
+    looked, hits = [], buscar._hits
+    monkeypatch.setattr(buscar, "_hits", lambda svc, folder, *a: looked.append(folder) or hits(svc, folder, *a))
     d = two.op("find_species", texto="tayassuidae")
-    assert d["sin_autorizar"]["campanas"] == ["Segunda"] and {x["campana"] for x in d["registros"]} == {"Primera"}
+    assert d["sin_autorizar"]["campanas"] == 1 and two.other not in looked and "Segunda" not in json.dumps(d) and {x["campana"] for x in d["registros"]} == {"Primera"}
     assert str(two.other) not in json.dumps(d)
-    assert "sin_autorizar" not in two.op("find_species", texto="crax alberti")
+    assert two.op("find_species", texto="crax alberti")["sin_autorizar"] == d["sin_autorizar"]       # igual si no tiene la especie
+
+
+def fake(monkeypatch, two, **by):  # noqa: F811
+    """Lo que hay en cada campaña: (archivo, especie, fecha)."""
+    def items(folder):
+        rows = by["other" if policy._key(folder) == policy._key(two.other) else "data"]
+        return {"items": [{"id": str(n), "video_id": f"CAM1/{f}", "video": f, "camera": "CAM1", "timestamp": t, "crop": "x.jpg", "score": .9, "reviewer": "Ana",
+                           "prediction": None, "final": {"nombre_comun": s, "nombre_cientifico": s, "familia": "Felidae"}} for n, (f, s, t) in enumerate(rows)]}
+    monkeypatch.setattr(two.svc.species, "list_items", items)
+    return two.op("find_species", texto="felidae", mosaico=False)
+
+
+def test_a_file_with_two_species_is_one_file(two, monkeypatch):
+    rows = [("001.mp4", "Puma", "2026-01-01T14:23:01"), ("001.mp4", "Jaguar", "2026-01-01T14:23:01")]
+    d = fake(monkeypatch, two, data=rows, other=rows)
+    assert (d["archivos"], d["copias"], len(d["registros"])) == (1, 1, 4) and d["por_campana"][0]["archivos"] == 1 and "una fila por especie" in d["nota"]
+
+
+def test_two_videos_in_the_same_minute_are_not_copies(two, monkeypatch):
+    d = fake(monkeypatch, two, data=[("001.mp4", "Puma", "2026-01-01T14:23:01")], other=[("001.mp4", "Puma", "2026-01-01T14:23:59")])
+    assert (d["archivos"], d["copias"]) == (2, 0)
+    d = fake(monkeypatch, two, data=[("001.mp4", "Puma", "2026-01-01T14:23:01")], other=[("001_r4.mp4", "Puma", "2026-01-01T14:23:01")])
+    assert (d["archivos"], d["copias"]) == (1, 1)
 
 
 def test_words_plurals_and_nothing_found(two):

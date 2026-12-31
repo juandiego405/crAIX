@@ -18,10 +18,12 @@ from __future__ import annotations
 import datetime as dt
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from ..config import Settings
 from ..logging_setup import get_logger
+from ..species import vistas
 from ..species.classifier import SpeciesClassifier
 from ..species.taxonomy import Taxon, Taxonomy, combine, country_code, load_custom_species
 from ..storage import detections_json, rutas
@@ -98,6 +100,7 @@ class Stage3Job:
         self.total = self.done = self.classified = self.errors = 0
         self.device = ""
         self.files: dict[str, str] = {}  # recorte -> su foto o video
+        self.animals: dict[str, tuple[dict, dict]] = {}      # recorte -> (registro, animal), para buscarle mas vistas
         self.started_at = time.time()
         self.finished_at: float | None = None
         self.cancel = threading.Event()
@@ -198,6 +201,7 @@ class Stage3Runner:
                 if p and Path(p).exists() and not ((a.get("identificacion") or {}).get("modelo") or {}).get("top5"):
                     todo.append(p)
                     job.files[norm(p)] = rec["video_filepath"]
+                    job.animals[norm(p)] = (rec, a)
         return todo
 
     def _run(self, job: Stage3Job) -> None:
@@ -221,12 +225,9 @@ class Stage3Runner:
                     arrays = [(p, SpeciesClassifier.preprocess(Path(p))) for p in paths]
                     ok = [(p, a) for p, a in arrays if a is not None]
                     job.errors += len(arrays) - len(ok)
-                    # Un clasificador sin embeddings (otra version del modelo) sigue identificando igual.
-                    full = getattr(clf, "predict_full", None)
-                    results, vectors = (full([a for _, a in ok]) if full else (clf.predict([a for _, a in ok]), None)) if ok else ([], None)
+                    results, vectors = self._classify(clf, job, ok) if ok else ([], None)
                     stamp = dt.datetime.now().isoformat(timespec="seconds")
-                    found = {norm(p): {"clases": c, "puntajes": s, "version_modelo": tax.version, "fecha": stamp}
-                             for (p, _), (c, s) in zip(ok, results)}
+                    found = {norm(p): {**r, "version_modelo": tax.version, "fecha": stamp} for (p, _), r in zip(ok, results)}
                     self._store_top5(json_path, found, {job.files[k] for k in found})
                     self._remember(job.data_folder, [p for p, _ in ok], vectors, tax.version)
                     job.done += len(paths)
@@ -247,6 +248,28 @@ class Stage3Runner:
                 from ..analytics import human_time
                 human_time.record_run(job.data_folder, "Etapa 3 · SpeciesNet", job.started_at, job.finished_at,
                                       job.done, list(job.cameras), job.status, getattr(job, "device", "") or "")
+
+    def _classify(self, clf, job: Stage3Job, ok: list[tuple[str, object]]) -> tuple[list[dict], object]:
+        """Top 5 y embedding de cada recorte. Con SpeciesNet se promedian varias vistas del mismo animal (species/vistas.py)."""
+        views = getattr(clf, "predict_views", None)
+        if views is None:                                # otro clasificador: solo el recorte
+            return [{"clases": c, "puntajes": s} for c, s in clf.predict([a for _, a in ok])], None
+        n = int(self.engine.cfg.get("vistas_por_animal" if clf.device == "cuda" else "vistas_por_animal_cpu", 5 if clf.device == "cuda" else 1))
+        groups = {norm(p): [a] for p, a in ok}
+        if n > 0:
+            by: dict[str, dict[str, dict]] = {}
+            for k in groups:
+                rec, animal = job.animals[k]
+                by.setdefault(rec["video_filepath"], {})[k] = animal
+            video = {job.animals[k][0]["video_filepath"]: job.animals[k][0].get("media_type", "video") == "video" for k in groups}
+
+            def look(media: str) -> dict:
+                return {k: [clf.prepare(c[:, :, ::-1].copy()) for c in shots] for k, shots in vistas.crops(Path(media), video[media], by[media], n).items()}
+            with ThreadPoolExecutor(4) as pool:
+                for some in pool.map(look, by):
+                    for k, arrays in some.items():
+                        groups[k] += arrays
+        return views(list(groups.values()), int(self.engine.cfg.get("batch_size", 16)))
 
     @staticmethod
     def _remember(folder: Path, paths: list[str], vectors, version: str) -> None:
@@ -298,7 +321,7 @@ class Stage3Runner:
                 good = country_code(model.get("pais"))
             except ValueError:
                 good = self.engine.cfg.get("country", "COL")
-            return (good, model.get("umbral") or self.engine.cfg.get("threshold", 0.65)) if good != model.get("pais") else None
+            return (good, model.get("umbral") or self.engine.cfg.get("threshold", 0.5)) if good != model.get("pais") else None
         json_path = data_folder / self.settings.output["detections_json"]
         wrong = any(m.get("top5") and not i.get("revision") and fix(m) for r in detections_json.load(json_path) for a in ReviewService.animals_of(r)
                     for i in [a.get("identificacion") or {}] for m in [i.get("modelo") or {}])

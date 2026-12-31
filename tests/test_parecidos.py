@@ -77,12 +77,35 @@ def test_the_memory_is_limited_and_varied_and_follows_corrections(book, monkeypa
     for k in range(2):
         put(book.old, f"B/solo{k}.jpg", [1, 0, 0, 0], PECARI, when=f"2026-01-0{k + 2}T10:00:00")
     b = parecidos.book(book.tax)
-    assert len(b.rows) == 3 and len({r["encuentro"] for r in b.rows}) == 3 and b.matrix.dtype == np.float16
+    assert len(b.rows) == 3 and len({r["encuentro"] for r in b.rows}) == 3 and b.matrix.dtype == np.float32
     assert parecidos.book(book.tax) is b                                                    # sin cambios no se vuelve a cargar
     put(book.old, "B/solo0.jpg", [1, 0, 0, 0], JABALI, when="2026-01-02T10:00:00")
     assert ("Sus scrofa", "alto", 1) in book.names()
     parecidos.release()
     assert parecidos._book is None and book.names()
+
+
+def test_the_likeness_shown_is_the_one_of_the_photo_shown(book):
+    put(book.old, "A/1.jpg", [1, .1, 0, 0], PECARI, by="Ana")
+    put(book.old, "B/2.jpg", [1, 0, .95, 0], PECARI, by="Luis")
+    put(book.old, "D/3.jpg", [1, 0, 0, .8], JABALI)
+    assert book.names() == [("Pecari tajacu", "alto", 2), ("Sus scrofa", "alto", 1)]
+    (book.old / "A/1.jpg").unlink()                                                          # queda la otra foto, que se parece menos
+    t = parecidos.find(book.tax, book.new, "C/x.jpg")
+    assert [(x["nombre_cientifico"], x["parecido"]) for x in t] == [("Sus scrofa", "alto"), ("Pecari tajacu", "medio")]
+    assert t[1]["revisor"] == "Luis" and t[1]["distancia"] == pytest.approx(.275, abs=.002)
+
+
+def test_a_big_memory_takes_half_and_answers_the_same(book, monkeypatch):
+    rng = np.random.default_rng(1)
+    for k in range(5):
+        put(book.old, f"A/{k}.jpg", [1, *rng.random(3) * .5], (PECARI, JABALI)[k % 2], when=f"2026-01-0{k + 1}T10:00:00")
+    full = [(x["nombre_cientifico"], x["distancia"]) for x in parecidos.find(book.tax, book.new, "C/x.jpg")]
+    parecidos.release()
+    monkeypatch.setattr(parecidos, "FAST_MB", 0)
+    half = [(x["nombre_cientifico"], x["distancia"]) for x in parecidos.find(book.tax, book.new, "C/x.jpg")]
+    assert parecidos.book(book.tax).matrix.dtype == np.float16 and full
+    assert [s for s, _ in half] == [s for s, _ in full] and [d for _, d in half] == pytest.approx([d for _, d in full], abs=.002)
 
 
 def test_it_can_be_measured_without_processing_again(book):
@@ -113,16 +136,24 @@ def test_the_screen_gets_suggestions_and_notes_if_they_were_right(env):  # noqa:
     assert t["etiqueta"] == TATABRO and env.http.get("/api/species/similar/foto", params={"ref": t["foto"]}).status_code == 200
     assert env.http.get("/api/species/similar/foto", params={"ref": 9999}).status_code == 404
 
-    def decide(c, label, action="corregir", origin="parecido"):
-        r = env.http.post("/api/species/decision", json={"data_folder": str(env.data), "id": c, "action": action, "reviewer": "Ana", "label": label, "origin": origin})
+    def decide(c, label, action="corregir", origin="parecido", seen=(TATABRO,)):
+        r = env.http.post("/api/species/decision", json={"data_folder": str(env.data), "id": c, "action": action, "reviewer": "Ana", "label": label, "origin": origin,
+                                                              "suggested": seen if seen is None else list(seen)})
         assert r.status_code == 200, r.text
     decide(items[0]["id"], TATABRO)
     decide(items[1]["id"], JABALI)
     decide(items[2]["id"], TATABRO, origin="confirmacion_rapida")                            # no se anota: ahi no se sugirio nada
     row, = parecidos.record()
     assert (row["recortes"], row["con_sugerencia"], row["primera"], row["alguna"]) == (2, 2, 1, 1)
+    decide(items[1]["id"], TATABRO, seen=None)                                                # corrige algo ya verificado: vale lo que vio la primera vez
+    assert parecidos.record()[0]["primera"] == 2
     decide(items[0]["id"], None, action="reabrir")
     assert parecidos.record()[0]["recortes"] == 1
+    decide(items[0]["id"], TATABRO, seen=[])                                                 # decidio antes de que saliera, o estaba oculta
+    row, = parecidos.record()
+    assert (row["recortes"], row["con_sugerencia"], row["primera"]) == (2, 1, 1)
+    decide(items[2]["id"], TATABRO, seen=None)                                               # no se sabe que vio: no se anota
+    assert parecidos.record()[0]["recortes"] == 2
 
 
 def test_the_agent_gets_the_clue_only_when_it_is_on_and_it_ends_as_a_proposal(env, go):  # noqa: F811

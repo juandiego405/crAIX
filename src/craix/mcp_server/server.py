@@ -384,6 +384,13 @@ async def query_campaign_data(fuente: str, columnas: list[str] | None = None, fi
                        calculos=dump(calculos), ordenar_por=ordenar_por, descendente=descendente, limite=limite)
 
 
+@tool(READ)
+async def get_behavior_results(especie: str = "") -> list:
+    """Que hacen los animales en los videos (come, busca en el suelo, lleva algo, con cria…), segun el analisis ya hecho en Resumen → Analizar
+    comportamiento. Solo texto: use esto antes que abrir videos. especie filtra por nombre. Lo «sugerido» aun no lo confirma una persona."""
+    return await _call("get_behavior_results", especie=especie)
+
+
 @tool(WRITE)
 async def create_document(titulo: str, partes: list[Part], ctx: Context,
                           formato: Literal["xlsx", "docx", "pdf", "html", "csv"] = "xlsx") -> list:
@@ -667,7 +674,8 @@ async def set_camera_locations(ctx: Context, ubicaciones: list[Location] | None 
                                sistema: Literal["4326", "9377", "32618", "3116"] = "4326", adjunto: str | None = None,
                                justificacion: str = "") -> list:
     """Pone la ubicacion de las camaras: coordenada, lugar y fechas, de una o de muchas a la vez, con lo que diga la persona o con un
-    Excel/CSV que adjunto (`adjunto`). 4326 = latitud/longitud; 9377 = Origen Nacional. Queda para que la persona la apruebe."""
+    Excel/CSV que adjunto (`adjunto`). 4326 = latitud/longitud; 9377 = Origen Nacional. Queda para que la persona la apruebe.
+    Si las coordenadas no son de campo (al azar, de prueba), empiece `sitio` con «SIMULADA»: asi el mapa de los informes lo advierte."""
     return await _call("set_camera_locations", ctx, ubicaciones=[u.model_dump(exclude_none=True) for u in ubicaciones or []], sistema=sistema,
                        adjunto=adjunto, justificacion=justificacion)
 

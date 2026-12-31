@@ -1,0 +1,77 @@
+"""Rutas de «Analizar comportamiento» (pestaña Resumen). Solo las usa la pagina de crAIX: unas gastan dinero y otra descarga 3,4 GB."""
+
+from __future__ import annotations
+
+from fastapi import APIRouter, Depends, HTTPException
+from fastapi.responses import Response
+from pydantic import BaseModel
+
+from ..chat.providers import ProviderError
+from ..review.service import ReviewError
+from .servicio import Behavior
+
+
+class Ask(BaseModel):
+    carpeta: str = ""
+    opcion: str = ""
+    modelo: str = ""
+    ids: list[str] | None = None
+
+
+class Decision(BaseModel):
+    carpeta: str
+    id: str
+    persona: str = ""
+    conductas: list[str] | None = None
+
+
+def install(app, svc, guard) -> Behavior:
+    b = svc.behavior = Behavior(svc)
+    router = APIRouter(prefix="/api/comportamiento", dependencies=[Depends(guard)])
+
+    def run(fn):
+        try:
+            return {"datos": fn()}
+        except (ReviewError, ProviderError, OSError, ValueError, RuntimeError) as exc:
+            raise HTTPException(400, str(exc))
+
+    @router.get("/opciones")
+    def options(carpeta: str):
+        return run(lambda: b.options(carpeta))
+
+    @router.get("/avance")
+    def progress(carpeta: str):
+        return run(lambda: b.progress(carpeta))
+
+    @router.get("/resultados")
+    def results(carpeta: str):
+        return run(lambda: b.results(carpeta))
+
+    @router.post("/iniciar")
+    def start(a: Ask):
+        return run(lambda: b.start(a.carpeta, a.opcion, a.modelo, a.ids))
+
+    @router.post("/detener")
+    def stop():
+        return run(b.stop)
+
+    @router.post("/descargar")
+    def download():
+        return run(b.files.download)
+
+    @router.post("/descargar/detener")
+    def cancel():
+        return run(b.files.cancel)
+
+    @router.post("/decidir")
+    def decide(d: Decision):
+        return run(lambda: b.decide(d.carpeta, d.id, d.persona, d.conductas))
+
+    @router.get("/tabla.csv")
+    def table(carpeta: str):
+        text = run(lambda: b.table(carpeta))["datos"]
+        return Response(text.encode("utf-8"), media_type="text/csv; charset=utf-8",
+                        headers={"Content-Disposition": 'attachment; filename="comportamiento.csv"'})
+
+    app.include_router(router)
+    return b

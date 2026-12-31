@@ -462,7 +462,7 @@ function stopPolling() {
 }
 
 // Sin cuadro que mostrar (antes de procesar o al terminar el flujo): la portada con el paujil, nunca una imagen rota.
-function hideProcessHeroes() { $("viewerEmpty").hidden = true; $("viewerDone").hidden = true; }
+function hideProcessHeroes() { document.querySelector("#viewProcess .progress").hidden = false; $("viewerEmpty").hidden = true; $("viewerDone").hidden = true; }
 function showProcessHero() {
   const live = $("liveFrame");
   live.hidden = true;
@@ -472,6 +472,7 @@ function showProcessHero() {
   // queden cámaras sin tocar: la portada lo indica en su nota. Antes exigía el lote completo y no aparecía.
   const done = !!(st && (st.done || st.tanda_terminada) && !running);
   const box = $("viewerDone");
+  document.querySelector("#viewProcess .progress").hidden = $("kFiles").textContent === "0/0";      // «0 %» junto a «Detección terminada» confunde
   $("viewerEmpty").hidden = done;
   box.hidden = !done;
   const badge = $("statusBadge");
@@ -500,7 +501,7 @@ function showProcessHero() {
       stats: [[fmtN(st.processed), "archivos procesados"], [fmtN(st.with_animals), "con animales"],
               [fmtN(st.cameras), st.cameras === 1 ? "cámara" : "cámaras"]],
       button: heroGo("Continuar a Revisar →", "viewReview"),
-      note: left ? `ⓘ Hay ${left} cámara${left === 1 ? "" : "s"} sin procesar: márcala${left === 1 ? "" : "s"} a la izquierda si quieres incluirla${left === 1 ? "" : "s"}.` : "",
+      note: left ? `ⓘ Hay ${left} cámara${left === 1 ? "" : "s"} sin procesar: márcala${left === 1 ? "" : "s"} a la izquierda si quiere incluirla${left === 1 ? "" : "s"}.` : "",
     });
   } else {
     const tip = $("viewerEmpty").querySelector(".hero-tip");
@@ -907,7 +908,7 @@ function renderReviewHero(force = false) {
     media.innerHTML = heroHTML({
       done: "Revisión completa",
       title: "¿Continuamos con la identificación de especies?",
-      lead: `Confirmaste los <b>${fmtN(all.length)}</b> archivos que separó MegaDetector.`
+      lead: `Usted confirmó los <b>${fmtN(all.length)}</b> archivos que separó MegaDetector.`
         + (running ? " El procesamiento sigue: si llegan archivos nuevos aparecerán en la lista." : ""),
       stats: [[fmtN(withA), "con animales"], [fmtN(ap), ap === 1 ? "aprobado" : "aprobados"], [fmtN(co), co === 1 ? "corregido" : "corregidos"]],
       // el boton siempre esta: la revision completa es justo lo que habilita la etapa siguiente
@@ -924,8 +925,8 @@ function renderReviewHero(force = false) {
   } else {
     media.innerHTML = heroHTML({
       title: "Revisión humana",
-      lead: "Confirma lo que separó MegaDetector antes de identificar las especies.",
-      steps: [["Elige un archivo de la lista", "O recórrelos con las flechas del teclado."],
+      lead: "Confirme lo que separó MegaDetector antes de identificar las especies.",
+      steps: [["Elija un archivo de la lista", "O recórralos con las flechas del teclado."],
               ["Aprueba o corrige", "<b>A</b> aprueba; <b>M</b> lo pasa a con o sin animales."],
               ["Confirma el conteo", "Cuántos individuos se ven a la vez en el video."]],
     });
@@ -949,6 +950,7 @@ function showView(view, force = false) {
   }
   // Al pasar de Procesar a Revisar se abre directo en «Con animales», que es lo que hay que confirmar.
   if (view === "viewReview" && currentView === "viewProcess") setReviewCat("con_animales", false);
+  if (view !== currentView) window.scrollTo(0, 0);        // en ventanas pequeñas la página se desplaza: cada pestaña empieza arriba
   currentView = view;
   store.set("craix.view", view);
   document.querySelectorAll(".tab").forEach((t) => t.classList.toggle("active", t.dataset.view === view));
@@ -1108,7 +1110,7 @@ function fillCameraFilter() {
   const sel = $("cameraFilter");
   const current = sel.value;
   const cams = [...new Set(rv.items.map((i) => i.camera))];
-  sel.innerHTML = `<option value="">Todas las cámaras</option>` + cams.map((c) => `<option>${c}</option>`).join("");
+  sel.innerHTML = `<option value="">Cámaras</option>` + cams.map((c) => `<option>${c}</option>`).join("");
   if (cams.includes(current)) sel.value = current;
 }
 
@@ -2059,4 +2061,4 @@ async function redoLast() {
 $("redoBtn").addEventListener("click", (e) => { redoLast(); e.currentTarget.blur(); });
 $("reviewerInput").addEventListener("change", refreshUndo);
 
-init();  // al final: todas las funciones y variables ya estan definidas
+document.addEventListener("DOMContentLoaded", init);  // con todas las pestañas ya cargadas: si no, la que se retoma podía quedar vacía

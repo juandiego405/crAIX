@@ -28,12 +28,12 @@
   grip.addEventListener("pointerup", redraw);
   grip.addEventListener("keydown", (e) => { const d = { ArrowLeft: 24, ArrowRight: -24 }[e.key]; if (d) { size(fit() + d); redraw(); e.preventDefault(); } });
   window.addEventListener("resize", fit);
-  const toggle = (review) => {
+  const toggle = (review, set) => {
     if (!frame) {
       told = input.value.trim();
       frame = document.createElement("iframe");
       frame.title = "Agente";
-      frame.src = "/chat?carpeta=" + encodeURIComponent(input.value.trim()) + (review ? "&revisar=1" : "");
+      frame.src = "/chat?carpeta=" + encodeURIComponent(input.value.trim()) + (review ? "&revisar=1" : "") + (set ? "&ajustes=1" : "");
       dock.append(frame);
     }
     dock.hidden = !dock.hidden;
@@ -44,12 +44,13 @@
   };
   btn.addEventListener("click", () => toggle(false));
   /* Abre el panel directamente en las decisiones pendientes. */
-  window.craixAgente = { abierto: () => !dock.hidden, revisar: () => { const had = !!frame; if (dock.hidden) toggle(true); if (had) frame.contentWindow.postMessage({ craix: "revisar" }, location.origin); } };
+  window.craixAgente = { ajustes: () => { const had = !!frame; if (dock.hidden) toggle(false, true); if (had) frame.contentWindow.postMessage({ craix: "ajustes" }, location.origin); }, abierto: () => !dock.hidden, revisar: () => { const had = !!frame; if (dock.hidden) toggle(true); if (had) frame.contentWindow.postMessage({ craix: "revisar" }, location.origin); } };
   window.addEventListener("message", (e) => {
     if (e.origin === location.origin && e.data && e.data.craix === "cerrar" && !dock.hidden) { toggle(false); btn.focus(); }
   });
   window.addEventListener("message", (e) => {          // la persona escribió en el chat la dirección de otra campaña
     if (e.origin !== location.origin || !e.data || e.data.craix !== "abrir" || !e.data.carpeta) return;
+    if (String(e.data.carpeta) === input.value.trim()) { told = input.value.trim(); return; }      // ya está abierta: no se pierde lo que mira
     input.value = told = String(e.data.carpeta); showView("viewProcess", true); scan();
   });
   window.addEventListener("message", (e) => {          // un paso del recorrido abre su pestaña, si ya está habilitada

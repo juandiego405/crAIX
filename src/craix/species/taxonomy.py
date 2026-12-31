@@ -380,6 +380,13 @@ def delete_custom_species(tax: Taxonomy, uuid: str) -> dict:
     return row
 
 
+def blank_of(top5: dict) -> float:
+    """Cuanto cree SpeciesNet que en el recorte no hay un animal. Las campañas anteriores lo traen entre las 5 opciones."""
+    if "en_blanco" in top5:
+        return float(top5["en_blanco"])
+    return sum(float(s) for c, s in zip(top5["clases"], top5["puntajes"]) if uuid_of(c) == BLANK)
+
+
 def combine(taxonomy: Taxonomy, classes: list[str], scores: list[float], country: str | None,
             threshold: float) -> tuple[str, float, str]:
     """
@@ -393,6 +400,11 @@ def combine(taxonomy: Taxonomy, classes: list[str], scores: list[float], country
     """
     # las 5 clases guardadas pueden venir de una versión anterior de la taxonomía: se leen por UUID con la vigente
     classes = [(taxonomy.taxon(c) or Taxon.parse(c)).label for c in classes]
+    # Es un animal confirmado: «en blanco» no compite. Lo que pesaba se reparte entre las demas opciones.
+    kept = [(c, float(s)) for c, s in zip(classes, scores) if uuid_of(c) not in NOT_ANIMAL - {HUMAN}]
+    if kept and len(kept) < len(classes):
+        rest = max(1.0 - sum(float(s) for c, s in zip(classes, scores) if uuid_of(c) in NOT_ANIMAL - {HUMAN}), 1e-6)
+        classes, scores = [c for c, _ in kept], [min(1.0, s / rest) for _, s in kept]
     top, top_score = classes[0], float(scores[0])
     if uuid_of(top) not in NOT_ANIMAL - {HUMAN} and top_score >= threshold:
         if not taxonomy.geofenced(top, country):

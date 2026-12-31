@@ -620,6 +620,7 @@ def install(app, svc, local_hosts: set[str]) -> Chat:
                        request.headers.get("x-craix-pase") or request.query_params.get("pase", "")):
             raise HTTPException(403, "Esta página quedó desactualizada. Recárguela con F5.")
 
+    chat.guard = guard                  # tambien protege las demas rutas que gastan (comportamiento)
     router = APIRouter(prefix="/api/agent/chat", dependencies=[Depends(guard)])
 
     def run(fn):

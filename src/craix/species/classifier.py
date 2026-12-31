@@ -16,6 +16,7 @@ from PIL import Image
 
 from ..logging_setup import get_logger
 from ..modelos import check, companions, label_order
+from .taxonomy import HUMAN, NOT_ANIMAL, uuid_of
 
 logger = get_logger(__name__)
 
@@ -24,6 +25,8 @@ EMBEDDING = "SpeciesNet/efficientnetv2-m/avg_pool/Mean_Squeeze__3825"       # 12
 
 
 class SpeciesClassifier:
+    _nothing: np.ndarray | None = None               # que etiquetas no son un animal
+
     def __init__(self, model_dir: Path, info: dict, force_cpu: bool = False, allowed=()):
         import torch
         try:
@@ -51,13 +54,19 @@ class SpeciesClassifier:
 
     @staticmethod
     def preprocess(path: Path) -> np.ndarray | None:
-        import torch
-        import torchvision.transforms.functional as F
         try:
             img = Image.open(path).convert("RGB")
         except Exception as exc:
             logger.warning(f"No se pudo leer el recorte {path.name}: {exc}")
             return None
+        return SpeciesClassifier.prepare(img)
+
+    @staticmethod
+    def prepare(img) -> np.ndarray:
+        """`img`: imagen RGB, de PIL o en arreglo."""
+        import torch
+        import torchvision.transforms.functional as F
+        img = Image.fromarray(img) if isinstance(img, np.ndarray) else img
         x = F.convert_image_dtype(F.pil_to_tensor(img), torch.float32)
         x = F.resize(x, [IMG_SIZE, IMG_SIZE], antialias=False)
         x = F.convert_image_dtype(x, torch.uint8).permute(1, 2, 0).numpy()
@@ -67,9 +76,36 @@ class SpeciesClassifier:
         """Top 5 (etiquetas, probabilidades) de cada recorte."""
         return self.predict_full(arrays)[0]
 
+    def predict_views(self, groups: list[list[np.ndarray]], batch: int = 16) -> tuple[list[dict], np.ndarray | None]:
+        """Un resultado por animal, con el promedio de todas sus vistas. La primera es el recorte guardado: de ella sale el embedding. Los
+        recortes ya los confirmo una persona como animal: «en blanco» y «vehiculo» no compiten, y `en_blanco` dice cuanto pesaban."""
+        flat, probs, vectors = [a for g in groups for a in g], [], []
+        for i in range(0, len(flat), batch):
+            p, v = self._run(flat[i:i + batch])
+            probs.append(p)
+            vectors.append(v)
+        p = np.concatenate(probs)
+        starts = np.cumsum([0] + [len(g) for g in groups])
+        if self._nothing is None:
+            self._nothing = np.array([uuid_of(x) in NOT_ANIMAL - {HUMAN} for x in self.labels])
+        out = []
+        for a, b in zip(starts[:-1], starts[1:]):
+            q = p[a:b].mean(0).astype("f8")
+            blank = float(q[self._nothing].sum())
+            q[self._nothing] = 0
+            q /= max(q.sum(), 1e-9)
+            top = np.argsort(-q)[:5]
+            out.append({"clases": [self.labels[i] for i in top], "puntajes": [round(float(q[i]), 6) for i in top], "en_blanco": round(blank, 4), "vistas": int(b - a)})
+        return out, None if vectors[0] is None else np.concatenate(vectors)[starts[:-1]]
+
     def predict_full(self, arrays: list[np.ndarray]) -> tuple[list[tuple[list[str], list[float]]], np.ndarray | None]:
         """El top 5 y, de la misma pasada, el embedding que lee la capa final (None si el modelo no tiene esa capa). El gancho solo
         copia ese valor: la prediccion es la misma."""
+        probs, vectors = self._run(arrays)
+        scores, idx = self.torch.topk(self.torch.from_numpy(probs), k=5, dim=-1)
+        return [([self.labels[i] for i in row_i], [round(float(s), 6) for s in row_s]) for row_s, row_i in zip(scores.numpy(), idx.numpy())], vectors
+
+    def _run(self, arrays: list[np.ndarray]) -> tuple[np.ndarray, np.ndarray | None]:
         torch, seen = self.torch, []
         batch = torch.from_numpy(np.stack(arrays, axis=0)).to(self.device)
         layer = dict(self.model.named_modules()).get(EMBEDDING)
@@ -82,6 +118,4 @@ class SpeciesClassifier:
                 hook.remove()
         if probs.shape[-1] != len(self.labels):          # corridas una fila, todas las especies saldrian con otro nombre
             raise RuntimeError(f"Las etiquetas de SpeciesNet no son las de este modelo: {len(self.labels)} nombres para {probs.shape[-1]} especies.")
-        scores, idx = torch.topk(probs, k=5, dim=-1)
-        return ([([self.labels[i] for i in row_i], [round(float(s), 6) for s in row_s])
-                 for row_s, row_i in zip(scores.numpy(), idx.numpy())], seen[0] if seen else None)
+        return probs.numpy(), seen[0] if seen else None

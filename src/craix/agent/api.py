@@ -148,7 +148,8 @@ class AgentService(SimpleNamespace):
 
     def busy(self) -> bool:
         chat = getattr(self, "chat", None)
-        return self.orch.busy() or bool(chat and chat.busy())
+        behavior = getattr(self, "behavior", None)
+        return self.orch.busy() or bool(chat and chat.busy()) or bool(behavior and behavior.busy())
 
     def campaign_report(self, folder: Path, agent: dict, fmt: str = "xlsx") -> dict:
         author = AI_PREFIX + (agent.get("modelo") or "agente")
@@ -534,6 +535,8 @@ class AgentOps:
     def _view(self, folder, p, images=True):
         st, p = AgentStore(folder), acciones.masked(p)
         out = {"datos": {k: v for k, v in p.items() if k != "huella"}}
+        if p["tipo"] == "accion" and p["estado"] == "pendiente":     # la conversacion pudo empezar en otra campaña
+            out["datos"] |= {"campana": folder.name, "para_aprobar": f"Diga que es en la campaña «{folder.name}» y que la aprueba en este panel del agente, en el botón «Decisiones» o «Ver» al final del chat. Sin enlaces."}
         if images:
             keys = [k for k in p["evidencia"] if not (k.startswith("recorte") and "comparacion" in p["evidencia"])]
             out["imagenes"] = []
@@ -746,6 +749,9 @@ class AgentOps:
                             descendente=False, limite=50):
         return reports.answer(self.s, folder, dict(fuente=fuente, columnas=columnas, filtros=filtros, agrupar_por=agrupar_por, calculos=calculos,
                                                    ordenar_por=ordenar_por, descendente=descendente, limite=limite))
+
+    def get_behavior_results(self, folder, especie=""):
+        return self.s.behavior.brief(folder, especie)
 
     def create_document(self, folder, titulo, partes, formato="xlsx", agente=None):
         self.s.policy.require("propuesta", "Crear archivos")
@@ -1057,5 +1063,7 @@ def install(app, settings, *, jobs, stage3, engine, folders, review, species, ec
         return HTMLResponse(html.read_text(encoding="utf-8"), headers={"Cache-Control": "no-cache"})
 
     from ..chat.service import install as install_chat
-    install_chat(app, svc, LOCAL_HOSTS)
+    chat = install_chat(app, svc, LOCAL_HOSTS)
+    from ..comportamiento.api import install as install_behavior
+    install_behavior(app, svc, chat.guard)
     return svc

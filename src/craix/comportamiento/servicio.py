@@ -1,0 +1,394 @@
+"""
+Recorre los videos con especie confirmada y guarda una sugerencia de comportamiento por video, en este equipo o con la IA que la persona elija.
+
+Lo que se guarda (_craix_agente/comportamiento.json) es una sugerencia hasta que una persona la confirma, y queda al terminar cada video: si se
+detiene, la proxima vez sigue con lo que falta. El procesamiento de crAIX tiene prioridad: si empieza, el motor local se cierra y espera.
+"""
+
+from __future__ import annotations
+
+import csv
+import io
+import json
+import logging
+import queue
+import threading
+import time
+import uuid
+from pathlib import Path
+
+from ..agent.policy import AI_PREFIX, AgentError, _config_dir
+from ..agent.store import AgentStore, now
+from ..chat import consumo
+from ..chat.providers import CLAUDE_MODELS, Cancelled, ProviderError
+from ..review.service import ReviewError
+from . import analisis as A
+from . import motor as M
+
+log = logging.getLogger("craix.comportamiento")
+TABLE = "comportamiento"
+CLOUD = ("claude", "chatgpt")
+# Primera estimacion por video, hasta tener las cifras de este equipo: local, medida con una RTX 5060 de portatil; nube, por el tamaño de las imagenes.
+FIRST = {"local": {"s": 7.5, "tokens": 0, "entrada": 0, "salida": 0}, "nube": {"s": 3.0, "tokens": 8300, "entrada": 7800, "salida": 500}}
+OPEN_S = 25
+_lock = threading.Lock()
+
+
+class _Skip(Exception):
+    """Ese video no se puede analizar; los demas siguen."""
+
+
+def _pace_file() -> Path:
+    return _config_dir() / "comportamiento.json"
+
+
+def _pace() -> dict:
+    try:
+        d = json.loads(_pace_file().read_text(encoding="utf-8"))
+        return d if isinstance(d, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _learn(key: str, n: int, seconds: float, tokens_in: int, tokens_out: int) -> None:
+    """Ritmo real de este equipo: con el se calculan las proximas estimaciones. Pesa mas lo reciente."""
+    if n < 3:
+        return
+    try:
+        with _lock:
+            d = _pace()
+            new, old = {"s": seconds / n, "entrada": tokens_in / n, "salida": tokens_out / n}, d.get(key)
+            if old:
+                new = {k: 0.4 * old.get(k, v) + 0.6 * v for k, v in new.items()}
+            d[key] = {**{k: round(v, 2) for k, v in new.items()}, "n": (old or {}).get("n", 0) + n}
+            _pace_file().parent.mkdir(parents=True, exist_ok=True)
+            tmp = _pace_file().with_suffix(".tmp")
+            tmp.write_text(json.dumps(d), encoding="utf-8")
+            tmp.replace(_pace_file())
+    except OSError as exc:
+        log.warning(f"No se guardó el ritmo del análisis: {exc}")
+
+
+def confirmed(f: dict) -> bool:
+    """Todas las especies del video las decidio una persona (lo que acepto la IA no basta)."""
+    return all(a["status"] in ("aceptado", "corregido") and a["species"] and not str(a["reviewer"] or "").startswith(AI_PREFIX) for a in f["animals"])
+
+
+def _wild(f: dict) -> bool:
+    """Nada de personas ni de archivos en blanco."""
+    return bool(A.species(f)) and not any((t.get("genero") or "").lower() == "homo" or t.get("nivel") in ("ninguno", None) for t in A.species(f))
+
+
+class Behavior:
+    def __init__(self, svc):
+        self.svc = svc
+        self.files = M.Files()
+        self.engine = M.Engine(self.files)
+        self.run: dict | None = None
+        self.thread: threading.Thread | None = None
+        self.halt = threading.Event()
+        self._start = threading.Lock()
+
+    # ------------------------------------------------------------------ que hay
+    def running(self) -> bool:
+        return bool(self.thread and self.thread.is_alive())
+
+    def busy(self) -> bool:
+        return self.running() or self.files.busy()
+
+    def local(self) -> bool:
+        return self.running() and self.run["opcion"] == "local"
+
+    def processing(self) -> bool:
+        return self.svc.jobs.is_running() or self.svc.stage3.is_running() or self.svc.orch.busy()
+
+    def _videos(self, folder: Path) -> tuple[list[dict], int, int]:
+        """(se pueden analizar, videos que esperan a que una persona confirme la especie, fotos)"""
+        files = [f for f in self.svc.species.summary(folder)["files"] if not all(a["status"] == "sin_identificar" for a in f["animals"])]
+        videos = [f for f in files if f["kind"] == "video"]
+        ok = [f for f in videos if confirmed(f)]
+        return [f for f in ok if _wild(f)], len(videos) - len(ok), len(files) - len(videos)
+
+    def options(self, folder: str) -> dict:
+        """Todo lo que la pantalla necesita para elegir. No consulta a ninguna IA."""
+        folder = self.svc.policy.folder(folder)
+        ready, waiting, photos = self._videos(folder)
+        done = AgentStore(folder).table(TABLE)
+        todo = [f["id"] for f in ready if (done.get(f["id"]) or {}).get("firma") != A.signature(f)]
+        pace, gpu = _pace(), M.gpu()
+        st = self.svc.chat.status(False)
+        by = {p["id"]: p for p in st["proveedores"]}
+
+        def each(key: str, kind: str) -> dict:
+            p = {**FIRST[kind], **pace.get(key, {})}
+            return {"s": p["s"], "tokens": round(p["entrada"] + p["salida"]) if kind == "nube" else 0, "medido": key in pace,
+                    "entrada": p["entrada"], "salida": p["salida"]}
+        local = {"id": "local", "listo": self.files.ready(), "motor": self.files.state(), "gpu": gpu, "abrir_s": OPEN_S, "modelo": M.MODEL,
+                 "video": each("local", "local") if gpu or "local" in pace else None,
+                 "memoria": round(M.free_ram(), 1), "memoria_minima": M.RAM_START}
+        cost = lambda m, e: round((e["entrada"] * m["usd_entrada"] + e["salida"] * m["usd_salida"]) / 1e6, 5)            # noqa: E731
+        claude = [{"id": m["id"], "nombre": m["nombre"], "video": (e := each("claude|" + m["id"], "nube")), "usd": cost(m, e)} for m in by["claude"]["modelos"]]
+        gpt = []
+        if by["chatgpt"].get("sesion"):
+            found = by["chatgpt"]["modelos"]
+            if not found:
+                try:
+                    from ..chat import chatgpt
+                    found = self.svc.chat._prefer(chatgpt.ACCOUNT.models())
+                except (ProviderError, OSError, ValueError):
+                    found = []
+            gpt = [{"id": m["id"], "nombre": m["nombre"], "video": each("chatgpt|" + m["id"], "nube"), "preferido": m.get("preferido", False)}
+                   for m in found if m.get("vision", True)]
+        limit = float(st["limite_usd"] or 0)
+        return {"pendientes": todo, "analizados": len(ready) - len(todo), "sin_confirmar": waiting, "fotos": photos,
+                "opciones": [local, {"id": "claude", "listo": bool(by["claude"]["clave"]), "modelos": claude, "limite_usd": limit},
+                             {"id": "chatgpt", "listo": bool(gpt), "sesion": bool(by["chatgpt"].get("sesion")), "modelos": gpt}]}
+
+    def progress(self, folder: str) -> dict:
+        """Liviano: la pantalla lo consulta mientras algo corre."""
+        run = self.run if self.run and self.run["carpeta"] == str(self.svc.policy.folder(folder)) else None
+        return {"corrida": run, "corriendo": self.running(), "motor": self.files.state()}
+
+    def results(self, folder: str) -> dict:
+        folder = self.svc.policy.folder(folder)
+        return {"videos": {k: {x: y for x, y in v.items() if x != "firma"} for k, v in AgentStore(folder).table(TABLE).items()},
+                "nombres": A.NAMES, "importantes": A.KEY}
+
+    # ------------------------------------------------------------------ analizar
+    def start(self, folder: str, option: str, model: str = "", ids: list[str] | None = None) -> dict:
+        folder = self.svc.policy.folder(folder)
+        if option not in ("local", *CLOUD):
+            raise AgentError("Elija con qué analizar.")
+        with self._start:
+            if self.running():
+                raise AgentError("Ya hay un análisis en curso.")
+            if option == "local":
+                if not self.files.ready():
+                    raise AgentError("Primero descargue el análisis en este equipo.")
+                if self.processing():
+                    raise AgentError("crAIX está procesando y usa la tarjeta gráfica. Inicie el análisis cuando termine.")
+                model = M.MODEL
+            else:
+                self.svc.policy.require("propuesta", "Analizar con una IA en la nube")
+                who = next(p for p in self.svc.chat.status(False)["proveedores"] if p["id"] == option)
+                if not (who["clave"] if option == "claude" else who.get("sesion")):
+                    raise AgentError(f"Primero conecte {'Claude' if option == 'claude' else 'ChatGPT'} en los ajustes del agente.")
+                model = model or self.svc.chat._default_model(option)
+                if option == "claude" and model not in CLAUDE_MODELS:
+                    raise AgentError("Ese modelo de Claude no está disponible.")
+                self.svc.chat._provider(option, model, [], A.SYSTEM)                        # lo que falle, aqui y no a mitad de camino
+            ready, _, _ = self._videos(folder)
+            done = AgentStore(folder).table(TABLE)
+            if ids is None:
+                todo = [f for f in ready if (done.get(f["id"]) or {}).get("firma") != A.signature(f)]
+            else:
+                want = set(ids)
+                todo = [f for f in ready if f["id"] in want]                                # pedido a proposito: se vuelve a mirar
+            if not todo:
+                raise AgentError("No hay videos por analizar. Se analizan los que tienen la especie confirmada por una persona.")
+            self.halt.clear()
+            self.run = {"id": uuid.uuid4().hex[:8], "carpeta": str(folder), "opcion": option, "modelo": model, "estado": "en_curso",
+                        "titulo": "Abriendo el análisis" if option == "local" else "Preparando", "total": len(todo), "hechos": 0, "omitidos": 0,
+                        "importantes": 0, "tokens": 0, "usd": 0.0, "faltan_s": None, "mensaje": ""}
+            self.thread = threading.Thread(target=self._work, args=(folder, self.run, todo), name="craix-comportamiento", daemon=True)
+            self.thread.start()
+        return self.run
+
+    def stop(self) -> None:
+        self.halt.set()
+
+    def _work(self, folder: Path, run: dict, todo: list[dict]) -> None:
+        t = {"s": 0.0, "in": 0, "out": 0}
+        try:
+            (self._local if run["opcion"] == "local" else self._cloud)(folder, run, todo, t)
+            run["estado"] = "terminado"
+            if run["omitidos"]:
+                run["mensaje"] = f"{run['omitidos']} video(s) no se pudieron analizar."
+        except (M.Stopped, Cancelled):
+            run["estado"], run["mensaje"] = "detenido", "Detenido. Lo ya analizado se conserva."
+        except (M.EngineError, ProviderError, ReviewError, OSError) as exc:
+            run["estado"], run["mensaje"] = "error", str(exc)
+        except Exception as exc:                         # noqa: BLE001 - la persona debe ver que fallo
+            log.exception("Falló el análisis de comportamiento")
+            run["estado"], run["mensaje"] = "error", f"Error inesperado: {exc}"
+        finally:
+            self.engine.stop()
+            run["titulo"], run["faltan_s"] = "", None
+            _learn("local" if run["opcion"] == "local" else f"{run['opcion']}|{run['modelo']}", run["hechos"], t["s"], t["in"], t["out"])
+            try:
+                AgentStore(folder).log("comportamiento", run["modelo"], **{k: run[k] for k in ("estado", "hechos", "omitidos", "tokens", "usd", "mensaje")})
+            except OSError as exc:
+                log.warning(f"No se anotó el análisis en la bitácora: {exc}")
+
+    def _done(self, folder: Path, run: dict, f: dict, said: dict, t: dict, took: float) -> None:
+        r = A.result(f, said)
+        AgentStore(folder).update_table(TABLE, {f["id"]: {
+            **r, "especie": ", ".join(x["nombre_comun"] or x["nombre_cientifico"] for x in A.species(f)), "estado": "sugerido", "modelo": run["modelo"],
+            "proveedor": run["opcion"], "fecha": now()}})
+        run["hechos"] += 1
+        run["importantes"] += any(k in r["conductas"] for k in A.KEY)
+        t["s"] += took
+        run["faltan_s"] = round(t["s"] / run["hechos"] * (run["total"] - run["hechos"] - run["omitidos"]))
+
+    def _skip(self, run: dict, f: dict, exc: Exception) -> None:
+        run["omitidos"] += 1
+        log.warning(f"Comportamiento: se omitió {f['id']}: {exc}")
+
+    # ---- en este equipo
+    def _local(self, folder: Path, run: dict, todo: list[dict], t: dict) -> None:
+        cut = lambda: self.halt.is_set() or self.processing()                                                          # noqa: E731
+        todo, broke = list(todo), 0
+        while todo:
+            if self.halt.is_set():
+                raise M.Stopped
+            if self.processing():                        # MegaDetector y SpeciesNet tienen prioridad en la tarjeta grafica
+                self.engine.stop()
+                run["titulo"] = "En pausa: crAIX está procesando"
+                self.halt.wait(1)
+                continue
+            f = todo[0]
+            try:
+                if not self.engine.alive():
+                    run["titulo"] = "Abriendo el análisis"
+                    self.svc.jobs.release()
+                    self.engine.start(cut)
+                run["titulo"] = "Mirando los videos"
+                began = time.monotonic()
+                shots = A.images(self.svc.ev, folder, f, cloud=False)
+                text, tokens = self.engine.ask(A.question(f), shots, A.SCHEMA, cut)
+                self._done(folder, run, f, A.parse(text), t, time.monotonic() - began)
+                broke = 0
+            except M.Stopped:
+                if self.halt.is_set():
+                    raise
+                continue                                 # empezo un procesamiento: este video se repite despues
+            except (ReviewError, FileNotFoundError, ValueError) as exc:
+                self._skip(run, f, exc)
+            except OSError as exc:
+                broke += 1
+                self.engine.stop()
+                if broke > 2:
+                    raise M.EngineError("El análisis en este equipo falló varias veces seguidas. Pruebe cerrar otros programas o use una IA en la nube.") from exc
+                if broke == 1:
+                    continue                             # el motor se cerro: se abre otra vez y se repite el video
+                self._skip(run, f, exc)
+            todo.pop(0)
+
+    # ---- con una IA en la nube: varios videos a la vez
+    def _cloud(self, folder: Path, run: dict, todo: list[dict], t: dict) -> None:
+        run["titulo"] = "Mirando los videos"
+        limit = float(self.svc.chat.cfg.get("limite_usd") or 0)
+        width = min(len(todo), max(1, int(self.svc.chat.cfg.get("consultas_a_la_vez", 4))))
+        work: queue.Queue = queue.Queue()
+        for f in todo:
+            work.put(f)
+        fail: list[Exception] = []
+        mine = threading.Lock()
+        quit_ = lambda: self.halt.is_set() or bool(fail)                                                               # noqa: E731
+
+        def one(f: dict, wait: bool = True) -> None:
+            began = time.monotonic()
+            ai = self.svc.chat._provider(run["opcion"], run["modelo"], [], A.SYSTEM)
+            ai.user(A.question(f), [("image/jpeg", b) for b in A.images(self.svc.ev, folder, f, cloud=True)])
+            for last in (False, True):
+                said: list[str] = []
+                try:
+                    step = ai.step(said.append, quit_)
+                except ProviderError:                    # quizas fueron muchas a la vez: una sola repeticion, con calma
+                    if not wait or quit_():
+                        raise
+                    self.halt.wait(6)
+                    return one(f, False)
+                with mine:
+                    run["tokens"] += step.tokens_in + step.tokens_out
+                    run["usd"] = round(run["usd"] + step.usd, 4)
+                    t["in"] += step.tokens_in
+                    t["out"] += step.tokens_out
+                consumo.add(run["opcion"], run["modelo"], step)
+                try:
+                    data = A.parse("".join(said))
+                    break
+                except ValueError as exc:
+                    if last:
+                        raise _Skip(str(exc))
+                    ai.user("No es el JSON pedido. Conteste otra vez, solo con el objeto JSON completo.")
+            with mine:
+                self._done(folder, run, f, data, t, (time.monotonic() - began) / width)
+
+        def worker() -> None:
+            while not quit_():
+                try:
+                    f = work.get_nowait()
+                except queue.Empty:
+                    return
+                if limit and run["usd"] >= limit:
+                    fail.append(ProviderError(f"Se llegó al límite de gasto (US$ {limit:g}). Lo ya analizado se conserva; puede subirlo en Ajustes del agente."))
+                    return
+                try:
+                    one(f)
+                except (_Skip, ReviewError, FileNotFoundError, ValueError) as exc:
+                    with mine:
+                        self._skip(run, f, exc)
+                except Exception as exc:                 # noqa: BLE001 - lo informa _work
+                    fail.append(exc)
+        crew = [threading.Thread(target=worker, name=f"craix-comportamiento-{i}", daemon=True) for i in range(width)]
+        for c in crew:
+            c.start()
+        for c in crew:
+            c.join()
+        if self.halt.is_set():
+            raise Cancelled
+        if fail:
+            raise fail[0]
+
+    # ------------------------------------------------------------------ la persona decide
+    def decide(self, folder: str, vid: str, person: str, behaviors: list[str] | None) -> dict:
+        """Confirma lo sugerido o lo corrige (behaviors: lo que la persona deja marcado)."""
+        folder, person = self.svc.policy.folder(folder), (person or "").strip()
+        if not person or person.startswith(AI_PREFIX):
+            raise AgentError("Escriba su nombre para registrar la revisión.")
+        st = AgentStore(folder)
+        with st.lock:
+            r = st.table(TABLE).get(vid)
+            if not r:
+                raise AgentError("Ese video todavía no tiene análisis.")
+            said = r.get("sugeridas") or r["conductas"]
+            keep = [k for k in A.NAMES if k in (r["conductas"] if behaviors is None else behaviors)]
+            r = {**r, "sugeridas": said, "conductas": keep, "estado": "confirmado" if set(keep) == set(said) else "corregido", "persona": person,
+                 "revisado": now()}
+            st.update_table(TABLE, {vid: r})
+        st.log("comportamiento_revisado", person, archivo=vid, estado=r["estado"], conductas=keep)
+        return {k: v for k, v in r.items() if k != "firma"}
+
+    def table(self, folder: str) -> str:
+        """CSV para Excel: una fila por video y una columna por conducta."""
+        folder = self.svc.policy.folder(folder)
+        done = AgentStore(folder).table(TABLE)
+        info = {f["id"]: f for f in self.svc.species.summary(folder)["files"]}
+        safe = lambda v: "'" + v if isinstance(v, str) and v[:1] in "=+-@\t\r" else v                                 # noqa: E731
+        out = io.StringIO()
+        w = csv.writer(out, delimiter=";", lineterminator="\r\n")
+        w.writerow(["Cámara", "Archivo", "Fecha y hora", "Especie", *A.NAMES.values(), "Segundos a la vista", "Descripción de la IA", "Estado", "Revisó", "Modelo"])
+        for k, r in sorted(done.items()):
+            f = info.get(k)
+            if not f:
+                continue
+            w.writerow([safe(x) for x in (f["camera"], f["name"], f["timestamp"] or "", r["especie"], *("sí" if c in r["conductas"] else "no" for c in A.NAMES),
+                        str((r.get("movimiento") or {}).get("segundos", "")).replace(".", ","), r["que_se_ve"], r["estado"], r.get("persona", ""), r["modelo"])])
+        return "\ufeff" + out.getvalue()
+
+    def brief(self, folder: Path, species: str = "") -> dict:
+        """Lo que se le entrega al agente si la persona le pregunta: solo texto, sin imagenes."""
+        done = AgentStore(folder).table(TABLE)
+        rows = [(k, r) for k, r in done.items() if species.strip().lower() in r["especie"].lower()]
+        tally: dict[str, dict] = {}
+        for _, r in rows:
+            e = tally.setdefault(r["especie"], {"videos": 0, "revisados_por_persona": 0, "conductas": {}})
+            e["videos"] += 1
+            e["revisados_por_persona"] += r["estado"] != "sugerido"
+            for c in r["conductas"]:
+                e["conductas"][A.NAMES[c]] = e["conductas"].get(A.NAMES[c], 0) + 1
+        rows.sort(key=lambda x: not any(c in x[1]["conductas"] for c in A.KEY))
+        return {"por_especie": tally, "videos": [{"id": k, "especie": r["especie"], "conductas": [A.NAMES[c] for c in r["conductas"]], "se_ve": r["que_se_ve"],
+                                                  "estado": r["estado"]} for k, r in rows[:40]], "total": len(rows),
+                "nota": "«sugerido» lo propuso una IA y nadie lo ha confirmado: dígalo. Si no hay videos, la persona lo inicia en Resumen → Analizar comportamiento."}

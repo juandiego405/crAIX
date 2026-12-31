@@ -153,7 +153,7 @@ class Mosaics:
     def by_rule(self, item: dict, verified: set[str]) -> bool:
         """Prediccion que se propone aceptar sin gastar una imagen."""
         p, tax = item["prediction"] or {}, self.s.engine.taxonomy()
-        if item["status"] != "pendiente" or p.get("nivel") != "especie" or item["animals_in_file"] != 1 \
+        if item["status"] != "pendiente" or self._blank(item) or p.get("nivel") != "especie" or item["animals_in_file"] != 1 \
                 or (item["score"] or 0) < float(self.cfg["regla_especie"]) or item["source"] != "clasificador":
             return False
         if p.get("nombre_cientifico", "").lower() in {s.lower() for s in self.cfg.get("especies_confusas") or []}:
@@ -297,7 +297,7 @@ class Mosaics:
 
     def _top(self, item: dict) -> list[str]:
         """Las 5 predicciones. Una especie que no vive en el pais se dice por su genero: orienta sin invitar a repetirla."""
-        out = {}
+        out = {"en blanco: no ve un animal": item["blank"]} if item["blank"] >= 0.1 and not any(x["uuid"] == BLANK for x in item["top5"]) else {}
         for x in item["top5"]:
             name = "en blanco: no ve un animal" if x["uuid"] == BLANK else self._name(x) if x["en_pais"] or not x["genero"] \
                 else f"algo parecido a {x['genero'].capitalize()}"
@@ -310,8 +310,7 @@ class Mosaics:
     @staticmethod
     def _blank(i: dict) -> bool:
         """SpeciesNet no ve un animal en ese recorte: se mira aparte, nunca se da por igual a los demas de su evento."""
-        top = (i["top5"] or [{}])[0]
-        return top.get("uuid") == BLANK and top["puntaje"] >= 0.5
+        return i["blank"] >= 0.5
 
     def zone(self, folder: Path) -> str:
         return AgentStore(folder).table("contexto").get("zona") or ""

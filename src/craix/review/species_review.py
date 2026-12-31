@@ -19,7 +19,7 @@ from pathlib import Path
 
 from ..config import Settings
 from ..pipeline.stage3 import SpeciesEngine, norm
-from ..species.taxonomy import Taxon
+from ..species.taxonomy import Taxon, blank_of
 from ..storage import detections_json, rutas
 from ..storage.metadata import media_details
 from .service import ReviewError, ReviewService
@@ -141,6 +141,7 @@ class SpeciesReview:
                     "country": model.get("pais"),
                     "threshold": model.get("umbral"),
                     "top5": top5,
+                    "blank": blank_of(model["top5"]),
                     "status": "pendiente" if not rev else ("aceptado" if rev.get("decision") == "aceptado"
                                                            else "corregido"),
                     "final": final,

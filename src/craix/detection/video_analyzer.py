@@ -8,7 +8,7 @@ Es la misma logica que ya estaba en produccion (Testing_model/scripts/utils/vide
   * se requieren N detecciones de animal para confirmar el video;
   * tras confirmar, se sigue buscando durante un periodo de gracia el mejor ROI
     (score = confianza x area relativa de la caja);
-  * si aparece una persona se detiene el analisis y el video no cuenta como fauna.
+  * si aparece una persona (en dos cuadros) se detiene el analisis; si aun no habia un animal confirmado, no cuenta como fauna.
 Conteo de individuos (video.count_individuals, activo por defecto): en vez de parar tras el periodo de
 gracia se recorre el video completo, se sigue a cada animal entre cuadros (tracking.py) y se guarda el
 mejor recorte de cada uno; el conteo es el maximo de animales vistos a la vez.
@@ -32,7 +32,7 @@ from PIL import Image
 from ..logging_setup import get_logger
 from ..pipeline.rendimiento import Performance
 from .drawing import draw_boxes
-from .megadetector import ANIMAL, Detector
+from .megadetector import ANIMAL, Detector, FrameResult
 from .tracking import Track, Tracker, dedupe, max_simultaneous
 
 logger = get_logger(__name__)
@@ -40,6 +40,7 @@ logger = get_logger(__name__)
 FrameCallback = Callable[[np.ndarray, list[dict], int, int], None]  # frame, detecciones, n_frame, total
 
 
+PERSON_FRAMES = 2          # lo mismo que se le pide a un animal
 READ_ENOUGH = 0.9          # la camara puede anunciar algun cuadro de mas; por debajo de esto el archivo esta cortado o dañado
 
 
@@ -193,6 +194,9 @@ class VideoAnalyzer:
                     low = self.detector.detect(rgb, video_path.name, threshold=min(faint, self.detector.threshold))
                     t0 = perf.add("modelo", t0)
                     det = low.split(self.detector.threshold)
+                if det.has_person:                       # la mochila o el brazo de la persona no son fauna, como en las fotos
+                    det = FrameResult([d for d in det.detections if d["category"] != ANIMAL] + det.animals_apart_from_people())
+                if faint is not None:
                     weak.update(dedupe(low.animals(), self.dedupe_containment), frame_no)
                     result.faint_person = max([result.faint_person] + [d["conf"] for d in low.people()])
                     result.max_gap, last_seen = max(result.max_gap, frame_no - last_seen), frame_no
@@ -250,6 +254,8 @@ class VideoAnalyzer:
 
                 if det.has_person:
                     result.human_detections += 1
+                    if result.human_detections < PERSON_FRAMES:
+                        continue                         # un solo cuadro puede ser un error: no se pierde el animal que venga despues
                     if confirmed_at == -1:
                         # la persona aparece antes de confirmar un animal: es un video de personas
                         result.animal_detections = 0

@@ -27,6 +27,7 @@ def rows(env):  # noqa: F811
 def test_locations_are_proposed_saved_and_undone(env):  # noqa: F811
     p = env.op("set_camera_locations", ubicaciones=[PLACE], agente=AGENT)
     assert p["tipo"] == "accion" and p["estado"] == "pendiente" and p["titulo"] == "Guardar la ubicación de 1 cámara"
+    assert p["campana"] == env.data.name and env.data.name in p["para_aprobar"] and "http" not in p["para_aprobar"]
     assert not store.path_of(env.data).exists() or rows(env)["CAM1"]["lat"] is None                      # nada cambia sin la persona
     card = env.http.get("/api/agent/bandeja", params={"carpeta": str(env.data)}).json()["claras"][0]
     assert card["datos"]["resumen"] == [["CAM1", "Parque Principal · 7.59973, -74.80764"]]               # ella si ve la coordenada

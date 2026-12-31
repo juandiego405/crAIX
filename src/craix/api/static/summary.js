@@ -54,7 +54,7 @@
     renderSpecies();
     const cams = [...new Set(sm.files.map((f) => f.camera))];
     const cf = $("smCameraFilter"), cur = cf.value;
-    cf.innerHTML = `<option value="">Todas las cámaras</option>` + cams.map((c) => `<option>${esc(c)}</option>`).join("");
+    cf.innerHTML = `<option value="">Cámaras</option>` + cams.map((c) => `<option>${esc(c)}</option>`).join("");
     cf.value = cams.includes(cur) ? cur : "";
     applyFilters((keep ? sm.selected : null) || store.get(`craix.sm.sel:${folder()}`));
     if (window.refreshSteps) window.refreshSteps();
@@ -81,8 +81,9 @@
 
   function applyFilters(preferId = null) {
     const st = $("smStateFilter").value, cam = $("smCameraFilter").value;
-    sm.filtered = sm.files.filter((f) => (st === "todos" || (st === "verificados" ? f.verified : !f.verified))
+    sm.filtered = sm.files.filter((f) => (st === "todos" || (st === "comportamiento" ? window.craixComp.waiting(f.id) : st === "verificados" ? f.verified : !f.verified))
       && (!cam || f.camera === cam) && (!sm.spFilter || f.animals.some((a) => key(a.species) === sm.spFilter)));
+    if (st === "comportamiento") sm.filtered.sort((a, b) => window.craixComp.rank(a.id) - window.craixComp.rank(b.id));
     const ul = $("smList");
     if (!sm.filtered.length) {
       ul.innerHTML = `<li class="rv-empty">${sm.files.length ? "No hay archivos con estos filtros."
@@ -142,12 +143,13 @@
       stage.innerHTML = window.heroHTML({
         title: "Resumen de la carpeta",
         lead: "Los videos y fotos completos, con el recuadro y la especie de cada animal.",
-        steps: [["Elige un archivo", "O recórrelos con las flechas del teclado."],
+        steps: [["Elija un archivo", "O recórralos con las flechas del teclado."],
                 ["Mira el recorrido", "El recuadro sigue a cada animal mientras el video corre."],
-                ["Corrige si hace falta", "✎ cambia la especie y ✕ quita un individuo repetido."]],
+                ["Corrija si hace falta", "✎ cambia la especie y ✕ quita un individuo repetido."]],
       });
       $("smName").textContent = "Ningún archivo seleccionado"; $("smWhere").textContent = "";
       $("smKind").textContent = "—"; $("smKind").className = "chip"; $("smStatus").hidden = true;
+      window.craixComp.card(null);
       $("smAnimalList").innerHTML = ""; $("smNote").hidden = true; $("smTime").textContent = "";
       $("smAnimalsTitle").innerHTML = `<svg class="ic"><use href="#i-paw"/></svg>Individuos en el archivo`;
       updateNav();
@@ -211,6 +213,7 @@
   }
 
   function renderInfo(f) {
+    window.craixComp.card(f);
     $("smName").textContent = f.name;
     $("smWhere").innerHTML = window.metaChips(f.camera, f.timestamp);
     $("smKind").textContent = f.kind === "video" ? "Video" : "Foto";
@@ -687,9 +690,10 @@
   $("smImpactBtn").addEventListener("click", () => showImpact(!$("viewSummary").classList.contains("impact-on")));
   $("smImpactBack").addEventListener("click", () => showImpact(false));
 
-  async function open() { await load(true); loadImpact(); if ($("viewSummary").classList.contains("impact-on")) showImpact(true); }
+  async function open() { await window.craixComp.load(); await load(true); loadImpact(); if ($("viewSummary").classList.contains("impact-on")) showImpact(true); }
   async function refresh() { try { await load(true); } catch (e) { /* silencioso */ } }
   function pause() { stopLoop(); const v = $("smStage").querySelector("video"); if (v) v.pause(); }
 
-  window.summaryView = { open, refresh, pause };
+  window.summaryView = { open, refresh, pause, reviewer: reviewerName, go: (id) => applyFilters(id),
+    after: (id) => { const i = sm.filtered.findIndex((f) => f.id === id); return (sm.filtered[i + 1] || sm.filtered[i - 1] || {}).id; } };
 })();

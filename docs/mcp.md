@@ -102,7 +102,7 @@ las claras (16 por imagen) y después las de poca confianza (4 por imagen, con p
 > Muéstrame los paujiles.
 
 `find_species(texto="paujil")`: busca en los datos guardados de las campañas autorizadas, sin abrir imágenes. La persona ve un
-mosaico numerado; la IA solo recibe la tabla. De una campaña sin autorizar únicamente se dice el nombre.
+mosaico numerado; la IA solo recibe la tabla. Las campañas sin autorizar no se consultan: solo se dice cuántas quedaron sin revisar.
 
 **Comparar campañas**
 
@@ -275,6 +275,7 @@ modelo lo declara el propio agente.
 
 ## Todo crAIX y reportes
 
+- `get_behavior_results`: lo que hacen los animales, según el análisis ya hecho en Resumen → Analizar comportamiento. Solo texto.
 - `create_report`: reporte con la plantilla de crAIX (PDF, Word, página interactiva, imagen o Excel) en una sola llamada. Fechas, cámaras, especies,
   secciones, fotos y tablas a la medida son opcionales; con `sobre_el_anterior`, `agregar` y `quitar` se cambia el último; vea [chat.md](chat.md). `create_document` es para tablas sueltas (Excel, CSV); en PDF, Word o página también sale con la plantilla.
 - `generate_chart` acepta `forma` (barras, columnas, torta, línea) y `a_medida`: cualquier gráfica con fuente, filtros, grupo y cálculo. `mapa` lo ve la persona, no el agente.

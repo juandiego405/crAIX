@@ -39,7 +39,7 @@
     encuentros: ["Encuentros y esfuerzo", "Cuántos encuentros se registraron y con qué esfuerzo de muestreo."],
     actividad: ["Actividad registrada", "A qué hora se registraron los encuentros."],
     pendientes: ["Calidad y pendientes", "Qué debes completar para que los resultados sean utilizables."],
-    reportes: ["Reportes y exportación", "Elige qué necesitas entregar y revisa los datos antes de descargar."],
+    reportes: ["Reportes y exportación", "Elija qué necesita entregar y revise los datos antes de descargar."],
     metodos: ["Métodos y fuentes", "Cómo se calcula cada cifra y de dónde salen los datos."],
     config: ["Datos de la campaña", "Nombre, institución, periodos e instalaciones de las cámaras. Se completan una vez y se reutilizan en informes y entregas."],
   };
@@ -163,7 +163,7 @@
     const cov = a.cobertura || { camaras: 0, mapa: { faltan: [] }, esfuerzo: { faltan: [] } };
     const cams = a.opciones.camaras_estado || {};
     if (inv.sin_procesar) out.push({ id: "procesar", icon: "play", t: `Procesar ${pl(inv.sin_procesar, "archivo restante", "archivos restantes")}`, s: "Los incorpora a las especies, los encuentros y el mapa.", b: "Ir a Procesar" });
-    if (q.pendientes_revision.length) out.push({ id: "revisar", icon: "eye", t: `Revisar ${pl(q.pendientes_revision.length, "archivo procesado", "archivos procesados")}`, s: "Confirma qué archivos tienen animales; solo así cuentan en los resultados.", b: "Ir a Revisar" });
+    if (q.pendientes_revision.length) out.push({ id: "revisar", icon: "eye", t: `Revisar ${pl(q.pendientes_revision.length, "archivo procesado", "archivos procesados")}`, s: "Confirme qué archivos tienen animales; solo así cuentan en los resultados.", b: "Ir a Revisar" });
     if (q.recortes_pendientes.length) out.push({ id: "recortes", icon: "paw", t: `Verificar ${pl(q.recortes_pendientes.length, "recorte", "recortes")}`, s: "Solo las especies verificadas entran al inventario y a los encuentros.", b: "Ir a Identificar" });
     const unplaced = cov.mapa.faltan.length - (cams.traslados || 0) - (cams.conflictos || 0);
     if (unplaced > 0) out.push({ id: "ubicar", icon: "pin", t: `Ubicar ${pl(unplaced, "cámara", "cámaras")}`, s: "Incorpora al mapa los registros de esas cámaras.", b: "Completar ubicaciones" });
@@ -691,7 +691,7 @@
           <div class="eco-row between"><p class="eco-note">${ic("info")}${rt.calculable ? "Conteos y tasas usan el mismo alcance de filtros." : "Conteos provisionales; las tasas requieren esfuerzo."}</p>
           ${ep.lista.length ? `<button type="button" class="eco-link" data-ids="${esc(ep.lista.map((e) => e.id).join(","))}" data-label="Encuentros">Explorar encuentros ${ic("arrow")}</button>` : ""}</div>`,
           `<div class="eco-seg sm" role="tablist"><button type="button" role="tab" data-enc="conteos" class="${!rates ? "on" : ""}" aria-selected="${!rates}">Conteos</button><button type="button" role="tab" data-enc="tasas" class="${rates ? "on" : ""}" ${rt.calculable ? "" : 'disabled title="Requiere esfuerzo calculable"'} aria-selected="${rates}">Tasas</button></div>`)}
-        ${es.pendientes.length ? card(`Completa el esfuerzo ${chip("Pendiente", "warn")}`, `<div class="eco-task-h">${ic("cal", "lg")}<div><b>${es.pendientes.length} despliegue${es.pendientes.length === 1 ? "" : "s"} pendiente${es.pendientes.length === 1 ? "" : "s"}</b><span>Añade estación, instalación y retiro para calcular tasas comparables.</span></div></div>
+        ${es.pendientes.length ? card(`Complete el esfuerzo ${chip("Pendiente", "warn")}`, `<div class="eco-task-h">${ic("cal", "lg")}<div><b>${es.pendientes.length} despliegue${es.pendientes.length === 1 ? "" : "s"} pendiente${es.pendientes.length === 1 ? "" : "s"}</b><span>Añade estación, instalación y retiro para calcular tasas comparables.</span></div></div>
             <ul class="eco-check">${[["estación", "Asignar estación"], ["instalación", "Registrar instalación"], ["retiro", "Registrar retiro"]].map(([k, l]) => `<li class="${miss(k) ? "" : "done"}">${miss(k) ? "<i></i>" : ic("check")}${l}${miss(k) ? ` <small>(${miss(k)})</small>` : ""}</li>`).join("")}</ul>
             ${btn("Completar despliegues", 'data-task="despliegues"', "pend-solid block")}
             <div class="eco-ban warn small">${ic("info")}<div><b>Días-cámara: no calculable</b><br>Faltan datos en ${es.pendientes.length} despliegue${es.pendientes.length === 1 ? "" : "s"}.${Object.keys(es.horas_despliegue).length ? ` ${Object.keys(es.horas_despliegue).length} ya completo${Object.keys(es.horas_despliegue).length === 1 ? "" : "s"}.` : ""}</div></div>`)

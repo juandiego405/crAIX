@@ -7,7 +7,7 @@ sirven (especie confirmada por una persona mirando el recorte; nunca lo que acep
 Nunca se sugiere a partir del mismo animal: se dejan por fuera el mismo recorte, el mismo video (aunque este copiado en otra campaña) y lo
 de esa camara a menos de 30 minutos. Asi, volver a procesar un lote ya revisado no «recuerda» las respuestas y lo que se mide es de verdad.
 
-Memoria: hasta PER_SPECIES recortes por especie, de encuentros variados, a media precision (2,5 KB cada uno). Se cargan al usarse y se
+Memoria: hasta PER_SPECIES recortes por especie, de encuentros variados (5 KB cada uno; si pasan de FAST_MB, la mitad). Se cargan al usarse y se
 sueltan al empezar a procesar.
 """
 
@@ -28,6 +28,7 @@ from . import memoria
 
 VERY, NEAR = 0.25, 0.35            # distancia coseno: «muy parecido» y el limite para sugerir (medidos entre camaras distintas)
 PER_SPECIES, SHOWN, CHUNK = 500, 3, 4096
+FAST_MB = 256                       # hasta aqui, precision completa (compara unas 15 veces mas rapido); si no cabe, media
 FIELDS = ("rowid AS n, campana, recorte, huella, camara, archivo, momento, pais, prediccion, estado, etiqueta, via, revisor, fecha, "
           "CASE WHEN vector IS NULL THEN NULL ELSE 1 END AS vector")
 log = get_logger(__name__)
@@ -74,7 +75,8 @@ class Book:
                 at = have.get((r["n"], r["huella"]))
                 v = old.matrix[at] if at is not None else _unit(db.execute("SELECT vector FROM recortes WHERE rowid=?", (r["n"],)).fetchone()[0])
                 if self.matrix is None:
-                    self.matrix = np.empty((len(self.rows), len(v)), "f2")
+                    small = len(self.rows) * len(v) * 4 <= FAST_MB * 2 ** 20
+                    self.matrix = np.empty((len(self.rows), len(v)), "f4" if small else "f2")
                 self.matrix[i] = v
         self.species = np.array([r["especie"] for r in self.rows])
         self.camera = np.array([(r["camara"] or "").lower() for r in self.rows])
@@ -90,6 +92,8 @@ class Book:
         return ~(same | cam & (apart <= memoria.ENCOUNTER_MIN * 60))
 
     def distance(self, v: np.ndarray) -> np.ndarray:
+        if self.matrix.dtype == np.float32:
+            return 1 - self.matrix @ v
         out = np.empty(len(self.rows), "f4")
         for i in range(0, len(out), CHUNK):
             out[i:i + CHUNK] = self.matrix[i:i + CHUNK].astype("f4") @ v
@@ -143,7 +147,8 @@ def _file(r: dict) -> Path:
 
 
 def find(tax, folder: Path, crop: str) -> list[dict]:
-    """Hasta tres especies a las que se parece, cada una con su recorte mas parecido que todavia exista. Vacio si nada se parece."""
+    """Hasta tres especies a las que se parece, cada una con su recorte mas parecido que todavia exista. El parecido
+    que se anuncia es siempre el de la foto que se muestra. Vacio si nada se parece."""
     mine = _row(folder, crop, tax.version)
     if not mine:
         return []
@@ -153,14 +158,11 @@ def find(tax, folder: Path, crop: str) -> list[dict]:
         t = tax.taxon(hits[0][1]["etiqueta"])
         if t is None or tax.geofenced(t.label, row["pais"]):
             continue
-        near = hits[0][0]
-        best = next((r for _, r in hits[:8] if _file(r).is_file()), None)
+        near, best = next(((d, r) for d, r in hits if _file(r).is_file()), (hits[0][0], None))
         out.append({**t.as_dict(), "en_pais": True, "parecido": "alto" if near <= VERY else "medio", "distancia": round(near, 3), "confirmados": len(hits),
                     "foto": best["n"] if best else None, "camara": (best or hits[0][1])["camara"], "campana": Path((best or hits[0][1])["campana"]).name,
                     "revisor": (best or hits[0][1])["revisor"] or ""})
-        if len(out) == SHOWN:
-            break
-    return out
+    return sorted(out, key=lambda x: x["distancia"])[:SHOWN]
 
 
 def photo(ref: int) -> Path | None:
@@ -174,38 +176,40 @@ def photo(ref: int) -> Path | None:
 
 # ------------------------------------------------------------------ ¿acierta?
 def _told() -> sqlite3.Connection:
-    """Lo que se sugirio cuando la persona identifico cada recorte a mano. `puesto`: 1 a 3; 0, no estaba. Va aparte de memoria.db:
+    """Lo que la persona tenia a la vista cuando identifico cada recorte a mano. `puesto`: 1 a 3; 0, no estaba. Va aparte de memoria.db:
     anotar no obliga a cargar otra vez las referencias."""
     db = sqlite3.connect(memoria.ROOT / "sugerencias.db", timeout=20)
-    db.execute("CREATE TABLE IF NOT EXISTS sugerencias (campana TEXT, recorte TEXT, fecha TEXT, sugeridas TEXT, elegida TEXT, puesto INTEGER, "
+    db.execute("CREATE TABLE IF NOT EXISTS vistas (campana TEXT, recorte TEXT, fecha TEXT, sugeridas TEXT, elegida TEXT, puesto INTEGER, "
                "speciesnet INTEGER, PRIMARY KEY (campana, recorte))")
     return db
 
 
-def decided(tax, folder: Path, crop: str, label: str | None) -> None:
-    """Una persona identifico el recorte a mano: se anota si la sugerencia de ese momento era correcta. Sin `label`, lo reabrio."""
+def decided(tax, folder: Path, crop: str, label: str | None, seen: list[str] | None = None) -> None:
+    """Una persona identifico el recorte a mano: se anota si lo que vio sugerido era correcto. `seen`: las etiquetas que tenia en pantalla;
+    None, no se sabe o corrige algo ya verificado: vale lo que se anoto la primera vez. Sin `label`, lo reabrio."""
     if not (memoria.ROOT / "memoria.db").exists():
         return
     t = tax.taxon(label) if label else None
     mine = _row(folder, crop, tax.version)
     key = (memoria._key(folder), crop)
-    told = [x["nombre_cientifico"] for x in find(tax, folder, crop)] if t and t.nivel == "especie" and mine else None
     with memoria._lock, closing(_told()) as db, db:
-        db.execute("DELETE FROM sugerencias WHERE campana=? AND recorte=?", key)
-        if told is not None:
+        old = db.execute("SELECT sugeridas FROM vistas WHERE campana=? AND recorte=?", key).fetchone()
+        told = [x.nombre_cientifico for x in map(tax.taxon, seen[:SHOWN]) if x] if seen is not None else json.loads(old[0]) if old else None
+        db.execute("DELETE FROM vistas WHERE campana=? AND recorte=?", key)
+        if told is not None and mine and t and t.nivel == "especie":
             p = tax.taxon(mine[0]["prediccion"]) if mine[0]["prediccion"] else None
-            db.execute("INSERT INTO sugerencias VALUES (?,?,?,?,?,?,?)",
+            db.execute("INSERT INTO vistas VALUES (?,?,?,?,?,?,?)",
                        (*key, dt.datetime.now().isoformat(timespec="seconds"), json.dumps(told, ensure_ascii=False), t.nombre_cientifico,
                         told.index(t.nombre_cientifico) + 1 if t.nombre_cientifico in told else 0, int(bool(p and p.nombre_cientifico == t.nombre_cientifico))))
 
 
 def record() -> list[dict]:
-    """Por campaña: recortes identificados a mano, en cuantos hubo sugerencia y en cuantos la primera o alguna era la correcta."""
+    """Por campaña: recortes identificados a mano, en cuantos la persona vio una sugerencia y en cuantos la primera o alguna era la correcta."""
     if not (memoria.ROOT / "sugerencias.db").exists():
         return []
     with memoria._lock, closing(_told()) as db:
         found = db.execute("SELECT campana, count(*), sum(sugeridas != '[]'), sum(puesto = 1), sum(puesto > 0), sum(speciesnet), min(fecha) AS f "
-                           "FROM sugerencias GROUP BY campana ORDER BY f").fetchall()
+                           "FROM vistas GROUP BY campana ORDER BY f").fetchall()
     return [dict(zip(("campana", "recortes", "con_sugerencia", "primera", "alguna", "speciesnet"), (Path(r[0]).name, *r[1:6]))) for r in found]
 
 

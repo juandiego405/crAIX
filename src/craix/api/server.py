@@ -68,7 +68,7 @@ class SpeciesRun(BaseModel):
     data_folder: str
     cameras: list[str] | None = None
     country: str = "COL"
-    threshold: float = 0.65
+    threshold: float = 0.5
 
 
 class SpeciesDecision(BaseModel):
@@ -81,6 +81,7 @@ class SpeciesDecision(BaseModel):
     comment: str = ""
     all_in_file: bool = False        # aplica la misma especie a todos los individuos del archivo
     override: bool = False           # con all_in_file: tambien cambia los ya verificados con otra especie
+    suggested: list[str] | None = None   # «Se parece a…»: lo que estaba a la vista al decidir
 
 
 class SimilarRequest(BaseModel):
@@ -318,7 +319,7 @@ def create_app(settings: Settings) -> FastAPI:
         # Cada version de app.js y styles.css lleva su propia marca en la URL, asi nunca se mezcla
         # una pagina nueva con un script viejo.
         html = (STATIC_DIR / "index.html").read_text(encoding="utf-8")
-        for name in ("tips.js", "overlay.js", "celebrate.js", "app.js", "species.js", "chatdock.js", "agentlive.js", "summary.js", "analytics.js", "ecology.js", "styles.css", "dark.css"):
+        for name in ("tips.js", "overlay.js", "celebrate.js", "app.js", "species.js", "chatdock.js", "agentlive.js", "summary.js", "comportamiento.js", "analytics.js", "ecology.js", "styles.css", "dark.css"):
             stamp = int((STATIC_DIR / name).stat().st_mtime)
             html = html.replace(f'/static/{name}"', f'/static/{name}?v={stamp}"')
         return HTMLResponse(html, headers={"Cache-Control": "no-cache"})
@@ -648,7 +649,7 @@ def create_app(settings: Settings) -> FastAPI:
     def species_config():
         cfg = settings.section("species")
         return {"countries": countries, "country": cfg.get("country", "COL"),
-                "threshold": float(cfg.get("threshold", 0.65)), "model_available": species_engine.available,
+                "threshold": float(cfg.get("threshold", 0.5)), "model_available": species_engine.available,
                 "model_dir": str(species_engine.model_dir)}
 
     @app.post("/api/species/preferencias")
@@ -971,7 +972,7 @@ def create_app(settings: Settings) -> FastAPI:
         if req.origin not in ("confirmacion_rapida", "aceptacion_en_bloque", "recuperada", "propuesta_agente") and not req.reviewer.startswith("IA ·"):
             try:
                 from ..lector import parecidos
-                parecidos.decided(species_engine.taxonomy(), folder, req.id, None if req.action == "reabrir" else req.label)
+                parecidos.decided(species_engine.taxonomy(), folder, req.id, None if req.action == "reabrir" else req.label, req.suggested)
             except Exception:                            # noqa: BLE001 - medir nunca estorba la revision
                 get_logger(__name__).exception("Se parece a: no se pudo anotar el acierto")
         return out
@@ -1497,5 +1498,6 @@ def create_app(settings: Settings) -> FastAPI:
     _install_agent(app, settings, jobs=jobs, stage3=stage3, engine=species_engine, folders=folders, review=review,
                    species=species_review, eco=eco,
                    progress=lambda f: progress(FolderRequest(data_folder=str(f))))
+    refiner.hold = app.state.agent.behavior.local          # los recorridos esperan: el analisis local ocupa la tarjeta grafica
 
     return app

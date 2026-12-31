@@ -63,6 +63,21 @@ class JobManager:
         except Exception as exc:
             self.preload_state = f"error: {exc}"
 
+    def release(self) -> None:
+        """Suelta la memoria de MegaDetector; vuelve a cargarse solo cuando haga falta."""
+        with self._detector_lock:
+            if self._detector is None or self.is_running():
+                return
+            self._detector = None
+        import gc
+        gc.collect()
+        try:
+            import torch
+            if torch.cuda.is_available():
+                torch.cuda.empty_cache()
+        except ImportError:
+            pass
+
     preload_state = "sin_cargar"
 
     @property

@@ -85,6 +85,7 @@ class TrackRefiner:
         self._status: dict[str, dict] = {}
         self._thread: threading.Thread | None = None
         self._wake = threading.Event()
+        self.hold = lambda: False             # el analisis de comportamiento ocupa la tarjeta grafica
 
     # ------------------------------------------------------------------ cola
     def request(self, data_folder: Path, vids: list[str]) -> dict:
@@ -137,7 +138,7 @@ class TrackRefiner:
                     return
                 continue
             # No compite por la GPU ni por los archivos con la Etapa 1.
-            while self.jobs.is_running():
+            while self.jobs.is_running() or self.hold():
                 self._set(item, status="esperando")
                 time.sleep(1.0)
             self._set(item, status="procesando", progress=0.0)

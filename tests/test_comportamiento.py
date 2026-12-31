@@ -1,0 +1,217 @@
+"""«Analizar comportamiento»: solo especies confirmadas por una persona, todo es sugerencia, y el motor local o la nube son de mentira."""
+
+import json
+import threading
+import time
+
+import pytest
+
+pytest.importorskip("mcp")
+pytest.importorskip("anthropic")
+from craix.chat.providers import ProviderError, Step  # noqa: E402
+from craix.comportamiento import analisis as A  # noqa: E402
+from craix.comportamiento import motor as M  # noqa: E402
+
+from test_agent import env, model_dir  # noqa: E402,F401
+from test_chat import vault  # noqa: E402,F401
+from test_species import CIERVO  # noqa: E402
+
+API = "/api/comportamiento"
+
+
+def said(**yes):
+    return json.dumps({"que_se_ve": "Camina con el hocico en el suelo.", **{k: "no" for k in A.ASK}, **yes, "prueba": "hocico en las hojas"})
+
+
+def web(env, path, ok=True, **body):  # noqa: F811
+    r = env.http.post(f"{API}/{path}", json={"carpeta": str(env.data), **body}) if path in ("iniciar", "detener", "decidir", "descargar") else \
+        env.http.get(f"{API}/{path}", params={"carpeta": str(env.data)})
+    assert (r.status_code == 200) == ok, r.text
+    return r.json()["datos"] if ok else r.json()["detail"]
+
+
+def finish(env):  # noqa: F811
+    env.svc.behavior.thread.join(30)
+    assert not env.svc.behavior.running()
+    return web(env, "avance")["corrida"]
+
+
+@pytest.fixture()
+def ready(env, monkeypatch):  # noqa: F811
+    """Campaña identificada, con el video confirmado por Ana, y un motor local que contesta al instante."""
+    for i in env.svc.review.list_items(env.data)["items"]:
+        env.svc.review.decide(env.data, i["id"], "aprobar", "Ana")
+    env.svc.stage3.start(env.data, ["CAM1"], "COL", 0.5)
+    env.svc.stage3._thread.join(60)
+    b = env.svc.behavior
+    env.asked = []
+    monkeypatch.setattr(b.files, "ready", lambda: True)
+    monkeypatch.setattr(b.engine, "alive", lambda: True)
+
+    def ask(text, images, schema, halt=lambda: False):
+        env.asked.append((text, images))
+        return env.answer(), 900
+    env.answer = lambda: said(cabeza_al_suelo="si", lleva_algo_en_la_boca="si")
+    monkeypatch.setattr(b.engine, "ask", ask)
+    return env
+
+
+def confirm(env, name="uno_de_dos.mp4", who="Ana"):  # noqa: F811
+    for c in env.crops(name):
+        env.svc.species.decide(env.data, c, "aceptar", who, None, "")
+
+
+def test_only_species_confirmed_by_a_person_are_analyzed(ready):
+    o = web(ready, "opciones")
+    assert o["pendientes"] == [] and o["sin_confirmar"] == 1 and o["fotos"] == 1
+    assert "confirmada por una persona" in web(ready, "iniciar", ok=False, opcion="local")
+    confirm(ready, who="IA · modelo")
+    assert web(ready, "opciones")["pendientes"] == []                   # lo que acepto la IA no basta
+    confirm(ready)
+    assert web(ready, "opciones")["pendientes"] == [ready.fid("uno_de_dos.mp4")]
+
+
+def test_local_run_suggests_and_the_person_decides(ready):
+    confirm(ready)
+    vid = ready.fid("uno_de_dos.mp4")
+    web(ready, "iniciar", opcion="local")
+    run = finish(ready)
+    assert (run["estado"], run["hechos"], run["importantes"], run["tokens"], run["usd"]) == ("terminado", 1, 1, 0, 0)
+    text, images = ready.asked[0]
+    assert "ya está confirmada" in text and 2 <= len(images) <= A.FRAMES + 1
+    r = web(ready, "resultados")["videos"][vid]
+    assert r["estado"] == "sugerido" and r["conductas"][0] == "lleva_algo_en_la_boca" and "firma" not in r
+    assert web(ready, "opciones")["pendientes"] == []                   # no se vuelve a pagar por lo mismo
+
+    assert "nombre" in web(ready, "decidir", ok=False, id=vid, persona="")
+    assert "nombre" in web(ready, "decidir", ok=False, id=vid, persona="IA · x")
+    fixed = web(ready, "decidir", id=vid, persona="Ana", conductas=["cabeza_al_suelo", "inventada"])
+    assert (fixed["estado"], fixed["conductas"], fixed["persona"]) == ("corregido", ["cabeza_al_suelo"], "Ana")
+    assert web(ready, "decidir", id=vid, persona="Ana", conductas=fixed["sugeridas"])["estado"] == "confirmado"
+
+    csv = ready.http.get(f"{API}/tabla.csv", params={"carpeta": str(ready.data)}).content.decode("utf-8-sig")
+    assert csv.count("\r\n") == 2 and "uno_de_dos.mp4" in csv and "confirmado" in csv
+    b = ready.op("get_behavior_results")
+    assert b["total"] == 1 and "Busca en el suelo" in b["videos"][0]["conductas"]
+
+
+def test_a_changed_species_asks_for_a_new_analysis(ready):
+    confirm(ready)
+    web(ready, "iniciar", opcion="local")
+    finish(ready)
+    assert web(ready, "opciones")["pendientes"] == []
+    for c in ready.crops("uno_de_dos.mp4"):
+        ready.svc.species.decide(ready.data, c, "corregir", "Ana", CIERVO, "")
+    assert web(ready, "opciones")["pendientes"] == [ready.fid("uno_de_dos.mp4")]
+
+
+def test_a_bad_answer_skips_that_video_and_says_so(ready):
+    confirm(ready)
+    ready.answer = lambda: "no sé"
+    web(ready, "iniciar", opcion="local")
+    run = finish(ready)
+    assert run["estado"] == "terminado" and run["omitidos"] == 1 and "no se pudieron" in run["mensaje"]
+    assert web(ready, "resultados")["videos"] == {}
+
+
+def test_processing_goes_first_and_stop_keeps_what_is_done(ready, monkeypatch):
+    confirm(ready)
+    b, busy = ready.svc.behavior, threading.Event()
+    monkeypatch.setattr(b, "processing", busy.is_set)
+    real = b._videos
+    monkeypatch.setattr(b, "_videos", lambda folder: ((lambda r: ([r[0][0], {**r[0][0], "id": r[0][0]["id"]}], *r[1:]))(real(folder))))
+    answer = ready.answer
+
+    def once():
+        busy.set()                                                      # empieza un procesamiento despues del primer video
+        return answer()
+    ready.answer = once
+    web(ready, "iniciar", opcion="local")
+    for _ in range(200):
+        if (web(ready, "avance")["corrida"]["titulo"] or "").startswith("En pausa"):
+            break
+        time.sleep(0.02)
+    assert ready.svc.busy() and web(ready, "avance")["corrida"]["hechos"] == 1
+    web(ready, "detener")
+    run = finish(ready)
+    assert run["estado"] == "detenido" and len(web(ready, "resultados")["videos"]) == 1
+    assert "procesando" in web(ready, "iniciar", ok=False, opcion="local")
+
+
+class Cloud:
+    def __init__(self, *texts, usd=0.01):
+        self.texts, self.usd, self.said = list(texts), usd, []
+
+    def user(self, text, images=()):
+        self.said.append((text, list(images)))
+
+    def step(self, on_text, cancelled):
+        t = self.texts.pop(0)
+        if isinstance(t, Exception):
+            raise t
+        on_text(t)
+        return Step(usd=self.usd, tokens_in=7000, tokens_out=400)
+
+
+def test_cloud_repeats_a_bad_answer_once_and_counts_what_it_costs(ready, vault):  # noqa: F811
+    vault["claude"] = "x"
+    confirm(ready)
+    ai = Cloud("perdón", said(come_o_bebe="si"))
+    ready.svc.chat._provider = lambda *a: ai
+    web(ready, "iniciar", opcion="claude", modelo="claude-opus-5-6")
+    run = finish(ready)
+    assert run["estado"] == "terminado", run
+    assert run["hechos"] == 1 and run["tokens"] == 14800 and run["usd"] == 0.02 and len(ai.said) == 2 and ai.said[0][1][0][0] == "image/jpeg"
+
+
+def test_cloud_error_reaches_the_person(ready, vault):  # noqa: F811
+    vault["claude"] = "x"
+    confirm(ready)
+    ready.svc.chat._provider = lambda *a: Cloud(ProviderError("Clave no válida."), ProviderError("Clave no válida."))
+    ready.svc.behavior.halt.wait = lambda s: False
+    web(ready, "iniciar", opcion="claude", modelo="claude-opus-5-6")
+    assert finish(ready)["mensaje"] == "Clave no válida."
+
+
+def test_without_a_key_nothing_starts_and_other_pages_cannot_ask(ready):
+    confirm(ready)
+    for ai in ("claude", "chatgpt"):
+        assert "Primero conecte" in web(ready, "iniciar", ok=False, opcion=ai)
+    assert ready.http.post(f"{API}/iniciar", json={"carpeta": str(ready.data), "opcion": "local"}, headers={"Origin": "http://otra.com"}).status_code == 403
+
+
+# ------------------------------------------------------------------ archivos y movimiento
+def test_download_resumes_and_a_damaged_file_is_deleted(tmp_path, monkeypatch):
+    import hashlib
+    import io
+    data = b"modelo" * 1000
+    asked = []
+
+    class Reply(io.BytesIO):
+        def __init__(self, body, status):
+            super().__init__(body)
+            self.status, self.headers = status, {"Content-Length": str(len(body))}
+
+    def open_(req, timeout=0):
+        have = int((req.get_header("Range") or "bytes=0-")[6:-1])
+        asked.append(have)
+        return Reply(data[have:], 206 if have else 200)
+    monkeypatch.setattr(M, "ROOT", tmp_path)
+    monkeypatch.setattr(M._NET, "open", open_)
+    monkeypatch.setattr(M, "SPARE", 0)
+    (tmp_path / "a.gguf.parte").write_bytes(data[:2500])
+    f = M.Files()
+    f._get("a.gguf", "http://x/a", len(data), hashlib.sha256(data).hexdigest())
+    assert asked == [2500] and (tmp_path / "a.gguf").read_bytes() == data and f._good("a.gguf", hashlib.sha256(data).hexdigest())
+    with pytest.raises(M.EngineError, match="dañado"):
+        f._get("b.gguf", "http://x/b", len(data), "0" * 64)
+    assert not list(tmp_path.glob("b.gguf*"))
+
+
+def test_movement_is_measured_by_craix_not_by_the_ai():
+    still = [[n, 0.4, 0.4, 0.2, 0.2, 0.9] for n in range(0, 100, 5)]
+    walk = [[n, 0.1 + n * 0.006, 0.4, 0.2, 0.2, 0.9] for n in range(0, 100, 5)]
+    f = lambda t: {"animals": [{"id": "a", "trajectory": t, "species": None, "confidence": 0.9}], "fps": 20, "count": 1}             # noqa: E731
+    data = json.loads(said(cambia_de_lugar="si"))
+    assert "cambia_de_lugar" not in A.result(f(still), data)["conductas"] and "cambia_de_lugar" in A.result(f(walk), json.loads(said()))["conductas"]
+    assert A.choose(f(walk), 100) == sorted(set(A.choose(f(walk), 100))) and len(A.choose(f(walk), 100)) == A.FRAMES

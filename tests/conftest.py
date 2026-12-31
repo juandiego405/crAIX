@@ -31,6 +31,9 @@ def _isolated_config(tmp_path_factory, monkeypatch):
     from craix.lector import memoria
     monkeypatch.setattr(memoria, "ROOT", cfg / "lector")            # ni la memoria del lector
     monkeypatch.setattr(memoria, "SYNC_S", 9999)                    # sin copias tardias: las pruebas la llaman ellas mismas
+    from craix.comportamiento import motor, servicio
+    monkeypatch.setattr(motor, "ROOT", cfg / "motor")               # ni el modelo descargado, ni el ritmo de este equipo
+    monkeypatch.setattr(servicio, "_config_dir", lambda: cfg)
     from craix.api import folder_picker
     monkeypatch.setattr(folder_picker, "_STATE_FILE", cfg / "estado.json")     # ni la ultima carpeta que la persona abrio
     from craix.storage import detections_json

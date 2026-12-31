@@ -1101,6 +1101,9 @@ def _photos(svc, folder: Path, R: dict, P: Photos, b: dict, cache) -> list[tuple
     return [(j, _caption(i)) for i in items if (j := shot(i))]
 
 
+SIMULATED = re.compile(r"\b(simulad|fictici|inventad)[oa]s?\b", re.I)          # lo que el agente escribe en el sitio cuando la coordenada no es de campo
+
+
 def cameras_map(svc, folder: Path, R: dict, b: dict) -> dict:
     """Las camaras del reporte en el mapa. La imagen es para la persona: nunca se le entrega a la IA."""
     from . import mapa
@@ -1109,12 +1112,14 @@ def cameras_map(svc, folder: Path, R: dict, b: dict) -> dict:
     home = {e["id"]: e.get("carpeta") or e.get("nombre") for e in project["equipos"]}
     mine, count = sorted({f["camera"] for f in R["archivos"]}), dict(R["camaras"])
     kinds = {c: len({g["comun"] for g in R["exactas"] if c in g["camaras"]}) for c in mine}
-    by, points = b.get("valor") or "registros", []
+    by, points, fake = b.get("valor") or "registros", [], []
     for row in svc.eco._camera_rows(project, []):
         cam = home.get(row["equipo_id"])
         if cam in mine and row["lat"] is not None and row["lon"] is not None:
             v = {"registros": count.get(cam, 0), "especies": kinds[cam]}.get(by, 0)
             text = "" if by == "ninguno" else _n(v, *(("registro", "registros") if by == "registros" else ("especie", "especies")))
+            if SIMULATED.search(f"{row['localidad']} {row['estacion']}"):
+                fake.append(cam)
             points.append({"camara": cam, "sitio": row["localidad"] or (row["estacion"] if row["estacion"] != cam else ""), "lat": float(row["lat"]), "lon": float(row["lon"]), "valor": v, "texto": text})
     lost = [c for c in mine if c not in {p["camara"] for p in points}]
     if not points:
@@ -1125,8 +1130,13 @@ def cameras_map(svc, folder: Path, R: dict, b: dict) -> dict:
     raw, source = mapa.draw(points, svc.eco.base_maps(project), b.get("base") or "")
     if not source and b.get("base") != "ninguno":
         R["notas"].append("Sin conexión con el mapa de fondo: las cámaras salen en su posición, sobre fondo neutro.")
+    real = "Muestra la ubicación real de las cámaras: documento de uso interno."
+    if fake:
+        which = "Las ubicaciones son simuladas" if len(fake) == len(points) else f"Ubicación simulada: {', '.join(fake)}"
+        real = f"{which}: son de prueba, no se midieron en campo." + ("" if len(fake) == len(points) else " Las demás son reales: documento de uso interno.")
+        R["notas"].append(real)
     size = f"El tamaño del punto es el número de {by}. " if by != "ninguno" and len(points) > 1 else ""
-    return {"imagen": raw, "nota": f"{size}{'Sin ubicación guardada: ' + ', '.join(lost) + '. ' if lost else ''}Muestra la ubicación real de las cámaras: documento de uso interno."}
+    return {"imagen": raw, "nota": f"{size}{'Sin ubicación guardada: ' + ', '.join(lost) + '. ' if lost else ''}{real}"}
 
 
 def create(svc, folder: Path, o: dict, agent: dict) -> dict:

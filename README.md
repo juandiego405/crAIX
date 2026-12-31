@@ -123,11 +123,12 @@ clasifica ya fue confirmado como animal por una persona.
 
 1. **País (geocerca)**: por defecto Colombia. Si la especie más probable no se espera en ese país (por ejemplo,
    un ciervo europeo), no se acepta como especie y se sube a familia u orden.
-2. **Umbral de confianza** (0,30 a 0,95; por defecto 0,65): la especie se acepta si su probabilidad supera el
+2. **Umbral de confianza** (0,30 a 0,95; por defecto 0,5): la especie se acepta si su probabilidad supera el
    umbral. Si no, se suman las probabilidades por género, familia, orden y clase, y se toma el primer nivel que
    lo supere (por ejemplo, «familia Pecarí» si duda entre los dos pecaríes). La taxonomía se llena hasta ese
    nivel. Si nada supera el umbral, queda como «animal sin identificar».
-3. **Identificar especies**: corre el modelo una sola vez por recorte y guarda sus 5 mejores opciones. Cambiar
+3. **Identificar especies**: SpeciesNet mira el recorte y otros momentos del mismo animal en el video, y promedia (`vistas_por_animal`).
+   Como una persona ya confirmó que hay un animal, «en blanco» no cuenta como respuesta. Guarda las 5 mejores opciones. Cambiar
    el país o el umbral después no vuelve a correr el modelo: **Aplicar país y umbral** recalcula al instante.
 4. **Verificación**: aparece el recorte (o el video en ese cuadro, con «Video»), la predicción, la taxonomía
    (clase, orden, familia, género, especie y nombre común) y las 5 mejores opciones con su probabilidad.
@@ -286,6 +287,9 @@ Conexión, permisos y ejemplos: [`docs/mcp.md`](docs/mcp.md).
 También se puede conversar sin salir de crAIX, con el botón **Chat**: con su suscripción de Claude (Claude Code en una terminal
 integrada), con una clave de API (pago por uso) o con un modelo local de Ollama. Lo que haga el agente se ve en vivo en la pantalla.
 Vea [`docs/chat.md`](docs/chat.md).
+
+**Analizar comportamiento** (pestaña Resumen) sugiere qué hace cada animal en los videos, en este equipo o con Claude o ChatGPT:
+[`docs/comportamiento.md`](docs/comportamiento.md).
 
 ## Entregar como programa (sin código fuente)
 

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import datetime as dt
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -136,11 +137,14 @@ def tray(svc, folder: Path) -> dict:
     return out
 
 
-def elsewhere(here: Path) -> list[dict]:
-    out = []
+def elsewhere(here: Path, recent: bool = False) -> list[dict]:
+    """Decisiones que esperan en otras campañas. `recent`: solo lo propuesto en el ultimo dia, para avisar sin insistir con lo viejo."""
+    since, out = dt.datetime.now() - dt.timedelta(days=1), []
     for f in map(Path, policy.authorized_folders()):
-        if f != here and (f / "_craix_agente" / "propuestas.json").exists():
-            n = len({_key(p) for p in AgentStore(f).proposals().values() if p["estado"] == "pendiente"})
+        path = f / "_craix_agente" / "propuestas.json"
+        if f != here and path.exists() and not (recent and path.stat().st_mtime < since.timestamp()):
+            n = len({_key(p) for p in AgentStore(f).proposals().values()
+                     if p["estado"] == "pendiente" and not (recent and p["creada"] < f"{since:%Y-%m-%d %H:%M:%S}")})
             out += [{"carpeta": str(f), "total": n}] if n else []
     return out
 
@@ -152,7 +156,7 @@ def pending(svc, folder: Path) -> dict:
     active = any(r["carpeta"] == str(folder) for r in svc.activity.since(0)) or svc.orch.active(folder) or bool(
         chat and any(c.thread and c.folder == str(folder) for c in list(chat.open_convs.values())))
     made = [r["nombre"] for r in svc.activity.since(0) if r["tipo"] == "archivo_creado" and r["carpeta"] == str(folder)]
-    return {"archivos": list(dict.fromkeys(reversed(made)))[:3], "activo": active, "total": len({_key(p) for p in rows}), "propuesto": {c: p["datos"]["nombre_comun"] for p in rows if p["tipo"] in SPECIES
+    return {"archivos": list(dict.fromkeys(reversed(made)))[:3], "otras": elsewhere(folder, recent=True), "activo": active, "total": len({_key(p) for p in rows}), "propuesto": {c: p["datos"]["nombre_comun"] for p in rows if p["tipo"] in SPECIES
             for c in p["datos"].get("recortes") or [p["datos"]["recorte"]]}, "ids": [p["id"] for p in rows], "simples": [p["id"] for p in rows if not p["critica"]]}
 
 
@@ -378,5 +382,8 @@ def _next_step(svc, folder: Path) -> dict:
     table = ask("Sacar la tabla", "Genera la tabla de identificaciones y dime cuántos registros hay por especie.")
     if now == 4:
         return say("Todo está revisado. ¿Preparo el informe?", ask("Crear el informe", "Genera el informe de la campaña."), *quick, table)
+    if others := elsewhere(folder, recent=True):             # el agente pudo trabajar en otra campaña dentro de esta conversacion
+        n = sum(o["total"] for o in others)
+        return say(f"Esta campaña está completa, pero {num(n, 'decisión lo espera', 'decisiones lo esperan')} en otra.", table, *quick)
     return say("La campaña está completa. ¿Algo más?", table, ask("Interpretar los resultados",
                "Interpreta los resultados de la campaña como biólogo: riqueza, especies más registradas, horas de actividad y qué conviene verificar. Usa solo los datos de crAIX."), *quick)

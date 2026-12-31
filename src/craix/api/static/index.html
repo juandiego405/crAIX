@@ -160,8 +160,8 @@
           <div class="hero-txt">
             <h2>Prepara la detección de animales</h2>
             <ol class="hero-steps">
-              <li><span>1</span><div><b>Elige la carpeta madre</b></div></li>
-              <li><span>2</span><div><b>Selecciona las cámaras</b></div></li>
+              <li><span>1</span><div><b>Elija la carpeta madre</b></div></li>
+              <li><span>2</span><div><b>Seleccione las cámaras</b></div></li>
               <li><span>3</span><div><b>Inicia la detección</b></div></li>
             </ol>
             <button type="button" class="btn approve hero-btn" id="heroBrowse"><svg class="ic"><use href="#i-folder"/></svg>Elegir carpeta madre →</button>
@@ -224,11 +224,11 @@
       <div class="rv-selects">
         <select id="statusFilter">
           <option value="pendiente">Pendientes</option>
-          <option value="todos">Todos los estados</option>
+          <option value="todos">Todos</option>
           <option value="aprobado">Aprobados</option>
           <option value="corregido">Corregidos</option>
         </select>
-        <select id="cameraFilter"><option value="">Todas las cámaras</option></select>
+        <select id="cameraFilter" title="Cámara"><option value="">Cámaras</option></select>
       </div>
     </div>
 
@@ -310,10 +310,10 @@
 
     <div class="rv-sec count-row" id="countRow" hidden>
       <span class="rv-label">Individuos simultáneos</span>
-      <small class="muted">Confirma el máximo visible a la vez.</small>
+      <small class="muted">Confirme el máximo visible a la vez.</small>
       <div class="count-auto" id="countModel"></div>
       <div class="count-ctl">
-        <span>Tu conteo</span>
+        <span>Su conteo</span>
         <button class="btn icon small" id="countMinus" title="Uno menos">−</button>
         <input id="countInput" type="number" min="1" max="500" value="1" inputmode="numeric" aria-label="Número de individuos">
         <button class="btn icon small" id="countPlus" title="Uno más">+</button>
@@ -381,11 +381,11 @@
       <div class="rv-selects">
         <select id="spStatusFilter">
           <option value="pendiente">Pendientes</option>
-          <option value="todos">Todos los estados</option>
+          <option value="todos">Todos</option>
           <option value="aceptado">Aceptados</option>
           <option value="corregido">Corregidos</option>
         </select>
-        <select id="spCameraFilter"><option value="">Todas las cámaras</option></select>
+        <select id="spCameraFilter" title="Cámara"><option value="">Cámaras</option></select>
       </div>
       <div class="sp-prog">
         <div class="sp-prog-text"><b id="spDone">0</b> de <b id="spTotal">0</b> verificados <span class="muted" id="spBreak"></span></div>
@@ -452,7 +452,7 @@
           <img src="/static/craix_ave.png" alt="" class="hero-bird">
           <div class="hero-txt">
             <h2>Prepara la identificación de especies</h2>
-            <p class="hero-lead" id="spHeroLead">Revisa el país y el umbral antes de comenzar.</p>
+            <p class="hero-lead" id="spHeroLead">Revise el país y el umbral antes de comenzar.</p>
             <ol class="hero-steps">
               <li><span>1</span><div><b>Configura el país y las cámaras</b></div></li>
               <li><span>2</span><div><b>Ejecuta la clasificación automática</b></div></li>
@@ -512,7 +512,7 @@
       <label class="sp-only-pend"><input type="checkbox" id="spOnlyPend"> Solo pendientes</label>
     </div>
     <ul class="sp-indiv-list" id="spIndiv"></ul>
-    <p class="sp-right-foot" id="spIndFoot">ⓘ Selecciona un individuo para revisarlo.</p>
+    <p class="sp-right-foot" id="spIndFoot">ⓘ Seleccione un individuo para revisarlo.</p>
   </section>
 </main>
 
@@ -553,6 +553,11 @@
       <span class="sm-impact-pct" id="smImpactPct"></span>
     </button>
 
+    <button type="button" class="card sm-impact-card" id="smCompBtn" title="Qué hace cada animal en los videos con la especie confirmada">
+      <span class="ai-badge"><svg class="ic"><use href="#i-paw"/></svg></span>
+      <span class="sm-impact-txt"><b>Analizar comportamiento</b><small id="smCompLine">Qué hace cada animal en los videos</small></span>
+    </button>
+
     <div class="card sm-species-card">
       <div class="sm-card-head"><span class="lbl">Especies en la carpeta</span><button class="sp-mini" id="smClearSp" hidden>Ver todas</button></div>
       <ul class="sm-species" id="smSpecies"></ul>
@@ -564,8 +569,9 @@
           <option value="todos">Todos los archivos</option>
           <option value="verificados">Verificados</option>
           <option value="pendientes">Con pendientes</option>
+          <option value="comportamiento" hidden disabled>Comportamiento por confirmar</option>
         </select>
-        <select id="smCameraFilter"><option value="">Todas las cámaras</option></select>
+        <select id="smCameraFilter" title="Cámara"><option value="">Cámaras</option></select>
       </div>
     </div>
 
@@ -623,6 +629,7 @@
     <div class="rv-right-head"><h3>Individuos del archivo</h3></div>
     <span class="sm-count" id="smAnimalsTitle">Individuos en el archivo</span>
     <ul class="sm-animals" id="smAnimalList"></ul>
+    <div class="cp-card" id="smComp" hidden></div>
     <p class="sp-right-foot">ⓘ Clic: reproduce siguiendo a ese individuo · ✎ corrige la especie · ✕ quita un repetido.</p>
   </section>
 </main>
@@ -773,6 +780,14 @@
 </dialog>
 
 <!-- ============================ CONFIRMAR APROBACION EN BLOQUE ============================ -->
+<dialog class="detail confirm" id="compDlg" aria-labelledby="compTitle">
+  <div class="detail-head">
+    <h2 id="compTitle">Analizar comportamiento</h2>
+    <button class="btn ghost small" type="button" id="compClose" title="Cerrar (Esc)">✕</button>
+  </div>
+  <div class="detail-body" id="compBody"></div>
+</dialog>
+
 <dialog class="detail confirm" id="campDlg" aria-labelledby="campDlgTitle">
   <div class="detail-head">
     <h2 id="campDlgTitle">Nombre de la campaña</h2>
@@ -927,7 +942,7 @@
         </div>
         <input type="hidden" id="spCountry" value="COL">
         <div class="sp-th-head"><span class="lbl">Umbral de confianza</span><b id="spThresholdVal">0,65</b></div>
-        <input type="range" id="spThreshold" min="0.30" max="0.95" step="0.05" value="0.65">
+        <input type="range" id="spThreshold" min="0.30" max="0.95" step="0.05" value="0.50">
         <p class="sp-note" id="spThresholdHint">Más alto = más exigente: si la especie no alcanza el umbral, se sube a género, familia u orden.</p>
         <span class="lbl">Cámaras</span>
         <div class="sp-cams" id="spCams"><span class="muted">Seleccione la carpeta madre en «Procesar».</span></div>
@@ -1026,6 +1041,7 @@
 <script src="/static/visor.js"></script>
 <script src="/static/agentlive.js"></script>
 <script src="/static/repaso.js"></script>
+<script src="/static/comportamiento.js"></script>
 <script src="/static/summary.js"></script>
 <script src="/static/analytics.js"></script>
 <script src="/static/vendor/leaflet/leaflet.js"></script>

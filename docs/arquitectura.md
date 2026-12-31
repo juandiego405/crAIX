@@ -46,9 +46,9 @@ Todo el comportamiento de `video_classifier.py` está en `detection/video_analyz
 * Hilo lector con cola (16) y salto dinámico de frames (3 → hasta 15; vuelve a 3 al ver un animal).
 * 2 detecciones de animal para confirmar y 3 s de periodo de gracia para elegir el mejor ROI
   (confianza × área de la caja).
-* Una persona detiene el análisis. Si ya se había confirmado un animal, el video queda con animales (marcado
-  `con_persona`); si no, va a `people_videos`. En fotos, un animal junto a una persona sigue siendo fauna; la caja
-  de «animal» que cae casi entera dentro de una persona (una mochila, por ejemplo) no cuenta. Solo personas →
+* Una persona vista en dos cuadros detiene el análisis (con uno solo se perdía el animal si era un error). Si ya se había confirmado un animal, el video queda con animales (marcado
+  `con_persona`); si no, va a `people_videos`. En fotos, un animal junto a una persona sigue siendo fauna. La caja
+  de «animal» que cae casi entera dentro de una persona (una mochila, por ejemplo) no cuenta, ni en fotos ni en videos. Solo personas →
   `people_images`. En Revisar se ven como «sin animales» con la marca «persona».
 * El recorte se amplía 1.5×. El nombre sigue el formato `<video>_f<frame>_a1_<YYYYMMDD_HHMMSS>.jpg`. La fecha
   sale de `encoded_date` (MediaInfo) y, si falta, de la fecha de modificación.

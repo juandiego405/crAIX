@@ -71,7 +71,9 @@ monitoring:
 species:
   model_dir: "models/speciesnet/v4.0.3a"   # info.json, clasificador .pt, etiquetas y taxonomia en espanol, geocerca
   country: "COL"                # Pais por defecto para la geocerca (codigo ISO de 3 letras)
-  threshold: 0.4   # Confianza minima para aceptar una especie; si no, sube a genero/familia/orden
+  threshold: 0.5   # Confianza minima para aceptar una especie; si no, sube a genero/familia/orden
+  vistas_por_animal: 5        # momentos del video que mira SpeciesNet, ademas del recorte guardado (0: solo el recorte)
+  vistas_por_animal_cpu: 1    # lo mismo sin tarjeta grafica: cada vista cuesta alrededor de un segundo
   batch_size: 16
   force_cpu: false
   export_csv: "identificacion_especies.csv"

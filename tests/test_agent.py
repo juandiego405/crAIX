@@ -509,7 +509,7 @@ def test_person_stops_second_pass(env):
 
 def test_cards_show_real_reliability_and_only_after_agent_work(env):
     get = lambda n, **q: env.http.get(f"/api/agent/{n}", params={"carpeta": str(env.data), **q}).json()       # noqa: E731
-    assert get("pendientes") == {"archivos": [], "activo": False, "total": 0, "ids": [], "simples": [], "propuesto": {}}
+    assert get("pendientes") == {"archivos": [], "otras": [], "activo": False, "total": 0, "ids": [], "simples": [], "propuesto": {}}
     p = env.missing("uno_de_dos.mp4")
     r = get("pendientes")
     assert r["activo"] and r["ids"] == [p["id"]]
@@ -626,4 +626,8 @@ def test_empty_tray_points_to_the_campaign_with_decisions(env, tmp_path):
     other = tmp_path / "otra"
     other.mkdir()
     assert cards.elsewhere(other.resolve()) == [{"carpeta": str(env.data), "total": 1}] and p["id"]
+    assert cards.pending(env.svc, other.resolve())["otras"] == [{"carpeta": str(env.data), "total": 1}]          # el chat lo ofrece ahi mismo
+    st = cards.AgentStore(env.data)
+    st.save_proposal({**st.proposals()[p["id"]], "creada": "2020-01-01 00:00:00"})
+    assert cards.pending(env.svc, other.resolve())["otras"] == [] and cards.elsewhere(other.resolve())           # lo viejo no insiste
     assert "otras" not in env.http.get("/api/agent/bandeja", params={"carpeta": str(env.data)}).json()

@@ -39,7 +39,7 @@
   // El agente usa el mismo país y umbral que se ven aquí.
   function savePrefs() {
     const country = store.get("craix.sp.country"), th = parseFloat(store.get("craix.sp.threshold"));
-    if (country || th) api("/api/species/preferencias", { method: "POST", body: { country: country || (sp.cfg && sp.cfg.country) || "COL", threshold: th || (sp.cfg && sp.cfg.threshold) || 0.65 } }).catch(() => {});
+    if (country || th) api("/api/species/preferencias", { method: "POST", body: { country: country || (sp.cfg && sp.cfg.country) || "COL", threshold: th || (sp.cfg && sp.cfg.threshold) || 0.5 } }).catch(() => {});
   }
   // Una sola vez: lo que este navegador recordaba pasa a crAIX. Después, si el agente cambia el país o el umbral, no se pisa.
   setTimeout(() => { if (store.get("craix.sp.server") === "1") return; savePrefs(); store.set("craix.sp.server", "1"); }, 1500);
@@ -183,6 +183,7 @@
       : !cams.length ? "Elija al menos una cámara"
       : allDone ? "✓ Todo identificado"
       : `Identificar especies (${pending} recortes)`;
+    btn.closest(".card").classList.toggle("sp-run-done", btn.textContent === "✓ Todo identificado");
     btn.title = allDone ? "Todos los recortes de las cámaras elegidas ya tienen especie. Para cambiar país o umbral use «Aplicar país y umbral»." : "";
     // "Aplicar" aparece cuando ya hay resultados y se cambio el pais o el umbral
     const used = sp.items.find((i) => cams.includes(i.camera));
@@ -262,7 +263,7 @@
     $("speciesCount").textContent = sm.pendiente;
     const cams = [...new Set(sp.items.map((i) => i.camera))];
     const cf = $("spCameraFilter"), cur = cf.value;
-    cf.innerHTML = `<option value="">Todas las cámaras</option>` + cams.map((c) => `<option>${esc(c)}</option>`).join("");
+    cf.innerHTML = `<option value="">Cámaras</option>` + cams.map((c) => `<option>${esc(c)}</option>`).join("");
     cf.value = cams.includes(cur) ? cur : "";
     if (sp.cfgFolder !== folder()) { sp.cfgFolder = folder(); autoConfig(sm.total > 0, !!sp.poll); }
     applyFilters(preferId || (keep ? sp.selected : null) || store.get(`craix.sp.sel:${folder()}`));
@@ -349,7 +350,7 @@
     $("spIndBadge").hidden = same < 1;
     $("spIndBadge").innerHTML = `${I("paw")}Individuo ${ordered.findIndex((i) => i.id === it.id) + 1} de ${same}`;
     $("spMediaCap").textContent = `Recorte del individuo ${it.animal}`;
-    $("spDecideFor").textContent = `Tu selección se guarda para el individuo ${it.animal}`;
+    $("spDecideFor").textContent = `Su selección se guarda para el individuo ${it.animal}`;
     const st = $("spStatus");
     st.hidden = false; st.textContent = STATUS[it.status]; st.className = `st ${it.status === "pendiente" ? "pendiente" : it.status === "aceptado" ? "aprobado" : "corregido"}`;
     $("spViewSeg").querySelector('[data-v="video"]').disabled = !it.video_id;
@@ -397,7 +398,7 @@
   function renderIndividuals(it) {
     const ul = $("spIndiv");
     if (!it) {
-      $("spIndCounts").textContent = sp.items.length ? "Elige un recorte de la cola para ver aquí todos los individuos de su archivo."
+      $("spIndCounts").textContent = sp.items.length ? "Elija un recorte de la cola para ver aquí todos los individuos de su archivo."
         : "Aparecerán al seleccionar un recorte.";
       $("spIndSimul").textContent = "";
       ul.innerHTML = "";
@@ -476,7 +477,7 @@
       hero.innerHTML = H({
         inner: true,
         title: "Prepara la identificación de especies",
-        lead: crops ? `Hay <b>${window.fmtN(crops)}</b> recortes disponibles. Revisa el país y el umbral antes de comenzar.`
+        lead: crops ? `Hay <b>${window.fmtN(crops)}</b> recortes disponibles. Revise el país y el umbral antes de comenzar.`
           : "Cuando termine la revisión, aquí aparecerán los recortes para identificar.",
         steps: [["Configura el país y las cámaras"],
                 ["Ejecuta la clasificación automática"]],
@@ -508,7 +509,7 @@
       hero.innerHTML = H({
         inner: true, done: "Especies verificadas",
         title: "¿Continuamos con el resumen?",
-        lead: `Verificaste los <b>${window.fmtN(sm.total)}</b> individuos identificados.`
+        lead: `Usted verificó los <b>${window.fmtN(sm.total)}</b> individuos identificados.`
           + (extra ? ` Hay ${window.fmtN(extra)} recortes nuevos sin identificar: usa «Configurar identificación».` : ""),
         stats: [[window.fmtN(sm.aceptado), sm.aceptado === 1 ? "aceptado" : "aceptados"],
                 [window.fmtN(sm.corregido), sm.corregido === 1 ? "corregido" : "corregidos"],
@@ -747,7 +748,10 @@
       const found = (r && r.parecidos) || [];
       if (sp.selected !== it.id || !found.length || (it.prediction && found[0].etiqueta === it.prediction.etiqueta)) return;
       sp.like = found;
-      box.innerHTML = `<h4>Se parece a lo ya confirmado</h4><div>${found.map((t, i) => `<button type="button" data-i="${i}" title="${esc(taxName(t))} · ${t.confirmados} ${t.confirmados === 1 ? "recorte confirmado" : "recortes confirmados"}">
+      // SpeciesNet no llegó a especie y esto se parece mucho: es la mejor pista que hay, va primero.
+      const lead = found[0].parecido === "alto" && (!it.prediction || it.prediction.nivel !== "especie");
+      $("spBars")[lead ? "before" : "after"](box); box.classList.toggle("lead", lead);
+      box.innerHTML = `<h4>${lead ? "Mire primero: se parece mucho a lo ya confirmado" : "Se parece a lo ya confirmado"}</h4><div>${found.map((t, i) => `<button type="button" data-i="${i}" title="${esc(taxName(t))} · ${t.confirmados} ${t.confirmados === 1 ? "recorte confirmado" : "recortes confirmados"}">
         ${t.foto ? `<img src="/api/species/similar/foto?ref=${t.foto}" alt="">` : `<span class="no">${I("paw")}</span>`}
         <kbd>${i + 6}</kbd><b>${esc(taxName(t))}</b><small>${t.parecido === "alto" ? "muy parecido" : "algo parecido"}</small></button>`).join("")}</div>`;
       box.hidden = false;
@@ -887,7 +891,8 @@
     $("spAccept").disabled = true; sp.saving = true;          // dos pulsaciones seguidas no guardan el recorte que sigue
     try {
       const request = { id: it.id, action: isPred ? "aceptar" : "corregir", label: sp.chosen.etiqueta,
-        origin: isPred ? "modelo" : sp.origin, comment: $("spComment").value.trim(), all_in_file: all, override: all };
+        origin: isPred ? "modelo" : sp.origin, comment: $("spComment").value.trim(), all_in_file: all, override: all,
+        suggested: it.status === "pendiente" ? sp.like.map((t) => t.etiqueta) : null };
       const touched = all ? sp.items.filter((i) => i.video_id === it.video_id && (i.id === it.id || i.status === "pendiente")).map((i) => i.id) : [it.id];
       const before = snapshot(touched);
       const r = await api("/api/species/decision", { method: "POST", body: { data_folder: folder(), ...request, reviewer: who } });

@@ -13,6 +13,7 @@ models/*.pt
 models/**/*.pt
 models/*.onnx
 models/whisper/
+models/comportamiento/
 
 # Secretos: nunca al repositorio
 .env

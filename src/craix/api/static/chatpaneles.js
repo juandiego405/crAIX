@@ -440,7 +440,7 @@ $("closeDock").onclick = () => window.parent.postMessage({ craix: "cerrar" }, lo
     if (mode === "local") { await loadState(); showProvider(); }
     if (c && PROV[mode] === c.proveedor) { $("folder").value = c.carpeta; if (c.modelo) store.set("craix.chat.modelo." + c.proveedor, c.modelo); showProvider(); listen(c.id); }
   } catch (e) { say(e.message); }
-  askZone(); pollDirect(); refreshPending(); jobs().catch(() => {}); if (new URLSearchParams(location.search).get("revisar")) deck(true);
+  askZone(); pollDirect(); refreshPending(); jobs().catch(() => {}); if (new URLSearchParams(location.search).get("revisar")) deck(true); if (new URLSearchParams(location.search).get("ajustes")) setup(true);
   setInterval(() => { jobs().catch(() => {}); if (!document.hidden) refreshPending(); }, 5000);
   setInterval(() => fetch("/api/agent/ping").catch(() => {}), 60000);     // crAIX no se cierra mientras el chat esté abierto
 })();

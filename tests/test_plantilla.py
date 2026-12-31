@@ -153,6 +153,13 @@ def test_the_map_is_for_the_person_and_works_offline(placed):
     assert not made.get("imagenes") and "59973" not in json.dumps(made)
 
 
+def test_the_map_does_not_call_simulated_places_real(placed):
+    assert "ubicación real" in text(placed, secciones=["mapa"])[0]
+    placed.apply(placed.op("set_camera_locations", ubicaciones=[{"camara": "CAM1", "lat": 7.7, "lon": -74.7, "sitio": "SIMULADA - zona rural"}], agente=AGENT)["id"])
+    page, r = text(placed, secciones=["mapa"])
+    assert "ubicación real" not in page and "no se midieron en campo" in page and any("simuladas" in a for a in r["avisos"])
+
+
 def test_without_locations_it_says_so(full):
     page, r = text(full, agregar=["mapa"])
     assert "set_camera_locations" in r["avisos"][0] and "ubicación guardada todavía" in page
@@ -219,3 +226,17 @@ def test_the_species_table_comes_with_the_report(full, monkeypatch):
     monkeypatch.setattr(full.svc.species, "export_csv", busy)
     r = report(full, formato="html")
     assert r["archivo"] and "otros_archivos" not in r and "Excel" in r["avisos"][-1]
+
+
+def test_a_finished_campaign_does_not_hide_decisions_left_in_another(full, monkeypatch):
+    from craix.agent import cards
+    full.human("aprobar_todo", fase="especies")
+    monkeypatch.setattr(cards, "_open_files", lambda folder, actions=False: ([], set()))
+    monkeypatch.setattr(cards, "rejected", lambda svc, folder: [])
+    monkeypatch.setattr(cards, "elsewhere", lambda here, recent=False: [])
+    (full.data / "_craix_agente" / "informes").mkdir(parents=True, exist_ok=True)
+    (full.data / "_craix_agente" / "informes" / "x.md").write_text("x", encoding="utf-8")
+    before = cards.next_step(full.svc, full.data)["mensaje"]
+    monkeypatch.setattr(cards, "elsewhere", lambda here, recent=False: [{"carpeta": "C:/otra", "total": 1}])
+    after = cards.next_step(full.svc, full.data)["mensaje"]
+    assert before == "La campaña está completa. ¿Algo más?" and after == "Esta campaña está completa, pero 1 decisión lo espera en otra."

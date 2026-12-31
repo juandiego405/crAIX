@@ -92,7 +92,7 @@ const TOOL = { get_review_candidates: "Buscar lo más dudoso", get_original_imag
   start_campaign_processing: "Iniciar el procesamiento", start_detection: "Iniciar la detección", start_species_classification: "Iniciar la identificación", start_recheck: "Iniciar el reanálisis",
   mark_reviewed: "Marcar como mirado", get_job_status: "Consultar un trabajo", detect_animals_in_frame: "Pasar MegaDetector", rerun_detection: "Repetir la detección", preview_bounding_box: "Comprobar un recuadro",
   plan_review: "Calcular cuánto cuesta revisar", get_review_mosaic: "Mirar varios eventos en una imagen", resolve_review_mosaic: "Comparar con SpeciesNet y armar propuestas",
-  propose_rule_acceptance: "Proponer lo seguro sin gastar imágenes", propose_new_species: "Proponer una especie nueva", list_generated_files: "Buscar archivos generados", query_campaign_data: "Consultar los datos", create_document: "Crear el documento",
+  propose_rule_acceptance: "Proponer lo seguro sin gastar imágenes", propose_new_species: "Proponer una especie nueva", list_generated_files: "Buscar archivos generados", query_campaign_data: "Consultar los datos", get_behavior_results: "Consultar el comportamiento", create_document: "Crear el documento",
   read_generated_file: "Leer un archivo", edit_generated_file: "Modificar un archivo", export_results: "Generar la tabla", generate_campaign_report: "Generar el informe",
   analyze_local_file: "Analizar el adjunto en este equipo", search_species_taxonomy: "Buscar en el diccionario de especies", list_review_proposals: "Consultar las propuestas",
   set_camera_locations: "Preparar las ubicaciones", list_app_actions: "Buscar cómo hacerlo en crAIX", run_app_action: "Usar crAIX", set_campaign_zone: "Guardar la zona", start_agent_review: "Empezar la revisión",
@@ -337,8 +337,20 @@ async function refreshPending() {
   const r = await fetch("/api/agent/pendientes?carpeta=" + encodeURIComponent($("folder").value)).catch(() => null);
   waiting = r && r.ok ? await r.json() : { ids: [], simples: [], total: 0 };
   drawMade(waiting.archivos || []);
+  drawOthers(waiting.otras || []);
   const tray_ = $("trayBtn"); if (tray_) { tray_.hidden = !waiting.total; tray_.textContent = `Decisiones (${waiting.total})`; }
   await drawPending();
+}
+/* El agente pudo dejar decisiones en otra campaña durante esta conversación: se dice cuál y se abre desde aquí. */
+function drawOthers(list) {
+  const box = $("others"), key = list.map(o => o.carpeta + o.total).join("|"); box.hidden = !list.length || !$("deck").hidden; if (box.dataset.key === key) return;
+  box.dataset.key = key;
+  box.replaceChildren(...list.map(o => { const row = el("div"), go = el("button", "Ver", "ok"); go.type = "button"; go.onclick = () => openOther(o.carpeta); row.append(el("span", `${o.total === 1 ? "1 decisión" : o.total + " decisiones"} en «${base(o.carpeta)}»`), go); return row; }));
+}
+function openOther(folder) {
+  $("folder").value = folder; header(folder);
+  if (parent !== window) parent.postMessage({ craix: "abrir", carpeta: folder }, location.origin);
+  return deck(true);
 }
 /* Lo pendiente está siempre al final del chat, también en el inicio y con Claude: se decide ahí mismo, sin abrir nada. */
 let pendKey = "", bag = {}, split = new Set();       // bag: tarjetas agrupadas de la última consulta; split: las que se quieren decidir una por una
@@ -439,7 +451,7 @@ async function tray() {
   foot.append(who.box, go); box.replaceChildren(top, info, ...list, foot); paint();
 }
 function empty(others = [], no = 0, some = 0) { const end = el("div", null, "hello"), ave = el("img", null, "big"), b = el("button", "Volver", "ok"); ave.src = "/static/craix_ave.png"; ave.alt = ""; b.onclick = () => deck(false); end.append(ave, el("h2", others.length ? "En esta campaña no hay nada por decidir" : "Todo decidido"));
-  others.forEach(o => { const go = el("button", `Ver ${o.total} en «${base(o.carpeta)}»`, "ok"); go.onclick = () => { $("folder").value = o.carpeta; header(o.carpeta); tray(); }; end.append(go); });
+  others.forEach(o => { const go = el("button", `Ver ${o.total} en «${base(o.carpeta)}»`, "ok"); go.onclick = () => openOther(o.carpeta); end.append(go); });
   if (no || some) {
     const go = el("button", no ? `Revisar los rechazados (${no})` : "Repaso rápido desde la primera especie", "ok"); go.onclick = () => review_(!no);
     if (no) end.append(el("p", "Al terminar, crAIX vuelve a la primera especie para el repaso rápido.", "muted")); end.append(go); b.className = "";
@@ -455,7 +467,7 @@ let queue = [], at = 0, done = 0;
 async function deck(open) {
   if (!open) mirror(null);
   $("deck").hidden = !open; if (!open) { $("deck").replaceChildren(); log.querySelectorAll("[data-id]").forEach(s => showProposal(s, s.dataset.id)); nextStep(); return refreshPending(); }
-  setup(false); $("deck").replaceChildren(el("div", "Buscando decisiones…", "load")); $("deck").hidden = false; await refreshPending(); $("pend").hidden = true; marks = {}; await tray();
+  setup(false); $("deck").replaceChildren(el("div", "Buscando decisiones…", "load")); $("deck").hidden = false; await refreshPending(); $("pend").hidden = $("others").hidden = true; marks = {}; await tray();
 }
 async function showDecision() {
   const box = $("deck"), top = el("div", null, "dtop"), close = el("button", null, "ghost"); close.append(icon("x")); close.title = "Volver a Decisiones"; close.setAttribute("aria-label", "Volver a Decisiones"); close.onclick = tray;
@@ -725,6 +737,7 @@ window.addEventListener("message", e => {
   if (e.origin !== location.origin || !e.data) return;
   if (e.data.craix === "tema") document.documentElement.setAttribute("data-theme", e.data.tema === "dark" ? "dark" : "light");
   if (e.data.craix === "revisar") { deck(true); return; }
+  if (e.data.craix === "ajustes") { setup(true); return; }
   if (e.data.craix === "siguiente") { nextStep(); return; }
   if (e.data.craix !== "carpeta" || !e.data.carpeta || e.data.carpeta === $("folder").value) return;
   if (started) { say(`Esta conversación es de otra campaña (${base($("folder").value)}). Pulse «Nueva conversación» para usar la que tiene en pantalla.`); nextFolder = e.data.carpeta; return; }

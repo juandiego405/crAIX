@@ -10,7 +10,7 @@ solo repetiría lo que dice SpeciesNet.
 
 - **Nunca se sugiere el mismo animal:** quedan por fuera el mismo recorte, el mismo video aunque esté copiado en otra cámara o campaña, y lo de
   esa cámara a menos de 30 minutos. Por eso volver a procesar un lote ya revisado no «recuerda» las respuestas.
-- **Memoria:** hasta 500 recortes por especie, de encuentros variados (unos 2,5 KB cada uno). Se sueltan al empezar a procesar.
+- **Memoria:** hasta 500 recortes por especie, de encuentros variados (unos 5 KB cada uno; al pasar de 256 MB, la mitad). Se sueltan al empezar a procesar.
 - **Si cambia la versión de SpeciesNet,** los embeddings anteriores no se comparan con los nuevos: use `--completar`.
 
 **Confirmación rápida:** «Confirmar lo que aceptó la IA» muestra una foto por visita del animal. «Sí» la suma a la memoria; «No» la devuelve a
@@ -48,4 +48,4 @@ Los recortes de una cámara con menos de 30 minutos entre sí forman un encuentr
 
 El primero muestra cuánto hay por especie y qué cámaras tienen los mismos recortes. El segundo calcula los embeddings de una campaña ya
 revisada; no modifica la campaña. El tercero dice cuánto reconocería la memoria si cada recorte confirmado llegara nuevo desde otra cámara, y
-cuánto acertaron las sugerencias en lo que se identificó a mano (`sugerencias.db`).
+cuánto acertaron las sugerencias que la persona tenía a la vista al identificar a mano (`sugerencias.db`).

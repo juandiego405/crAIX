@@ -2708,9 +2708,20 @@
      "fecha": "2026-12-30T11:22:40",
      "tipo": "revision",
      "detalle": "Revisión al día."
+    },
+    {
+     "fecha": "2026-12-30T19:16:35",
+     "tipo": "restablecer",
+     "detalle": "Carpeta restablecida a su estructura original; copia de la Analítica en C:\\Users\\juand\\OneDrive\\Documentos\\Mineros\\Proyectos\\Camaras trampa\\crAIX\\respaldos_restablecer\\Campamento tercer cambio sin procesar_analitica_20261230_191635.zip",
+     "copia": "C:\\Users\\juand\\OneDrive\\Documentos\\Mineros\\Proyectos\\Camaras trampa\\crAIX\\respaldos_restablecer\\Campamento tercer cambio sin procesar_analitica_20261230_191635.zip"
+    },
+    {
+     "fecha": "2026-12-30T19:19:01",
+     "tipo": "reemplazo",
+     "detalle": "La carpeta se abrió como una campaña nueva (PRY-8CBA3DC958): probablemente se restableció."
     }
    ],
-   "estado_registro": "activa",
+   "estado_registro": "reemplazada",
    "nombre": "Campamento tercer cambio sin procesar",
    "nombre_carpeta": "Campamento tercer cambio sin procesar",
    "carpeta": "C:\\Users\\juand\\OneDrive\\Documentos\\Mineros\\Proyectos\\Camaras trampa\\TRAP_CAMERA_AI_VISION\\Campamento tercer cambio sin procesar",
@@ -2737,7 +2748,9 @@
      "estado": "pendiente"
     }
    },
-   "etapas_actualizado": "2026-12-30T15:04:27"
+   "etapas_actualizado": "2026-12-30T15:04:27",
+   "restablecida": "2026-12-30T19:16:35",
+   "reemplazada_por": "PRY-8CBA3DC958"
   },
   {
    "id": "PRY-AF70A4DD93",
@@ -2826,6 +2839,157 @@
     }
    },
    "etapas_actualizado": "2026-12-30T10:47:49"
+  },
+  {
+   "id": "PRY-BC1FBC03A6",
+   "registrada": "2026-12-30T19:02:08",
+   "eventos": [
+    {
+     "fecha": "2026-12-30T19:02:08",
+     "tipo": "registro",
+     "detalle": "Campaña registrada al abrir la carpeta madre."
+    },
+    {
+     "fecha": "2026-12-30T19:05:04",
+     "tipo": "deteccion",
+     "detalle": "Detección: 61 archivos procesados en 4 de 12 cámaras."
+    },
+    {
+     "fecha": "2026-12-30T19:07:33",
+     "tipo": "revision",
+     "detalle": "Revisión al día."
+    },
+    {
+     "fecha": "2026-12-30T19:12:50",
+     "tipo": "identificacion",
+     "detalle": "Identificación de especies al día."
+    },
+    {
+     "fecha": "2026-12-30T19:13:00",
+     "tipo": "informe",
+     "detalle": "Informe generado: 18 encuentros, 7 especies, versión de datos 2d782cc7baa1.",
+     "carpeta": "20261230_191259",
+     "version_datos": "2d782cc7baa1"
+    }
+   ],
+   "estado_registro": "activa",
+   "nombre": "Muestra",
+   "nombre_carpeta": "Muestra",
+   "carpeta": "C:\\Users\\juand\\OneDrive\\Documentos\\Mineros\\Proyectos\\Camaras trampa\\TRAP_CAMERA_AI_VISION\\Muestra",
+   "ruta_clave": "c:\\users\\juand\\onedrive\\documentos\\mineros\\proyectos\\camaras trampa\\trap_camera_ai_vision\\muestra",
+   "proyecto_red": "",
+   "institucion": "",
+   "camaras": 12,
+   "ultima_apertura": "2026-12-30T19:02:08",
+   "etapas": {
+    "deteccion": {
+     "procesados": 61,
+     "pendientes": 121,
+     "camaras": 12,
+     "camaras_procesadas": 4,
+     "estado": "pendiente"
+    },
+    "revision": {
+     "pendientes": 0,
+     "total": 61,
+     "estado": "al_dia"
+    },
+    "identificacion": {
+     "pendientes": 0,
+     "estado": "al_dia"
+    }
+   },
+   "etapas_actualizado": "2026-12-30T19:12:50",
+   "resumen": {
+    "periodo_desde": "2022-02-02T20:48:18-05:00",
+    "periodo_hasta": "2025-09-29T11:08:07-05:00",
+    "archivos": 191,
+    "archivos_con_animales": 29,
+    "camaras": 12,
+    "camaras_ubicadas": 4,
+    "camaras_con_fechas": 0,
+    "especies": [
+     "Dasyprocta punctata",
+     "Dasypus novemcinctus",
+     "Marmosa robinsoni",
+     "Pecari tajacu",
+     "Procyon cancrivorus",
+     "Puma concolor",
+     "Tinamus major"
+    ],
+    "n_especies": 7,
+    "encuentros": 18,
+    "dias_camara": null,
+    "registros_fuera_de_fechas": 0,
+    "version_datos": "329be27199f3",
+    "actualizado": "2026-12-30T19:14:08"
+   },
+   "informes": 1,
+   "entregas": 0
+  },
+  {
+   "id": "PRY-8CBA3DC958",
+   "registrada": "2026-12-30T19:19:01",
+   "eventos": [
+    {
+     "fecha": "2026-12-30T19:19:01",
+     "tipo": "registro",
+     "detalle": "Campaña registrada al abrir la carpeta madre."
+    },
+    {
+     "fecha": "2026-12-30T19:46:10",
+     "tipo": "deteccion",
+     "detalle": "Detección: 524 archivos procesados en 7 de 8 cámaras."
+    },
+    {
+     "fecha": "2026-12-30T19:52:22",
+     "tipo": "revision",
+     "detalle": "Revisión al día."
+    },
+    {
+     "fecha": "2026-12-30T20:04:48",
+     "tipo": "deteccion",
+     "detalle": "Detección: 526 archivos procesados en 7 de 8 cámaras."
+    },
+    {
+     "fecha": "2026-12-30T20:04:48",
+     "tipo": "revision",
+     "detalle": "Revisión: quedaron archivos nuevos por revisar."
+    },
+    {
+     "fecha": "2026-12-30T21:13:43",
+     "tipo": "revision",
+     "detalle": "Revisión al día."
+    }
+   ],
+   "estado_registro": "activa",
+   "nombre": "Campamento tercer cambio sin procesar",
+   "nombre_carpeta": "Campamento tercer cambio sin procesar",
+   "carpeta": "C:\\Users\\juand\\OneDrive\\Documentos\\Mineros\\Proyectos\\Camaras trampa\\TRAP_CAMERA_AI_VISION\\Campamento tercer cambio sin procesar",
+   "ruta_clave": "c:\\users\\juand\\onedrive\\documentos\\mineros\\proyectos\\camaras trampa\\trap_camera_ai_vision\\campamento tercer cambio sin procesar",
+   "proyecto_red": "",
+   "institucion": "",
+   "camaras": 8,
+   "ultima_apertura": "2026-12-30T19:19:01",
+   "etapas": {
+    "deteccion": {
+     "procesados": 526,
+     "pendientes": 0,
+     "camaras": 8,
+     "camaras_procesadas": 7,
+     "estado": "al_dia"
+    },
+    "revision": {
+     "pendientes": 0,
+     "total": 526,
+     "estado": "al_dia"
+    },
+    "identificacion": {
+     "pendientes": 6,
+     "estado": "pendiente"
+    }
+   },
+   "etapas_actualizado": "2026-12-30T21:13:43"
   }
  ]
 }

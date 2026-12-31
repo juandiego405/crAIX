@@ -315,7 +315,7 @@
     </div>
 
     <div class="rv-sec count-row" id="countRow" hidden>
-      <span class="rv-label">Individuos simultáneos</span>
+      <span class="rv-label">Individuos simultáneos <button type="button" class="help-i" data-ayuda="individuos" title="Cómo se cuentan los animales" aria-label="Cómo se cuentan los animales">?</button></span>
       <small class="muted">Confirme el máximo visible a la vez.</small>
       <div class="count-auto" id="countModel"></div>
       <div class="count-ctl">
@@ -948,7 +948,7 @@
           </div>
         </div>
         <input type="hidden" id="spCountry" value="COL">
-        <div class="sp-th-head"><span class="lbl">Umbral de confianza</span><b id="spThresholdVal">0,65</b></div>
+        <div class="sp-th-head"><span class="lbl">Umbral de confianza <button type="button" class="help-i" data-ayuda="speciesnet" title="Qué pasa si no se alcanza el umbral" aria-label="Qué pasa si no se alcanza el umbral">?</button></span><b id="spThresholdVal">0,65</b></div>
         <input type="range" id="spThreshold" min="0.30" max="0.95" step="0.05" value="0.50">
         <p class="sp-note" id="spThresholdHint">Más alto = más exigente: si la especie no alcanza el umbral, se sube a género, familia u orden.</p>
         <span class="lbl">Cámaras</span>
@@ -1012,7 +1012,7 @@
     <button type="button" class="icon-btn" id="mdCfgClose" title="Cerrar (Esc)">✕</button>
   </div>
   <div class="sp-config-body">
-    <div class="sp-th-head"><span class="lbl">Umbral de confianza</span><b id="mdThVal">0,50</b></div>
+    <div class="sp-th-head"><span class="lbl">Umbral de confianza <button type="button" class="help-i" data-ayuda="umbral" title="Qué cambia al mover el umbral" aria-label="Qué cambia al mover el umbral">?</button></span><b id="mdThVal">0,50</b></div>
     <input type="range" id="mdTh" min="0.10" max="0.90" step="0.05" value="0.50">
     <div class="md-scale"><span>Más sensible</span><span>Más estricto</span></div>
     <p class="sp-note">Un archivo pasa a «con animales» si MegaDetector ve un animal con al menos esta confianza.
@@ -1046,6 +1046,7 @@
 <script src="/static/species.js"></script>
 <script src="/static/chatdock.js"></script>
 <script src="/static/visor.js"></script>
+<script src="/static/ayuda_texto.js"></script>
 <script src="/static/ayuda.js"></script>
 <script src="/static/agentlive.js"></script>
 <script src="/static/repaso.js"></script>

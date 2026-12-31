@@ -37,7 +37,7 @@
   "pasos": ["En «Analítica», abra «Mapa y cámaras».", "Pulse «Completar ubicaciones» y escriba o pegue desde Excel las coordenadas de cada cámara."]},
  {"id": "fechas-camaras", "grupo": "5 · Analítica", "titulo": "Agregar fechas de instalación y retiro", "busca": "fechas instalacion retiro camara dias trampa esfuerzo despliegue falla", "vista": "viewEco", "eco": "config", "sel": "[data-locfill=\"fechas\"]", "agente": "set_camera_locations",
   "pasos": ["En «Analítica», abra «Datos de la campaña».", "Pulse «Completar fechas en tabla»."]},
- {"id": "mapa-especies", "grupo": "5 · Analítica", "titulo": "Ver en qué cámaras salió una especie", "busca": "mapa especie donde camaras detecciones distribucion riqueza", "vista": "viewEco", "eco": "mapa", "sel": ".eco-mapview",
+ {"id": "mapa-especies", "grupo": "5 · Analítica", "titulo": "Ver en qué cámaras salió una especie", "busca": "jaguar puma venado buscar mapa especie donde camaras detecciones distribucion riqueza", "vista": "viewEco", "eco": "mapa", "sel": ".eco-mapview",
   "pasos": ["En «Analítica», abra «Mapa y cámaras».", "Sobre el mapa, elija «Detecciones por especie»."]},
  {"id": "actividad", "grupo": "5 · Analítica", "titulo": "Ver a qué hora se mueven los animales", "busca": "actividad hora horario dia noche patron", "vista": "viewEco", "eco": "actividad", "sel": "#ecoNav [data-v=\"actividad\"]",
   "pasos": ["En «Analítica», abra «Actividad»."]},

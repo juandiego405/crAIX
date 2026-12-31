@@ -242,6 +242,15 @@ El plan para llenar la plantilla de eventos de muestreo del SiB Colombia está e
 
 ---
 
+### Ayuda
+
+El botón **?** abre el Centro de ayuda: buscador, artículos, prácticas, solución de problemas y un recorrido por la pantalla. **F1** muestra al lado la
+ayuda de la pestaña actual y **Ctrl+K** abre el buscador. Funciona sin internet y sin el agente.
+
+Los artículos están en `src/craix/api/static/ayuda_articulos.md` (texto simple, se edita sin tocar código), las funciones que se señalan en pantalla en
+`ayuda.json` y el recorrido en `ayuda_recorrido.json`. `tests/test_ayuda.py` avisa si se cita un botón, un texto o un tema que no existe. El agente
+responde con esa misma guía.
+
 ## Instalación (una vez por equipo)
 
 Requisitos: Windows 10/11, **Python 3.10** y, de preferencia, GPU NVIDIA (sin GPU funciona en CPU, más lento).

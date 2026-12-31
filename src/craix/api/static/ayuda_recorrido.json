@@ -1,0 +1,11 @@
+[
+ {"sel": "nav.tabs", "titulo": "Cuatro etapas y una analítica", "texto": "El trabajo avanza de izquierda a derecha. Cada etapa se abre cuando la anterior está lista."},
+ {"sel": "#browseBtn", "titulo": "Elija la carpeta de su campaña", "texto": "«Examinar…» abre la carpeta madre: la que tiene una subcarpeta por cámara."},
+ {"sel": ".step-cams", "titulo": "Seleccione las cámaras", "texto": "Aquí aparecen todas, con lo que tienen pendiente. Desmarque las que no quiera procesar."},
+ {"sel": "#startBtn", "titulo": "Separe los archivos", "texto": "MegaDetector busca animales en este equipo. Puede detenerlo y continuar después."},
+ {"sel": "[data-view=\"viewReview\"]", "titulo": "Revise lo que encontró", "texto": "Confirme o corrija si hay animales y cuántos. Puede hacerlo mientras el resto se procesa."},
+ {"sel": "[data-view=\"viewSpecies\"]", "titulo": "Identifique las especies", "texto": "SpeciesNet propone y usted decide. Se abre cuando termina la revisión."},
+ {"sel": "[data-view=\"viewSummary\"]", "titulo": "Consulte y descargue los resultados", "texto": "Los archivos completos con sus especies, y la tabla en Excel o CSV."},
+ {"sel": "[data-view=\"viewEco\"]", "titulo": "Analice la campaña", "texto": "Mapa, esfuerzo, eventos, actividad y reportes."},
+ {"sel": "#helpBtn", "titulo": "La ayuda está siempre aquí", "texto": "Pulse «?» para buscar un tema, o F1 para ver lo de la pantalla en que está."}
+]

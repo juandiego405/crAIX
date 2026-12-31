@@ -28,7 +28,7 @@ function linkify(node, s, line) {
   node.append(s.slice(at)); return node;
 }
 /* Enlace a una función de crAIX (ayuda.json): abre el lugar y señala el botón. Si la función no existe, queda como texto. */
-let helpIds = null; fetch("/static/ayuda.json", { cache: "no-cache" }).then(r => r.json()).then(t => { helpIds = new Set(t.map(x => x.id)); document.querySelectorAll("a.to-help").forEach(a => { if (!helpIds.has(a.dataset.id)) a.replaceWith(a.textContent); }); }).catch(() => {});
+let helpIds = null; Promise.all(["ayuda.json", "ayuda_articulos.md"].map(f => fetch("/static/" + f, { cache: "no-cache" }).then(r => r.ok ? r.text() : Promise.reject(r)))).then(([t, a]) => { helpIds = new Set([...JSON.parse(t).map(x => x.id), ...[...a.matchAll(/^# ([\w-]+) \|/gm)].map(m => m[1])]); document.querySelectorAll("a.to-help").forEach(a => { if (!helpIds.has(a.dataset.id)) a.replaceWith(a.textContent); }); }).catch(() => {});
 function helpLink(text, id) {
   if (helpIds && !helpIds.has(id)) return document.createTextNode(text);
   const a = el("a", text, "ir to-help"); a.href = "/#ayuda=" + id; a.dataset.id = id; a.title = "Mostrármelo en crAIX";

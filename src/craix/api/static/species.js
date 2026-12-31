@@ -266,6 +266,7 @@
     cf.value = cams.includes(cur) ? cur : "";
     if (sp.cfgFolder !== folder()) { sp.cfgFolder = folder(); autoConfig(sm.total > 0, !!sp.poll); }
     applyFilters(preferId || (keep ? sp.selected : null) || store.get(`craix.sp.sel:${folder()}`));
+    drawConfirmLink();
     updateStart();
     if (window.refreshSteps) window.refreshSteps();
     if (window.craixRepaso) window.craixRepaso.check("especies", sp.items);
@@ -319,6 +320,7 @@
     if (li && scroll !== "none") listInView(li, scroll === "follow");
     hideSuggest();
     $("spSearch").value = ""; $("spComment").value = "";
+    drawLike(it);
     if (!it) {
       $("spMedia").innerHTML = `<div class="viewer-empty"><img src="/static/craix_ave.png" alt=""><p>Elija un recorte de la lista para verificar la especie.</p></div>`;
       $("spName").textContent = "Ningún recorte seleccionado"; $("spWhere").innerHTML = ""; $("spLevel").textContent = "—";
@@ -729,6 +731,93 @@
       const t = it && it.top5[+li.dataset.k];
       li.classList.toggle("chosen", !!(t && sp.chosen && t.etiqueta === sp.chosen.etiqueta));
     });
+    $("spLike").querySelectorAll("button").forEach((b) => b.classList.toggle("chosen", !!sp.chosen && sp.like[+b.dataset.i].etiqueta === sp.chosen.etiqueta));
+  }
+
+  // ------------------------------------------------------------ «Se parece a…»
+  // Lo que una persona ya confirmó y más se parece a este recorte. Solo aparece si aporta algo: en lo pendiente y cuando dice algo distinto
+  // de SpeciesNet. Al pasar por una foto se ve en grande junto al animal, para comparar.
+  let likeTimer = null;
+  function drawLike(it) {
+    const box = $("spLike"), big = $("spLikeBig");
+    clearTimeout(likeTimer); sp.like = []; box.hidden = big.hidden = true; box.replaceChildren();
+    if (!it || it.status !== "pendiente") return;
+    likeTimer = setTimeout(async () => {                       // al pasar rápido por la lista no se consulta cada recorte
+      const r = await api("/api/species/similar", { method: "POST", body: { data_folder: folder(), id: it.id } }).catch(() => null);
+      const found = (r && r.parecidos) || [];
+      if (sp.selected !== it.id || !found.length || (it.prediction && found[0].etiqueta === it.prediction.etiqueta)) return;
+      sp.like = found;
+      box.innerHTML = `<h4>Se parece a lo ya confirmado</h4><div>${found.map((t, i) => `<button type="button" data-i="${i}" title="${esc(taxName(t))} · ${t.confirmados} ${t.confirmados === 1 ? "recorte confirmado" : "recortes confirmados"}">
+        ${t.foto ? `<img src="/api/species/similar/foto?ref=${t.foto}" alt="">` : `<span class="no">${I("paw")}</span>`}
+        <kbd>${i + 6}</kbd><b>${esc(taxName(t))}</b><small>${t.parecido === "alto" ? "muy parecido" : "algo parecido"}</small></button>`).join("")}</div>`;
+      box.hidden = false;
+      box.querySelectorAll("button").forEach((b) => {
+        const t = found[+b.dataset.i];
+        b.addEventListener("click", () => chooseLike(+b.dataset.i));
+        if (!t.foto) return;
+        const show = () => { big.querySelector("img").src = b.querySelector("img").src;
+          big.querySelector("figcaption").textContent = `${taxName(t)} · ${t.camara}${t.revisor ? ` · confirmado por ${t.revisor}` : ""}`; big.hidden = false; };
+        const hide = () => { big.hidden = true; };
+        b.addEventListener("mouseenter", show); b.addEventListener("focus", show); b.addEventListener("mouseleave", hide); b.addEventListener("blur", hide);
+      });
+      markChosenBar();
+    }, 120);
+  }
+  function chooseLike(i) {
+    const it = current(), t = (sp.like || [])[i];
+    if (!it || !t) return;
+    fillSelect(it, t);
+    setChosen(t, "parecido");
+  }
+
+  // ------------------------------------------------------------ confirmación rápida de lo que aceptó la IA
+  const OK_GAP = 30 * 60000;
+  // Una foto por visita (misma cámara y especie, con menos de 30 minutos entre fotos), si nadie ha confirmado otra de esa visita.
+  function toConfirm() {
+    const rows = sp.items.filter((i) => i.final && i.final.nivel === "especie" && i.timestamp)
+      .sort((a, b) => a.camera.localeCompare(b.camera) || a.final.etiqueta.localeCompare(b.final.etiqueta) || a.timestamp.localeCompare(b.timestamp));
+    const visits = []; let last = null;
+    rows.forEach((i) => {
+      const at = new Date(i.timestamp).getTime();
+      if (last && last.cam === i.camera && last.sp === i.final.etiqueta && at - last.at <= OK_GAP) { last.rows.push(i); last.at = at; }
+      else visits.push(last = { cam: i.camera, sp: i.final.etiqueta, at, rows: [i] });
+    });
+    const ai = (i) => (i.reviewer || "").startsWith("IA ·");
+    return visits.filter((v) => v.rows.every(ai)).map((v) => v.rows.reduce((a, b) => ((b.score || 0) > (a.score || 0) ? b : a)));
+  }
+  function drawConfirmLink() {
+    const n = toConfirm().length, b = $("spOkOpen");
+    b.hidden = !n; b.textContent = `Confirmar lo que aceptó la IA (${n})`;
+  }
+  const quick = { list: [], at: 0, busy: false, changed: false };
+  function openConfirm() {
+    if (!reviewer()) return;
+    Object.assign(quick, { list: toConfirm(), at: 0, changed: false });
+    if (!quick.list.length) return;
+    $("spOkDlg").showModal(); drawConfirm();
+  }
+  function drawConfirm() {
+    const it = quick.list[quick.at];
+    if (!it) { $("spOkDlg").close(); toast("✓ Listo: ya vio todo lo que había aceptado la IA."); return; }
+    $("spOkAsk").textContent = `¿Es ${taxName(it.final)}?`;
+    $("spOkImg").src = fileUrl(it.crop);
+    $("spOkInfo").textContent = `${quick.at + 1} de ${quick.list.length} · ${it.final.nombre_cientifico} · ${it.camera} · ${it.timestamp.replace("T", " ").slice(0, 16)}`;
+    const nx = quick.list[quick.at + 1]; if (nx) new Image().src = fileUrl(nx.crop);
+    $("spOkYes").focus();
+  }
+  async function answerConfirm(yes) {
+    const it = quick.list[quick.at], who = reviewer();
+    if (!it || !who || quick.busy) return;
+    quick.busy = true;
+    const request = yes ? { id: it.id, action: "corregir", label: it.final.etiqueta, origin: "confirmacion_rapida", comment: "", all_in_file: false, override: false }
+      : { id: it.id, action: "reabrir", origin: "confirmacion_rapida" };
+    try {
+      const before = snapshot([it.id]);
+      await api("/api/species/decision", { method: "POST", body: { data_folder: folder(), ...request, reviewer: who } });
+      pushHistory({ type: "decide", request, before, label: `${yes ? "confirmar" : "reabrir"} ${taxName(it.final)} en ${it.video}` });
+      quick.changed = true; quick.at++; drawConfirm();
+    } catch (e) { toast(e.message, true); }
+    finally { quick.busy = false; }
   }
 
   function chooseTop(k) {
@@ -877,7 +966,7 @@
     return ids.map((id) => {
       const i = sp.items.find((x) => x.id === id);
       return { id, status: i ? i.status : "pendiente", label: i && i.final ? i.final.etiqueta : null,
-               comment: i ? i.comment || "" : "" };
+               comment: i ? i.comment || "" : "", reviewer: i ? i.reviewer || "" : "", origin: i ? i.origin || "" : "" };
     });
   }
   async function decideRaw(body) {
@@ -902,7 +991,10 @@
     }
     for (const b of op.before) {             // deja cada recorte como estaba
       if (b.status === "pendiente") await decideRaw({ id: b.id, action: "reabrir", reviewer: who });
-      else await decideRaw({ id: b.id, action: "corregir", reviewer: who, label: b.label, origin: "deshacer", comment: b.comment });
+      else {                                 // lo que aceptó la IA o se aceptó en bloque vuelve a serlo: deshacer no es confirmarlo
+        const ai = (b.reviewer || "").startsWith("IA ·"), unseen = ai || ["aceptacion_en_bloque", "recuperada", "propuesta_agente", "confirmacion_rapida"].includes(b.origin);
+        await decideRaw({ id: b.id, action: "corregir", reviewer: ai ? b.reviewer : who, label: b.label, origin: unseen && b.origin ? b.origin : "deshacer", comment: b.comment });
+      }
     }
     return op.before[0].id;
   }
@@ -1147,6 +1239,16 @@
   $("spBulk").addEventListener("click", bulk);
   $("spExport").addEventListener("click", exportCsv);
   $("spTrace").addEventListener("click", () => window.openTable("revision_especies"));
+  $("spOkOpen").addEventListener("click", openConfirm);
+  $("spOkClose").addEventListener("click", () => $("spOkDlg").close());
+  $("spOkYes").addEventListener("click", () => answerConfirm(true));
+  $("spOkNo").addEventListener("click", () => answerConfirm(false));
+  $("spOkSkip").addEventListener("click", () => { if (!quick.busy) { quick.at++; drawConfirm(); } });
+  $("spOkDlg").addEventListener("close", () => { if (quick.changed) { quick.changed = false; loadItems(true); } });
+  $("spOkDlg").addEventListener("keydown", (e) => {
+    const b = { s: "spOkYes", n: "spOkNo", arrowright: "spOkSkip" }[e.key.toLowerCase()];
+    if (b && !e.repeat && !e.ctrlKey && !e.metaKey) { e.preventDefault(); $(b).click(); }
+  });
   $("dictXlsx").addEventListener("click", () => window.downloadTable("diccionario", "xlsx"));
   $("dictCsv").addEventListener("click", () => window.downloadTable("diccionario", "csv"));
   $("nextFromSpecies").addEventListener("click", () => showView("viewSummary"));
@@ -1201,6 +1303,7 @@
     if (k === "arrowdown" || k === "j" || (k === "arrowright" && !onVideo)) { e.preventDefault(); step(1); }
     else if (k === "arrowup" || k === "k" || (k === "arrowleft" && !onVideo)) { e.preventDefault(); step(-1); }
     else if (["1", "2", "3", "4", "5"].includes(k)) { e.preventDefault(); chooseTop(+k - 1); }
+    else if (["6", "7", "8"].includes(k)) { e.preventDefault(); chooseLike(+k - 6); }
     else if (k === "a" || k === "enter") { e.preventDefault(); save(); }
     else if (k === "r" && it && it.status !== "pendiente") { e.preventDefault(); reopen(); }
     else if (k === "x" && !e.ctrlKey && !e.metaKey && !e.repeat) { e.preventDefault(); discard(); }

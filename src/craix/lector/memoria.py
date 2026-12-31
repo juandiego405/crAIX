@@ -104,7 +104,8 @@ def sync(folder: Path, records: list[dict]) -> dict:
                 now[rel] = (rec, a)
     tally: Counter = Counter()
     with _lock, closing(_open()) as db, db:
-        old = {r["recorte"]: r for r in db.execute("SELECT * FROM recortes WHERE campana=?", (_key(folder),))}
+        old = {r["recorte"]: r for r in db.execute(
+            "SELECT recorte, camara, archivo, corrida, estado, etiqueta, origen, via, revisor, fecha FROM recortes WHERE campana=?", (_key(folder),))}
         if not old:
             return {}
         runs = defaultdict(set)                          # corridas de SpeciesNet que siguen a la vista, por archivo

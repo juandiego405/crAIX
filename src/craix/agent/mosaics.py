@@ -56,6 +56,8 @@ GUIDE = LOOK[LOOK.index("Diferencias utiles"):LOOK.index("Nunca repita")]      #
 
 
 def look(aid: str, base: str = LOOK) -> str:
+    if aid == "parecidos":
+        return base + " " + aids.HINT
     return base if aid == "ninguna" else base.replace(GUIDE, aids.text() + " ") + (" " + aids.PICK if aid == "opciones" else "")
 
 
@@ -462,8 +464,9 @@ class Mosaics:
                 continue
             n = str(len(tiles) + 1)
             tiles.append((img, f" {n} "))
-            entries[n] = {"ids": e["ids"], "camara": e["camara"], "visto": e["visto"]}
-            info[n] = {**self.clues(folder, listed[e["visto"]], listed, True), **({"opciones": aids.options(listed[e["visto"]])} if aid == "opciones" else {}), **({"primera_respuesta": e["antes"]} if e["antes"] else {}),
+            like = aids.similar(self.s.engine.taxonomy(), folder, listed[e["visto"]]) if aid == "parecidos" else []
+            entries[n] = {"ids": e["ids"], "camara": e["camara"], "visto": e["visto"], **({"pista": [x["etiqueta"] for x in like]} if like else {})}
+            info[n] = {**self.clues(folder, listed[e["visto"]], listed, True), **({"se_parece_a": aids.say(like)} if like else {}), **({"opciones": aids.options(listed[e["visto"]])} if aid == "opciones" else {}), **({"primera_respuesta": e["antes"]} if e["antes"] else {}),
                        **({"la_persona_dice": e["nota"]} if e.get("nota") else {})}
         if blocked:
             self._leave(st, [c for e in rows if e["visto"] in {b["id"] for b in blocked} for c in e["ids"]], [b["id"] for b in blocked])
@@ -1056,6 +1059,8 @@ class Mosaics:
             say = " No coincide con SpeciesNet." if "distinto" in rel else " Precisa la prediccion de SpeciesNet."
             if k := sum(n is None for n, _ in rows):
                 say += f" {k} no se {'distingue' if k == 1 else 'distinguen'} bien solo{'' if k == 1 else 's'}: se {'incluye' if k == 1 else 'incluyen'} porque {'sale' if k == 1 else 'salen'} a la vez con los demas, en el mismo video."
+            if any(n and label in entries[n].get("pista", ()) for n, _ in rows):
+                say += " crAIX le habia dado esta especie como pista, por parecido con recortes ya confirmados: no son dos opiniones independientes."
             made.append(self._try(errors, label.split(";")[-1], lambda lb=label, r=rows, s=say: self.s.props.species_batch(
                 folder, agent, [c for _, c in r], lb, seen + s, traits(r), sure(r), near=near)))
         return {"propuestas": [p for p in made if p], "coinciden": agreed, "acuerdo": pid if agreed else None, "sin_animal": len(empty), "aceptados": len(accept) + agreed, "corregidos": sum(map(len, fix.values())),

@@ -83,6 +83,11 @@ class SpeciesDecision(BaseModel):
     override: bool = False           # con all_in_file: tambien cambia los ya verificados con otra especie
 
 
+class SimilarRequest(BaseModel):
+    data_folder: str
+    id: str
+
+
 class FindFile(BaseModel):
     nombre: str
     texto: str = ""
@@ -955,13 +960,34 @@ def create_app(settings: Settings) -> FastAPI:
     @app.post("/api/species/decision")
     def species_decision(req: SpeciesDecision):
         try:
+            folder = _folder(req.data_folder)
             if req.all_in_file and req.action != "reabrir":
-                return species_review.decide_file(_folder(req.data_folder), req.id, req.action, req.reviewer,
-                                                  req.label, req.origin, req.comment, req.override)
-            return species_review.decide(_folder(req.data_folder), req.id, req.action, req.reviewer,
-                                         req.label, req.origin, req.comment)
+                out = species_review.decide_file(folder, req.id, req.action, req.reviewer, req.label, req.origin, req.comment, req.override)
+            else:
+                out = species_review.decide(folder, req.id, req.action, req.reviewer, req.label, req.origin, req.comment)
         except ReviewError as exc:
             raise HTTPException(400, str(exc))
+        # Solo lo que una persona identifico a mano: ahi no se vio ninguna sugerencia ni se busco la especie.
+        if req.origin not in ("confirmacion_rapida", "aceptacion_en_bloque", "recuperada", "propuesta_agente") and not req.reviewer.startswith("IA ·"):
+            try:
+                from ..lector import parecidos
+                parecidos.decided(species_engine.taxonomy(), folder, req.id, None if req.action == "reabrir" else req.label)
+            except Exception:                            # noqa: BLE001 - medir nunca estorba la revision
+                get_logger(__name__).exception("Se parece a: no se pudo anotar el acierto")
+        return out
+
+    @app.post("/api/species/similar")
+    def species_similar(req: SimilarRequest):
+        """«Se parece a…»: los recortes confirmados por una persona que mas se parecen a este."""
+        from ..lector import parecidos
+        return {"parecidos": parecidos.find(species_engine.taxonomy(), _folder(req.data_folder), req.id)}
+
+    @app.get("/api/species/similar/foto")
+    def species_similar_photo(ref: int):
+        from ..lector import parecidos
+        if (p := parecidos.photo(ref)) is None:
+            raise HTTPException(404, "Ese recorte ya no está.")
+        return FileResponse(p, headers={"Cache-Control": "no-store"})
 
     @app.post("/api/review/add-animals")
     def review_add_animals(req: ReviewDecision):

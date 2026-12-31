@@ -2,6 +2,8 @@
 Ayudas para identificar de cerca: fichas de rasgos (config/rasgos_confusos.yaml) y opciones cerradas (el top-5 y las especies que una persona
 ya confirmo). Vienen apagadas: las listas de especies llegaron a inclinar las respuestas, asi que se miden con la auditoria antes de usarlas.
 
+`parecidos` es otra cosa: solo se envia la pista propia de cada recorte, sacada de lo que una persona confirmo en otros encuentros.
+
 Se envian TODAS las fichas, no solo las que parecen tocar: elegirlas segun la prediccion ya seria decirle a la IA que especie espera crAIX.
 """
 
@@ -9,15 +11,17 @@ from __future__ import annotations
 
 import yaml
 
-from ..lector import memoria
+from ..lector import memoria, parecidos
 from .policy import AgentError
 
 FILE = "rasgos_confusos.yaml"
-MODES = {"ninguna": "Sin ayudas", "fichas": "Con fichas de rasgos", "opciones": "Con fichas y lista de especies"}
+MODES = {"ninguna": "Sin ayudas", "fichas": "Con fichas de rasgos", "opciones": "Con fichas y lista de especies",
+         "parecidos": "Con la pista de lo que usted ya confirmó"}
+CARDS = ("fichas", "opciones")                             # las que envian las fichas de rasgos
 
 
 def current(cfg: dict) -> str:
-    return "opciones" if cfg.get("opciones_cerradas") else "fichas" if cfg.get("fichas_de_rasgos") else "ninguna"
+    return "parecidos" if cfg.get("pista_parecidos") else "opciones" if cfg.get("opciones_cerradas") else "fichas" if cfg.get("fichas_de_rasgos") else "ninguna"
 
 
 def path():
@@ -61,5 +65,18 @@ def options(item: dict) -> list[str]:
     return sorted({x["nombre_cientifico"] for x in item["top5"] if x["nivel"] == "especie" and x["en_pais"] and x["nombre_cientifico"]})
 
 
+def similar(tax, folder, item: dict) -> list[dict]:
+    """La pista «se parece a…» de un recorte. Nada si alguna de esas especies es la que ya dice SpeciesNet: que la IA la repitiera pasaria
+    por una coincidencia entre dos, y no lo seria. Asi, lo que salga de la pista siempre es una propuesta para la persona."""
+    found = parecidos.find(tax, folder, item["id"])
+    return [] if any(x["etiqueta"] == (item["prediction"] or {}).get("etiqueta") for x in found) else found
+
+
+def say(found: list[dict]) -> list[str]:
+    return [f"{x['nombre_comun']} ({x['nombre_cientifico']}): parecido {x['parecido']}, {x['confirmados']} confirmado{'' if x['confirmados'] == 1 else 's'}" for x in found]
+
+
+HINT = ("`se_parece_a`, si aparece, dice a que recortes confirmados por una persona se parece este, segun un calculo. Es una pista, no la respuesta: "
+        "puede estar equivocada. Decida primero por lo que ve y diga en rasgos cual la apoya o la contradice. ")
 PICK = ("Elija entre `opciones` de la casilla o `especies_ya_confirmadas` si lo que ve corresponde. Si ninguna corresponde, no fuerce: diga el nombre "
         "científico de la que ve, o el género. ")

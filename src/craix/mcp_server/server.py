@@ -495,10 +495,10 @@ async def resolve_review_mosaic(mosaico: str, respuestas: dict[str, str], ctx: C
 
 
 @tool(WRITE)
-async def start_audit(ctx: Context, muestra: int | None = None, ayudas: Literal["", "ninguna", "fichas", "opciones"] = "") -> list:
+async def start_audit(ctx: Context, muestra: int | None = None, ayudas: Literal["", "ninguna", "fichas", "opciones", "parecidos"] = "") -> list:
     """Mide cuanto acierta usted: una muestra de recortes que una persona ya identifico, sin prediccion ni respuesta. Solo si la persona lo
     pide (gasta imagenes: unas 7 para 20 recortes). No consulte predicciones ni registros mientras dura. Conteste cada hoja con answer_audit.
-    ayudas: para comparar sin ayudas, con las fichas de rasgos o con fichas y lista de especies; vacio, como se revisa hoy."""
+    ayudas: para comparar sin ayudas, con las fichas de rasgos, con fichas y lista de especies, o con la pista de los recortes confirmados mas parecidos; vacio, como se revisa hoy."""
     return await _call("start_audit", ctx, muestra=muestra, ayudas=ayudas)
 
 

@@ -26,7 +26,7 @@ from .mosaics import COLS, NEAR, NEAR_COLS, NO, DOUBT, PER_NEAR, PER_SHEET, TILE
 from .policy import AI_PREFIX, AgentError
 from .store import AgentStore, now
 
-UNSEEN = {"aceptacion_en_bloque", "recuperada", "propuesta_agente"}
+UNSEEN = {"aceptacion_en_bloque", "recuperada", "propuesta_agente", "confirmacion_rapida"}      # confirmar lo que acepto la IA es calificarla con su respuesta
 LEVELS = {"mosaico": (PER_SHEET, "Mosaico (16 por imagen)"), "cerca": (PER_NEAR, "De cerca (4 por imagen)")}
 _lock = threading.RLock()
 
@@ -140,8 +140,8 @@ class Audit:
         self.s.policy.require("propuesta", "Auditar a la IA")
         aid = aid or aids.current(self.cfg)
         if aid not in aids.MODES:
-            raise AgentError("ayudas: ninguna, fichas u opciones.")
-        if aid != "ninguna":
+            raise AgentError("ayudas: ninguna, fichas, opciones o parecidos.")
+        if aid in aids.CARDS:
             aids.cards()                                    # mal escritas: se dice antes de gastar
         model = (agent or {}).get("modelo") or "agente"
         rows = self.sample(folder, self._size(n), model, aid)
@@ -192,7 +192,10 @@ class Audit:
             return self.sheet(folder, aid) if not fixed and any(not x["hecha"] for x in a["hojas"].values()) else ({"auditoria": aid, "hoja": None, "terminada": True}, None)
         side, cols = (NEAR, NEAR_COLS) if near else (TILE, COLS)
         kind, extra = a.get("ayudas", "ninguna"), {}
-        if near and kind != "ninguna":
+        if near and kind == "parecidos":
+            told = {str(k): aids.say(aids.similar(self.s.engine.taxonomy(), folder, listed[c])) for k, c in enumerate(shown, 1)}
+            extra["se_parece_a"] = {k: v for k, v in told.items() if v}
+        if near and kind in aids.CARDS:
             extra["fichas"] = aids.text()
         if near and kind == "opciones":
             mine = {(str(folder).rstrip("\\/"), c) for x in a["hojas"].values() for c in x["recortes"]}
@@ -277,11 +280,12 @@ class Audit:
         """La persona decide con que ayudas se revisa, despues de ver las mediciones."""
         from ..config import save_value
         if aid not in aids.MODES:
-            raise AgentError("ayudas: ninguna, fichas u opciones.")
-        if aid != "ninguna":
+            raise AgentError("ayudas: ninguna, fichas, opciones o parecidos.")
+        if aid in aids.CARDS:
             aids.cards()
         before = aids.current(self.cfg)
-        for key, on in (("fichas_de_rasgos", aid != "ninguna"), ("opciones_cerradas", aid == "opciones"), ("respuesta_corta", aid != "ninguna")):
+        for key, on in (("fichas_de_rasgos", aid in aids.CARDS), ("opciones_cerradas", aid == "opciones"), ("respuesta_corta", aid in aids.CARDS),
+                        ("pista_parecidos", aid == "parecidos")):
             save_value(self.s.settings, "agente", key, str(on).lower())      # en el archivo, true/false de YAML
             self.s.settings.raw["agente"][key] = on
         AgentStore(folder).log("ayudas", who, antes=before, ahora=aid)

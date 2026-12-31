@@ -198,9 +198,9 @@ class Direct:
                 run["imagenes"] += 1
                 run["quedan"] = len(todo)
                 near, kind = meta["nivel"] == "cerca", meta["ayudas"]
-                ai = self.chat._provider(run["proveedor"], run["modelo"], [], SYSTEM if near or kind == "ninguna" else SHORT)
-                told = {k: meta[k] for k in ("zona", "especies_ya_confirmadas", "opciones") if meta.get(k)}
-                ask = BLIND[meta["nivel"]] if not near or kind == "ninguna" else BLIND["cerca"].replace(GUIDE, meta["fichas"] + " ") + (" " + aids.PICK if kind == "opciones" else "")
+                ai = self.chat._provider(run["proveedor"], run["modelo"], [], SHORT if not near and kind in aids.CARDS else SYSTEM)
+                told = {k: meta[k] for k in ("zona", "especies_ya_confirmadas", "opciones", "se_parece_a") if meta.get(k)}
+                ask = BLIND[meta["nivel"]] + (" " + aids.HINT if near and kind == "parecidos" else "") if not near or kind not in aids.CARDS else BLIND["cerca"].replace(GUIDE, meta["fichas"] + " ") + (" " + aids.PICK if kind == "opciones" else "")
                 ai.user(ask + "\nDatos: " + json.dumps({**told, "casillas": meta["casillas"]}, ensure_ascii=False), [("image/jpeg", base64.b64encode(jpeg).decode())])
                 self._ask({"id": meta["hoja"], "meta": meta, "tries": 0, "crowd": width > 1, "ai": ai}, flying, results)
             if not flying:

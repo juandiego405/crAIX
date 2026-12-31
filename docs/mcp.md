@@ -219,9 +219,10 @@ Vienen apagadas. Se miden con la auditoría y la persona decide en `/agente` si 
 |---|---|
 | Fichas de rasgos (`fichas_de_rasgos`) | Al mirar de cerca, la IA recibe `config/rasgos_confusos.yaml`: qué se ve en cada especie de un par que se confunde. El archivo se puede editar. Se envían todas las fichas, para no insinuar cuál espera crAIX. |
 | Lista de especies (`opciones_cerradas`) | Además, por casilla, las especies del top-5 en orden alfabético y sin puntaje, y las que una persona ya confirmó en cualquier campaña. Si ninguna corresponde, la IA puede decir otra: cerrarla del todo escondería un primer registro. |
+| Pista de lo confirmado (`pista_parecidos`) | En vez de las fichas, por casilla: a qué especies ya confirmadas por una persona se parece ese recorte, sin contar el mismo encuentro. No se envía si alguna es la que ya dice SpeciesNet, para que repetirla no pase por una coincidencia: lo que salga de la pista llega siempre como propuesta, con la nota de que no son dos opiniones independientes. |
 | Respuesta corta (`respuesta_corta`) | En el mosaico de 16, solo el nombre o «?». Sin rasgos ni confianza. |
 
-En `/agente`, las dos primeras opciones encienden también la respuesta corta, porque así se midieron. `start_audit(ayudas=...)` repite la prueba
+En `/agente`, las fichas y la lista encienden también la respuesta corta, porque así se midieron. `start_audit(ayudas=...)` repite la prueba
 con los mismos recortes, y `audit_status` compara antes y después. Al medir con lista, las especies que solo se conocen por los recortes de la
 prueba no aparecen en `especies_ya_confirmadas`. Las reglas por par se aprenden solo con las ayudas que estén en uso.
 

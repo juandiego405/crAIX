@@ -101,6 +101,7 @@ agente:
   par_acierto_min: 0.8          # si la IA acierta menos que esto en un par, ese par va directo a la persona
   fichas_de_rasgos: false       # al mirar de cerca, envia a la IA las fichas de config/rasgos_confusos.yaml
   opciones_cerradas: false      # ademas, el top-5 y las especies ya confirmadas como opciones (incluye las fichas)
+  pista_parecidos: false        # al mirar de cerca, le dice a que recortes ya confirmados por una persona se parece (en vez de las fichas)
   respuesta_corta: false        # en el mosaico la IA contesta solo el nombre, sin rasgos ni confianza
   especies_confusas: [sus scrofa]   # siempre se miran: SpeciesNet llama «jabali» a pecaries con puntaje alto
   minutos_inactivo: 30          # si crAIX lo abrio el agente, se cierra tras este tiempo sin uso ni trabajos

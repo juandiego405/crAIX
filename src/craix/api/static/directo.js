@@ -58,7 +58,7 @@ async function auditBox(more, model) {
   let p; try { p = (await ask("directo/plan?carpeta=" + encodeURIComponent($("folder").value))).auditoria; } catch (e) { return; }
   const b = el("button", "Medir cuánto acierta la IA"), t = el("small", p.muestra ? `Le muestra sin pistas ${plural(p.muestra, "recorte que usted ya identificó", "recortes que usted ya identificó")} y compara. Usa ${plural(p.imagenes, "imagen", "imágenes")}.`
     : "Para medirla hacen falta recortes que usted haya identificado uno por uno, hasta especie. Los aprobados en bloque no cuentan.");
-  const how = el("select"); how.setAttribute("aria-label", "Cómo medirla"); [["ninguna", "Sin ayudas (primero esta)"], ["fichas", "Con fichas de rasgos"], ["opciones", "Con fichas y lista de especies"]].forEach(([v, n]) => { const o = el("option", n); o.value = v; how.append(o); });
+  const how = el("select"); how.setAttribute("aria-label", "Cómo medirla"); [["ninguna", "Sin ayudas (primero esta)"], ["fichas", "Con fichas de rasgos"], ["opciones", "Con fichas y lista de especies"], ["parecidos", "Con la pista de lo que usted ya confirmó"]].forEach(([v, n]) => { const o = el("option", n); o.value = v; how.append(o); });
   b.type = "button"; b.disabled = how.disabled = !p.muestra; b.style.margin = "8px 0 4px"; how.style.marginTop = "14px"; t.style.display = "block"; more.append(how, b, t);
   b.onclick = async () => {
     b.disabled = true; picked = { [mode]: model.value };

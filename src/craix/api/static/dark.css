@@ -59,6 +59,8 @@ html[data-theme="dark"] .btn.move:hover:not(:disabled) { background: #3c2d21; }
 html[data-theme="dark"] .detail-head { background: #0c3a43; }
 html[data-theme="dark"] .detail-head .btn { border-color: rgba(39, 47, 50, 0.3); }
 html[data-theme="dark"] .detail-head .btn:hover { background: rgba(27, 35, 38, 0.1); }
+html[data-theme="dark"] .sys-list .ok i { color: #5bb781; }
+html[data-theme="dark"] .sys-list .error i { color: #f38372; }
 html[data-theme="dark"] .job-pill { background: rgba(27, 35, 38, 0.1); border: 1px solid rgba(39, 47, 50, 0.2); }
 html[data-theme="dark"] .job-pill:hover { background: rgba(27, 35, 38, 0.18); }
 html[data-theme="dark"] .job-stop i { background: #1b2326; }
@@ -197,14 +199,19 @@ html[data-theme="dark"] .sp-dict-card { border: 1px solid #2f3a40 !important; ba
 html[data-theme="dark"] .sp-dict-card:hover { border-color: #304d59 !important; }
 html[data-theme="dark"] .sp-dict-card .dict-ic { background: #1f333b; }
 html[data-theme="dark"] #spStart.done:disabled { background: #20352a; color: #6cc38b; border-color: #293f34; }
+html[data-theme="dark"] .sp-hist .sp-discard { color: #ea8751; border-color: #a67b61; }
 html[data-theme="dark"] .sp-del-link { color: #ea8751; }
-html[data-theme="dark"] .sp-hist .sp-discard { color: #ea8751; border-color: #6b4531; }
 html[data-theme="dark"] .sp-del-link:hover { color: #f79d74; }
 html[data-theme="dark"] .brand-logo { background: #1b2326; }
 html[data-theme="dark"] .viewer-fit { background: #131a1c; }
 html[data-theme="dark"] .rv-media > video, html[data-theme="dark"] .rv-media > img, html[data-theme="dark"] .sm-stage > video, html[data-theme="dark"] .sm-stage > img, html[data-theme="dark"] .sp-media .sp-crop { background: #1d323a; }
 html[data-theme="dark"] .hist-b { border: 1px solid #31393c; background: #1b2326; }
 html[data-theme="dark"] .hist-b:hover:not(:disabled) { background: #12191c; }
+html[data-theme="dark"] .sp-like button:hover, html[data-theme="dark"] .sp-like button:focus-visible { background: #151c1f; border-color: #323c3f; }
+html[data-theme="dark"] .sp-like button.chosen { background: #23352b; border-color: #293f34; }
+html[data-theme="dark"] .sp-like img, html[data-theme="dark"] .sp-like .no { background: #0d1417; }
+html[data-theme="dark"] .sp-like kbd { background: #1b2326; }
+html[data-theme="dark"] .sp-like-big { border: 2px solid #272f32; }
 html[data-theme="dark"] .sp-indiv { border-top: 1px solid #2d3538; }
 html[data-theme="dark"] .sp-indiv-head { color: #86cca1; background: #22352c; border: 1px solid #293f34; }
 html[data-theme="dark"] .sp-indiv-head .muted { color: #73b18d; }

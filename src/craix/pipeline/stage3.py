@@ -207,6 +207,8 @@ class Stage3Runner:
             todo = self._crops(job)
             job.total = len(todo)
             if todo:
+                from ..lector import parecidos
+                parecidos.release()
                 job.status, job.message = "cargando_modelo", "Cargando SpeciesNet..."
                 clf = self.engine.classifier()
                 job.device = clf.device_name

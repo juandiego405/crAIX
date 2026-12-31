@@ -87,6 +87,7 @@ DEFAULTS: dict[str, Any] = {
         "par_min_casos": 10,            # con menos casos medidos de un par de especies no se aprende ninguna regla
         "par_acierto_min": 0.8,         # si la IA acierta menos que esto en un par, ese par va directo a la persona
         "fichas_de_rasgos": False,      # al mirar de cerca, envia a la IA las fichas de config/rasgos_confusos.yaml
+        "pista_parecidos": False,       # al mirar de cerca, a que recortes ya confirmados por una persona se parece (en vez de las fichas)
         "opciones_cerradas": False,     # ademas, el top-5 y las especies ya confirmadas como opciones (incluye las fichas)
         "respuesta_corta": False,       # en el mosaico la IA contesta solo el nombre, sin rasgos ni confianza
         "especies_confusas": ["sus scrofa"],    # SpeciesNet las confunde con frecuencia: siempre se miran

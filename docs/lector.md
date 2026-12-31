@@ -1,7 +1,23 @@
-# Lector local (fase 1: reunir con qué aprender)
+# Lector local: «Se parece a…»
 
-Un clasificador pequeño que aprenderá la fauna de la zona con lo que confirma el biólogo, a partir de lo que ya ve SpeciesNet. **Por ahora
-solo reúne datos: no cambia ninguna predicción.**
+Una memoria de lo que confirma el biólogo, a partir de lo que ya ve SpeciesNet. **Sugiere, nunca decide: no cambia ninguna predicción.**
+
+## «Se parece a…»
+
+En «Identificar especies», bajo las sugerencias de SpeciesNet, salen hasta tres especies ya confirmadas por una persona a las que se parece el
+recorte pendiente (teclas 6, 7 y 8). Al pasar por una foto se ve en grande junto al animal. No sale nada si nada se parece lo suficiente o si
+solo repetiría lo que dice SpeciesNet.
+
+- **Nunca se sugiere el mismo animal:** quedan por fuera el mismo recorte, el mismo video aunque esté copiado en otra cámara o campaña, y lo de
+  esa cámara a menos de 30 minutos. Por eso volver a procesar un lote ya revisado no «recuerda» las respuestas.
+- **Memoria:** hasta 500 recortes por especie, de encuentros variados (unos 2,5 KB cada uno). Se sueltan al empezar a procesar.
+- **Si cambia la versión de SpeciesNet,** los embeddings anteriores no se comparan con los nuevos: use `--completar`.
+
+**Confirmación rápida:** «Confirmar lo que aceptó la IA» muestra una foto por visita del animal. «Sí» la suma a la memoria; «No» la devuelve a
+pendientes; «No sé» la deja como estaba.
+
+**La pista del agente** (`pista_parecidos`, apagada) le dice lo mismo a la IA en la mirada de cerca, solo con texto. Se mide con la auditoría
+antes de encenderla; ver docs/mcp.md.
 
 ## Qué guarda
 
@@ -27,7 +43,9 @@ Los recortes de una cámara con menos de 30 minutos entre sí forman un encuentr
 ```
 .venv\Scripts\python -m craix.lector
 .venv\Scripts\python -m craix.lector --completar "C:\ruta\de\la\campaña"
+.venv\Scripts\python -m craix.lector --medir
 ```
 
 El primero muestra cuánto hay por especie y qué cámaras tienen los mismos recortes. El segundo calcula los embeddings de una campaña ya
-revisada; no modifica la campaña.
+revisada; no modifica la campaña. El tercero dice cuánto reconocería la memoria si cada recorte confirmado llegara nuevo desde otra cámara, y
+cuánto acertaron las sugerencias en lo que se identificó a mano (`sugerencias.db`).

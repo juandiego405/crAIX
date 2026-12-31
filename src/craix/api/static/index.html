@@ -397,6 +397,7 @@
       </div>
       <p class="sp-bulk-hint" id="spBulkHint" hidden>ⓘ Se habilitan después de clasificar.</p>
       <button type="button" class="sp-trace-link" id="spTrace">Ver trazabilidad de especies</button>
+      <button type="button" class="sp-trace-link" id="spOkOpen" hidden title="Lo que aceptó la IA no cuenta como confirmado hasta que usted lo vea. Una foto por visita del animal."></button>
       <button class="btn next-btn wide" id="nextFromSpecies" hidden>Continuar al Resumen →</button>
     </div>
 
@@ -438,11 +439,13 @@
           <div class="viewer-fit">
             <div class="viewer rv-media sp-media" id="spMedia"></div>
           </div>
+          <figure class="sp-like-big" id="spLikeBig" hidden><img alt=""><figcaption></figcaption></figure>
         </div>
         <div class="sp-sugg">
           <h3>Sugerencias de SpeciesNet</h3>
           <div class="sp-pred" id="spPred" hidden></div>
           <ol class="sp-bars" id="spBars"></ol>
+          <div class="sp-like" id="spLike" hidden></div>
           <p class="sp-note" id="spSuggNote">Teclas <kbd>1</kbd>–<kbd>5</kbd> eligen · <kbd>←</kbd><kbd>→</kbd> navegan</p>
         </div>
         <div class="sp-hero" id="spHero" hidden>
@@ -785,6 +788,23 @@
       <button class="btn primary" type="submit">Guardar nombre</button>
     </div>
   </form>
+</dialog>
+
+<!-- Confirmación rápida: lo que aceptó la IA, una foto por visita del animal -->
+<dialog class="detail confirm sp-ok" id="spOkDlg" aria-labelledby="spOkAsk">
+  <div class="detail-head">
+    <h2 id="spOkAsk"></h2>
+    <button class="btn ghost small" type="button" id="spOkClose" title="Cerrar (Esc)">✕</button>
+  </div>
+  <div class="detail-body">
+    <div class="sp-ok-photo"><img id="spOkImg" alt=""></div>
+    <p class="muted small-note" id="spOkInfo"></p>
+    <div class="bulk-actions">
+      <button class="btn ghost" type="button" id="spOkSkip">No sé <kbd>→</kbd></button>
+      <button class="btn soft" type="button" id="spOkNo" title="Vuelve a pendientes para que usted la identifique">No <kbd>N</kbd></button>
+      <button class="btn approve" type="button" id="spOkYes">Sí <kbd>S</kbd></button>
+    </div>
+  </div>
 </dialog>
 
 <dialog class="detail confirm" id="bulkDialog">

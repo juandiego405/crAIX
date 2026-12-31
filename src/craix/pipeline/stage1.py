@@ -406,6 +406,8 @@ class Stage1Runner:
 
     # ------------------------------------------------------------------ principal
     def run(self, data_folder: Path, cameras: list[CameraFolder]) -> None:
+        from ..lector import parecidos
+        parecidos.release()
         self._load_json(data_folder)
         self._start_preview()
         self.perf.start()

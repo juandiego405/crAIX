@@ -111,7 +111,7 @@ const pairName = p => { const [a, b] = p.split(" | ").map(x => x[0].toUpperCase(
 async function audit() {
   const a = await op("audit_status"), box = $("auditBody"), pct = (x, n) => `${x} de ${n} (${Math.round(100 * x / n)} %)`, skip = a.no_sirven;
   const near = a.modelos.map(m => ({ m: m.modelo, a: m.ayudas, n: m.niveles.find(l => l.nivel === "cerca") })).filter(x => x.n);
-  const NAMES = { ninguna: "Sin ayudas", fichas: "Con fichas de rasgos", opciones: "Con fichas y lista de especies" };
+  const NAMES = { ninguna: "Sin ayudas", fichas: "Con fichas de rasgos", opciones: "Con fichas y lista de especies", parecidos: "Con la pista de lo que usted ya confirmó" };
   $("auditSum").textContent = near.length ? near.map(x => `${x.m}${x.a === "ninguna" ? "" : ", " + NAMES[x.a].toLowerCase()}: ${pct(x.n.aciertos, x.n.casos)} de cerca`).join(" · ") : "Sin medir todavía";
   const why = [["aceptados_en_bloque", "aprobados en bloque"], ["propuestos_por_la_ia", "propuestos por la IA"], ["aceptados_por_la_ia", "aceptados por la IA"], ["sin_especie_o_fuera_del_pais", "sin llegar a especie o de especies que no viven en el país"], ["con_personas", "con personas"], ["sin_verificar", "sin verificar"]]
     .filter(([k]) => skip[k]).map(([k, t]) => `${skip[k]} ${t}`).join(", ");

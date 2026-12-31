@@ -981,6 +981,25 @@ dialog.dict { width: min(1000px, 94vw); height: min(780px, 90vh); }
 .sp-trace-link { border: 0; background: none; font: inherit; font-size: 12px; color: var(--petrol); text-decoration: underline;
   text-underline-offset: 2px; cursor: pointer; padding: 0; align-self: flex-start; opacity: .8; }
 .sp-trace-link:hover { opacity: 1; }
+/* «Se parece a…»: aparece solo cuando aporta algo; la foto se compara en grande junto al animal */
+.sp-like h4 { margin: 4px 0 5px; font-size: 12px; font-weight: 650; color: var(--petrol); }
+.sp-like > div { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.sp-like button { position: relative; display: flex; flex-direction: column; padding: 3px 3px 4px; border: 1px solid transparent; border-radius: 10px;
+  background: none; font: inherit; color: var(--ink); text-align: left; line-height: 1.25; cursor: pointer; }
+.sp-like button:hover, .sp-like button:focus-visible { background: #f4f8f9; border-color: #d5e2e5; }
+.sp-like button.chosen { background: #edf7f1; border-color: #cfe9db; }
+.sp-like img, .sp-like .no { width: 100%; height: 44px; margin-bottom: 3px; border-radius: 7px; object-fit: cover; background: #e8eff1; display: grid; place-items: center; }
+.sp-like kbd { position: absolute; top: 6px; right: 6px; background: #fff; }
+.sp-like b { font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sp-like small { font-size: 10.5px; color: var(--muted); }
+.sp-like:not([hidden]) + .sp-note { display: none; }
+.sp-media-pane { position: relative; }
+.sp-like-big { position: absolute; right: 14px; bottom: 14px; z-index: 5; width: 46%; margin: 0; border: 2px solid #fff; border-radius: 12px; overflow: hidden;
+  background: #11181b; box-shadow: 0 10px 28px rgba(0, 0, 0, .35); pointer-events: none; }
+.sp-like-big img { display: block; width: 100%; max-height: 260px; object-fit: contain; }
+.sp-like-big figcaption { padding: 6px 10px; font-size: 12px; color: #fff; }
+.sp-ok-photo { height: min(52vh, 420px); border-radius: 12px; overflow: hidden; background: #11181b; }
+.sp-ok-photo img { width: 100%; height: 100%; object-fit: contain; display: block; }
 .sp-side-actions { grid-template-columns: 1fr auto; }
 .sp-bulk { font-weight: 700; }
 

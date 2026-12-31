@@ -96,6 +96,7 @@ class Stage3Job:
         self.message = ""
         self.total = self.done = self.classified = self.errors = 0
         self.device = ""
+        self.files: dict[str, str] = {}  # recorte -> su foto o video
         self.started_at = time.time()
         self.finished_at: float | None = None
         self.cancel = threading.Event()
@@ -195,6 +196,7 @@ class Stage3Runner:
                 p = a.get("roi_filepath")
                 if p and Path(p).exists() and not ((a.get("identificacion") or {}).get("modelo") or {}).get("top5"):
                     todo.append(p)
+                    job.files[norm(p)] = rec["video_filepath"]
         return todo
 
     def _run(self, job: Stage3Job) -> None:
@@ -222,7 +224,7 @@ class Stage3Runner:
                     stamp = dt.datetime.now().isoformat(timespec="seconds")
                     found = {norm(p): {"clases": c, "puntajes": s, "version_modelo": tax.version, "fecha": stamp}
                              for (p, _), (c, s) in zip(ok, results)}
-                    self._store_top5(json_path, found)
+                    self._store_top5(json_path, found, {job.files[k] for k in found})
                     self._remember(job.data_folder, [p for p, _ in ok], vectors, tax.version)
                     job.done += len(paths)
                     job.classified += len(found)
@@ -266,7 +268,7 @@ class Stage3Runner:
             logger.exception("Lector: no se completaron los embeddings")
 
     @staticmethod
-    def _store_top5(json_path: Path, found: dict[str, dict]) -> None:
+    def _store_top5(json_path: Path, found: dict[str, dict], files=()) -> None:
         def fn(records):
             for rec in records:
                 for a in ReviewService.animals_of(rec):
@@ -279,7 +281,7 @@ class Stage3Runner:
                     first = rec["animales"][0]
                     if norm(first.get("roi_filepath", "")) == norm(rec["roi_detection"].get("roi_filepath", "")):
                         rec["roi_detection"]["identificacion"] = first.get("identificacion")
-        detections_json.update(json_path, fn)
+        detections_json.update(json_path, fn, files=files)
 
     def apply(self, data_folder: Path, cameras: list[str] | None, country: str, threshold: float) -> int:
         """Recalcula la prediccion final con otro pais/umbral sin volver a correr el modelo."""

@@ -60,6 +60,7 @@ class Detector:
             )
         import torch
         from megadetector.detection.run_detector import load_detector
+        from ..modelos import check
 
         self.model_path = Path(model_path)
         self.threshold = confidence_threshold
@@ -70,6 +71,7 @@ class Detector:
             self.device_name = f"GPU: {torch.cuda.get_device_name(0)}"
 
         logger.info(f"Cargando MegaDetector ({self.model_path.name}) en {self.device_name}...")
+        check(self.model_path)
         self.model = load_detector(str(self.model_path), force_cpu=force_cpu)
         self.half = bool(half) and str(getattr(self.model, "device", "")).startswith("cuda") and self._half_works()
         logger.info(f"Modelo cargado. Dispositivo de inferencia: {getattr(self.model, 'device', '?')}{' (FP16)' if self.half else ''}")
@@ -85,7 +87,8 @@ class Detector:
                 full = net(x)[0].float()
                 with torch.autocast("cuda", dtype=torch.float16):
                     fast = net(x)[0].float()
-            ok = bool(torch.isfinite(fast).all()) and float((full[..., 4:] - fast[..., 4:]).abs().max()) < 0.05
+            ok = bool(torch.isfinite(fast).all()) and float((full[..., 4:] - fast[..., 4:]).abs().max()) < 0.05 \
+                and float((full[..., :4] - fast[..., :4]).abs().max()) < 8         # recuadros, en pixeles de 1280 (lo normal: menos de 1)
         except Exception as exc:                         # noqa: BLE001
             logger.warning(f"No se pudo comprobar FP16: {exc}")
             ok = False

@@ -15,7 +15,7 @@ detector:
   model_path: "models/md_v5a.0.0.pt"   # MegaDetector v5a
   confidence_threshold: 0.5   # Confianza minima para aceptar una deteccion
   force_cpu: false
-  fp16: true                  # Con GPU: mismo resultado en menos tiempo. crAIX lo comprueba al cargar y, si la tarjeta no puede, no lo usa
+  fp16: true                  # Con GPU: media precision, mas rapido. crAIX la comprueba al cargar y, si la tarjeta no puede, usa la normal. false: siempre normal
 
 video:
   extensions: [".mp4", ".mov", ".avi"]

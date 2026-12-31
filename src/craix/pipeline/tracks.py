@@ -226,7 +226,7 @@ class TrackRefiner:
                 return len(matched)
             return 0
 
-        n = detections_json.update(json_path, fn)
+        n = detections_json.update(json_path, fn, files=[data_folder / vid])
         logger.info(f"Recorrido de {Path(vid).name}: {len(tracks)} trayectorias, {n} emparejadas con los "
                     f"animales guardados (1 de cada {step} cuadros, {time.time() - t0:.1f} s).")
         return n

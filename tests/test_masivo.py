@@ -101,14 +101,14 @@ def test_what_an_ai_is_looking_at_is_not_sent_to_another(env):  # noqa: F811
 def test_approving_many_species_writes_once_and_all_or_nothing(env, monkeypatch):  # noqa: F811
     env.to_species()
     ids = [i["id"] for i in env.svc.species.list_items(env.data)["items"]]
-    real, n = detections_json.save, []
+    real, n = detections_json._touch, []
 
-    def busy(path, records):
+    def busy(con):
         n.append(1)
         if len(n) == 1:
             raise PermissionError("OneDrive")
-        real(path, records)
-    monkeypatch.setattr(detections_json, "save", busy)
+        real(con)
+    monkeypatch.setattr(detections_json, "_touch", busy)              # ya escrito, sin confirmar
     with pytest.raises(PermissionError):
         env.svc.species.approve_many(env.data, ids, "Ana")
     assert {i["status"] for i in env.svc.species.list_items(env.data)["items"]} == {"pendiente"}  # nunca a medias

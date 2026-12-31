@@ -208,7 +208,7 @@ aunque se escriba con otras mayúsculas, tildes o espacios. En un sitio con coor
 ## Registro de campañas (trazabilidad entre campañas)
 
 Cada carpeta madre es una campaña con un id permanente (`PRY-…`, en `_craix_analitica/proyecto.json`). El registro
-de todas las campañas abiertas en el equipo vive fuera de las carpetas de datos, en `config/campanas.json`, y se ve en
+de todas las campañas abiertas en el equipo vive fuera de las carpetas de datos, en `config/campanas.json` (solo en ese equipo: no se sube a Git), y se ve en
 Analítica → **Campañas**. Por campaña guarda:
 
 * carpeta, nombre, proyecto o red e institución, y si la carpeta sigue disponible (o se movió, se restableció o se

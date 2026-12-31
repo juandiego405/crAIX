@@ -50,4 +50,9 @@ _flags_tmp.zip
 
 # Carpetas que este equipo autorizo a los agentes, y propuestas
 config/agente_carpetas.json
+# Registro de las campañas de este equipo: rutas, instituciones, especies
+config/campanas.json
+*.db-journal
+*.db-wal
+*.db-shm
 _craix_agente/

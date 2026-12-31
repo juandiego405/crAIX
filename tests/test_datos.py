@@ -248,3 +248,116 @@ def test_fp16_is_only_used_if_it_sees_the_same(monkeypatch, shift, ok):
     d = Detector.__new__(Detector)
     d.model = types.SimpleNamespace(device="cpu", model=lambda x: [torch.full((1, 4, 8), 0.5) + (shift if fast else 0)])
     assert d._half_works() is ok
+
+
+# ------------------------------------------------------------------ segunda auditoria
+@pytest.mark.parametrize("content", ['{"info": {}, "images": []}', '"texto"', "[1, 2]", '[{"video_filepath": 5}]', "[]", "", "null"])
+def test_a_foreign_json_never_empties_the_campaign(camp, content):
+    D.update(camp, lambda r: None)
+    before = D.load(camp)
+    camp.write_text(content, encoding="utf-8")
+    assert D.load(camp) == before
+    assert any("de_otro_programa" in p.name and p.read_text(encoding="utf-8") == content for p in (camp.parent / D.BACKUPS).iterdir())
+    D.update(camp, lambda r: r[0].update(n="sigue"))
+    assert json.loads(camp.read_text(encoding="utf-8")) == D.load(camp) and D.load(camp)[0]["n"] == "sigue"
+
+
+def test_a_foreign_json_in_a_new_campaign_is_not_overwritten(camp):
+    camp.write_text('{"images": []}', encoding="utf-8")
+    with pytest.raises(ValueError):
+        D.update(camp, lambda r: r.append({}))
+    assert camp.read_text(encoding="utf-8") == '{"images": []}'
+
+
+def test_an_old_copy_does_not_replace_a_bigger_campaign(camp):
+    D.update(camp, lambda r: None)
+    before = D.load(camp)
+    camp.write_text(json.dumps(before[:2]), encoding="utf-8")
+    assert D.load(camp) == before
+    D.mirror(camp)
+    camp.write_text(json.dumps(before[:4]), encoding="utf-8")            # quitar uno si es un cambio normal
+    assert D.load(camp) == before[:4]
+
+
+def test_changing_some_records_gives_the_same_as_the_whole_campaign(camp, monkeypatch):
+    D.update(camp, lambda r: None)
+    one, crop = D.load(camp)[3], D.load(camp)[1]["roi_filepath"]
+    seen = []
+
+    def fn(records):
+        seen.append(len(records))
+        for r in records:
+            if r["video_filepath"] == one["video_filepath"] or r["roi_filepath"] == crop:
+                r["n"] = "cambió «ñ»"
+        return "listo"
+    want = D.load(camp)
+    fn(want)
+    assert D.update(camp, fn, files=[one["video_filepath"]], crops=[crop.replace("\\", "/")]) == "listo"
+    assert D.load(camp) == want == json.loads(camp.read_text(encoding="utf-8")) and seen == [5, 2]
+    D.update(camp, fn, files=[camp.parent / "no_existe.mp4"])            # no aparece: se mira la campaña entera
+    assert seen[-1] == 5
+    with pytest.raises(ValueError):
+        D.update(camp, lambda r: r.clear(), files=[one["video_filepath"]])
+    with pytest.raises(KeyError):
+        D.update(camp, lambda r: (r[0].update(n="a medias"), r[0]["falta"]), files=[one["video_filepath"]])
+    assert D.load(camp) == want
+
+
+def test_work_goes_on_while_the_copy_is_written(camp, monkeypatch):
+    D.update(camp, lambda r: None)
+    monkeypatch.setattr(D, "MIRROR_S", 60)
+    D.update(camp, lambda r: r[0].update(n="uno"))
+    real, writing, go = D._lines, threading.Event(), threading.Event()
+
+    def slow(records):
+        writing.set()
+        assert go.wait(10)
+        return real(records)
+    monkeypatch.setattr(D, "_lines", slow)
+    t = threading.Thread(target=D.mirror, args=(camp,))
+    t.start()
+    assert writing.wait(10)
+    D.update(camp, lambda r: r[0].update(n="dos"))                       # no espera a la copia
+    go.set()
+    t.join(10)
+    assert json.loads(camp.read_text(encoding="utf-8"))[0]["n"] == "uno" and str(camp) in D._timers      # queda otra programada
+    D.flush()
+    assert json.loads(camp.read_text(encoding="utf-8"))[0]["n"] == "dos" and not list(camp.parent.glob("*.tmp"))
+
+
+@pytest.mark.parametrize("src,dest,kept", [(True, True, False), (False, False, True), (False, True, True), (True, False, False)])
+def test_recovering_when_it_is_not_clear_what_happened(camp, src, dest, kept):
+    D.update(camp, lambda r: None)
+    a, b = camp.parent / "CAM1" / "x.mp4", camp.parent / "CAM1" / "detected_videos" / "x.mp4"
+    a.write_bytes(b"original")
+
+    def cut(*_):
+        raise KeyboardInterrupt
+    undo, D_undo = D._undo, lambda *a: None
+    D._undo = D_undo                                                     # como si se hubiera ido la luz: nadie alcanza a deshacer
+    try:
+        with pytest.raises(KeyboardInterrupt):
+            D.add_and_move(camp, a, b, rec(camp.parent, "x.mp4"), cut)
+    finally:
+        D._undo = undo
+    if dest:
+        b.write_bytes(b"orig")
+    if not src:
+        a.unlink()
+    D.recover(camp)
+    assert (D.find(D.load(camp), b) is not None) is kept
+    assert a.exists() is src and b.exists() is (dest and not src)
+    assert bool(list((camp.parent / D.BACKUPS).glob("copia_a_medias*"))) is (src and dest)
+
+
+def test_a_changed_model_is_not_opened(tmp_path, monkeypatch):
+    import hashlib
+    from craix import modelos
+    p = tmp_path / "md_v5a.0.0.pt"
+    p.write_bytes(b"otra cosa")
+    with pytest.raises(RuntimeError, match="no es el modelo original"):
+        modelos.check(p)
+    monkeypatch.setitem(modelos.KNOWN, p.name, hashlib.sha256(b"otra cosa").hexdigest())
+    assert modelos.check(p) == modelos.KNOWN[p.name]
+    (tmp_path / "propio.pt").write_bytes(b"x")
+    assert modelos.check(tmp_path / "propio.pt")                         # uno propio se puede usar, con aviso

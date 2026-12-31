@@ -100,10 +100,10 @@ def test_a_species_missing_in_the_dictionary_is_added_from_the_card(env):  # noq
 def test_many_approvals_are_saved_once_and_shown_once(env, monkeypatch):  # noqa: F811
     from craix.storage import detections_json
     env.to_species()
-    crops, real, writes = [i["id"] for i in species(env)], detections_json.save, []
+    crops, real, writes = [i["id"] for i in species(env)], detections_json._touch, []
     ids = [env.svc.props.species_batch(env.data, AGENT, [c], PECARI, WHY)["id"] for c in crops]
     late = env.svc.props.species_batch(env.data, AGENT, crops, TATABRO, WHY)["id"]                 # sobre los mismos: gana la primera
-    monkeypatch.setattr(detections_json, "save", lambda *a: (writes.append(1), real(*a))[1])
+    monkeypatch.setattr(detections_json, "_touch", lambda *a: (writes.append(1), real(*a))[1])
     seq = env.svc.activity.seq
     r = env.human("aprobar", propuestas=[*ids, late], aplicar=True, con_alertas=True)
     assert len(crops) > 1 and len(writes) == 1 and not r["fallidas"] and [x["id"] for x in r["aplicadas"]] == [*ids, late]

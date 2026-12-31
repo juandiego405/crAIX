@@ -292,7 +292,7 @@ class SpeciesReview:
                     return True
             return False
 
-        if not detections_json.update(self._json(data_folder), fn):
+        if not detections_json.update(self._json(data_folder), fn, crops=[Path(data_folder) / crop_id]):
             raise ReviewError("No se encontro ese recorte en video_detections.json.")
 
         rec, a, model = info["rec"], info["animal"], info["model"]
@@ -520,7 +520,8 @@ class SpeciesReview:
                     done[n].append(crop)
                     rows.append(self._row(rec, a, model, final, decision, b["reviewer"], stamp, origin, comment))
 
-        detections_json.update(self._json(data_folder), fn)
+        crops = [Path(data_folder) / i for i, _ in want.values()]
+        detections_json.update(self._json(data_folder), fn, crops=crops if len(crops) <= 20 else ())
         self._trace(data_folder, *rows)
         return done
 

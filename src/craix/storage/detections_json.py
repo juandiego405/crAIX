@@ -129,8 +129,8 @@ def _read_json(path: Path) -> tuple[list[dict], bytes]:
     raw = path.read_bytes()
     raw = raw.removeprefix(b"\xef\xbb\xbf")
     data = json.loads(raw)                               # no orjson: aqui puede venir NaN de otro programa
-    if not isinstance(data, list):
-        return [], raw
+    if not isinstance(data, list) or not all(isinstance(r, dict) and isinstance(r.get("video_filepath") or "", str) for r in data):
+        raise ValueError("no tiene la estructura de los registros de crAIX")
     fixed = _moved(raw, data, path.parent)
     return (data if fixed is raw else json.loads(fixed)), raw
 
@@ -198,6 +198,9 @@ def _touch(con) -> None:
 def _import(con, path: Path, first: bool) -> None:
     """Pasa el JSON a la base. Antes guarda una copia de lo que hubiera, y despues comprueba que quedo lo mismo."""
     records, raw = _read_json(path)
+    had = 0 if first else con.execute("SELECT count(*) FROM registros").fetchone()[0]
+    if len(records) < had / 2:                           # vacio, o una version vieja que devolvio OneDrive: no se pierde la campaña por eso
+        raise ValueError(f"trae {len(records)} registros y la campaña tiene {had}")
     if first and records:
         _backup(path, "video_detections_original").with_suffix(".json").write_bytes(raw)
     elif not first and (rows := _rows(con, path)) != records:
@@ -213,8 +216,16 @@ def _import(con, path: Path, first: bool) -> None:
         logger.info(f"{len(records)} registros de {path.name} pasaron a {DB_NAME}.")
 
 
+def _texts(con) -> list[str]:
+    return [t for t, in con.execute("SELECT datos FROM registros ORDER BY pos")]
+
+
 def _rows(con, path: Path) -> list[dict]:
-    texts = [t.encode("utf-8") for t, in con.execute("SELECT datos FROM registros ORDER BY pos")]
+    return _parse(_texts(con), path)
+
+
+def _parse(texts: list[str], path: Path) -> list[dict]:
+    texts = [t.encode("utf-8") for t in texts]
     return _loads(_unpack(b"[" + b",".join(texts) + b"]", path.parent))
 
 
@@ -222,6 +233,12 @@ def _stale(con, path: Path) -> bool:
     """¿El JSON lo cambio otro programa? Moverlo o sincronizarlo cambia su fecha, no su contenido."""
     sign = _sign(path)
     return bool(sign) and sign != _state(con, "json") and hashlib.sha1(path.read_bytes()).hexdigest() != _state(con, "huella")
+
+
+def _aside(path: Path) -> Path:
+    copy = _backup(path, "video_detections_de_otro_programa").with_suffix(".json")
+    copy.write_bytes(path.read_bytes())
+    return copy
 
 
 def _begin(con, path: Path) -> None:
@@ -237,8 +254,7 @@ def _begin(con, path: Path) -> None:
         _import(con, path, first=True)
     elif not fresh and _stale(con, path):
         if _state(con, "cambio") != _state(con, "copia"):        # los dos cambiaron: manda la base y lo ajeno se guarda aparte
-            aside = _backup(path, "video_detections_de_otro_programa").with_suffix(".json")
-            aside.write_bytes(path.read_bytes())
+            aside = _aside(path)
             logger.warning(f"Otro programa cambió {path.name} a la vez que crAIX. Su versión quedó en {BACKUPS}/{aside.name}.")
             _state(con, "json", _sign(path))
             _state(con, "huella", hashlib.sha1(path.read_bytes()).hexdigest())
@@ -246,7 +262,9 @@ def _begin(con, path: Path) -> None:
         try:
             _import(con, path, first=False)
         except ValueError as exc:                        # a medio escribir o dañado: la base sigue mandando y lo reescribe
-            logger.warning(f"{path.name} no se pudo leer ({exc}); se conserva lo guardado en {DB_NAME}.")
+            logger.warning(f"{path.name} no se usó: {exc}. Se conserva lo guardado en {DB_NAME} y ese archivo queda en {BACKUPS}/{_aside(path).name}.")
+            _state(con, "json", _sign(path))
+            _state(con, "huella", hashlib.sha1(path.read_bytes()).hexdigest())
             _touch(con)
 
 
@@ -278,7 +296,8 @@ def _lines(records: list) -> bytes:
 
 
 def mirror(path: str | Path) -> None:
-    """Escribe video_detections.json con lo que hay en la base."""
+    """Escribe video_detections.json con lo que hay en la base. Lo lento (armar y escribir el archivo) va sin bloquear: mientras tanto se
+    puede seguir procesando y corrigiendo. Si cambia algo en medio, la copia queda como estaba al empezar y se programa otra."""
     path = Path(path)
     with _lock:
         if t := _timers.pop(str(path), None):
@@ -286,16 +305,30 @@ def mirror(path: str | Path) -> None:
         if not database(path).exists():
             return
 
-        def fn(con):
-            if path.exists() and _state(con, "copia") == _state(con, "cambio"):
-                return
-            raw, tmp = _lines(_rows(con, path)), path.with_suffix(".tmp")
-            tmp.write_bytes(raw)
-            swap(tmp, path)
-            _state(con, "copia", _state(con, "cambio"))
-            _state(con, "json", _sign(path))
-            _state(con, "huella", hashlib.sha1(raw).hexdigest())
-        _run(path, fn)
+        def look(con):
+            state = [_state(con, k) for k in ("cambio", "copia", "json")]
+            return None if path.exists() and state[0] == state[1] else (state, _texts(con))
+        todo = _run(path, look)
+    if todo is None:
+        return
+    (version, copied, signed), texts = todo
+    raw, tmp = _lines(_parse(texts, path)), path.with_name(f"{path.stem}.{threading.get_ident()}.tmp")
+
+    def publish(con):
+        if [_state(con, "copia"), _state(con, "json")] != [copied, signed]:      # otro programa u otra copia llegaron antes
+            return False
+        swap(tmp, path)
+        _state(con, "copia", version)
+        _state(con, "json", _sign(path))
+        _state(con, "huella", hashlib.sha1(raw).hexdigest())
+        return _state(con, "cambio") == version
+    try:
+        tmp.write_bytes(raw)
+        with _lock:
+            if not _run(path, publish):
+                _later(path)
+    finally:
+        tmp.unlink(missing_ok=True)
 
 
 def _late(path: Path) -> None:
@@ -368,13 +401,51 @@ def find(records: list[dict], media_path: str | Path) -> int | None:
     return None
 
 
-def update(path: Path, fn) -> object:
-    """Aplica fn(records) -> resultado con los registros bloqueados y guarda lo que cambio, todo o nada."""
+def update(path: Path, fn, files=(), crops=()) -> object:
+    """Aplica fn(records) -> resultado con los registros bloqueados y guarda lo que cambio, todo o nada.
+
+    `files` o `crops` (rutas) dicen que registros va a cambiar: solo se leen y escriben esos. fn recibe entonces una lista mas corta, en la
+    que no puede agregar ni quitar. Si alguno no aparece, se trabaja con la campaña entera, como siempre."""
+    path = Path(path)
     with _lock:
+        if (files or crops) and database(path).exists():
+            hit, result = _run(path, lambda con: _some(con, path, fn, files, crops))
+            if hit:
+                _saved(path)
+                return result
         records = load(path)
         result = fn(records)
         save(path, records)
         return result
+
+
+def _some(con, path: Path, fn, files, crops) -> tuple[bool, object]:
+    rows = {}
+    for f in {_rel(path.parent, f) for f in files}:
+        found = con.execute("SELECT pos, datos FROM registros WHERE archivo = ?", (f,)).fetchall()
+        if not found:
+            return False, None
+        rows.update(found)
+    for c in crops:
+        text = _pack(_dumps(str(c)), _pattern(path.parent)).decode("utf-8")
+        found = con.execute("SELECT pos, datos FROM registros WHERE instr(datos, ?)", (text,)).fetchall()
+        if not found:
+            return False, None
+        rows.update(found)
+    order = sorted(rows)
+    records = _parse([rows[p] for p in order], path)
+    result = fn(records)
+    if len(records) != len(order):
+        raise ValueError("Con files o crops no se pueden agregar ni quitar registros.")
+    inside, changed = _pattern(path.parent), False
+    for pos, r in zip(order, records):
+        text = _pack(_dumps(r), inside).decode("utf-8")
+        if text != rows[pos]:
+            con.execute("UPDATE registros SET archivo = ?, datos = ? WHERE pos = ?", (_rel(path.parent, r.get("video_filepath") or ""), text, pos))
+            changed = True
+    if changed:
+        _touch(con)
+    return True, result
 
 
 # ------------------------------------------------------------------ mover un archivo con su registro
@@ -419,15 +490,24 @@ def recover(path: Path) -> list[str]:
         return []
 
     def fn(con):
-        back = []
+        back, lost = [], []
         for key, target, recorded in con.execute("SELECT origen, destino, con_registro FROM traslados").fetchall():
-            if (path.parent / target).is_file() and not (path.parent / key).is_file():
-                con.execute("DELETE FROM traslados WHERE origen = ?", (key,))
-            else:
+            src, dest = path.parent / key, path.parent / target
+            if src.is_file():
+                if dest.is_file():                       # copia a medias (o completa, sin borrar el original): vale el original
+                    half = _backup(path, "copia_a_medias")
+                    dest.replace(half.with_name(f"{half.name}_{dest.name}"))
                 _undo(con, key, target, bool(recorded))
+            elif dest.is_file() or not con.execute("SELECT 1 FROM registros WHERE archivo = ?", (target,)).fetchone():
+                con.execute("DELETE FROM traslados WHERE origen = ?", (key,))        # llego, o despues se paso a otra carpeta
+            else:                                        # no esta en ninguna parte (disco o nube sin conectar): no se borra su registro
+                lost.append(key)
+                continue
             back.append(key)
-        return back
-    back = _run(path, fn)
+        return back, lost
+    back, lost = _run(path, fn)
+    if lost:
+        logger.error(f"No se encuentran {', '.join(lost)}: se estaban moviendo cuando se cortó el procesamiento. Sus registros se conservan.")
     if back:
         _saved(path)
         logger.warning(f"El procesamiento anterior se cortó mientras guardaba {', '.join(back)}: quedó recuperado.")

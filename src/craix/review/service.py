@@ -688,7 +688,7 @@ class ReviewService:
                 c["revisor"] = reviewer
             return model, final
 
-        res = detections_json.update(self._json_path(data_folder), fn)
+        res = detections_json.update(self._json_path(data_folder), fn, files=[media])
         if not res:
             return "", ""
         model, final = res
@@ -712,7 +712,7 @@ class ReviewService:
                 c.pop("individuos_revisado", None)
                 c.pop("revisor", None)
 
-        detections_json.update(self._json_path(data_folder), fn)
+        detections_json.update(self._json_path(data_folder), fn, files=[media])
 
     @staticmethod
     def _valid_bbox(bbox: list[float] | None) -> list[float] | None:

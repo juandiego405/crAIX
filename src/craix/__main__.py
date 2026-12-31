@@ -286,6 +286,8 @@ def _idle_watchdog(app, minutes: float, log) -> None:
         idle = now - app.state.last_seen
         if idle > (limit if app.state.seen_page else first_limit):
             log.info("No hay ninguna pestaña de crAIX abierta; se cierra crAIX.")
+            from .storage import detections_json
+            detections_json.flush()
             os._exit(0)
 
 

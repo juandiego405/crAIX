@@ -1,0 +1,250 @@
+"""Los registros de la campaña: base de datos, copia en JSON, apagones, cambio de carpeta y archivos dañados."""
+
+import json
+import shutil
+import sqlite3
+import threading
+
+import cv2
+import numpy as np
+import pytest
+
+from craix.config import load_settings
+from craix.pipeline.stage1 import Stage1Runner
+from craix.pipeline.state import JobState
+from craix.storage import detections_json as D
+from craix.storage.folders import FolderManager
+
+from test_stage1 import FakeDetector, _write_video, data_folder  # noqa: F401
+
+
+def rec(folder, name, **kw):
+    return {"video_filepath": str(folder / "CAM1" / "detected_videos" / name), "roi_filepath": str(folder / "CAM1" / "ROI_animal_images" / f"{name}.jpg"),
+            "nota": "Ardilla «ñ» \\ C:/otra", **kw}
+
+
+def run(folder):
+    settings = load_settings()
+    cams = [c for c in FolderManager(settings).scan(folder) if c.pending_videos or c.pending_images]
+    state = JobState(job_id="t", data_folder=str(folder))
+    Stage1Runner(settings, FakeDetector(), state, threading.Event(), show_preview=False).run(folder, cams)
+    return state
+
+
+@pytest.fixture()
+def camp(tmp_path):
+    (tmp_path / "A" / "CAM1" / "detected_videos").mkdir(parents=True)
+    f = tmp_path / "A" / "video_detections.json"
+    recs = [rec(f.parent, f"v{i}.mp4", n=i, nada=None) for i in range(5)]
+    for r in recs:
+        open(r["video_filepath"], "w").close()
+    f.write_text(json.dumps(recs, indent=4, ensure_ascii=False), encoding="utf-8")
+    return f
+
+
+def test_looking_converts_nothing_and_the_first_change_keeps_a_copy(camp):
+    old = camp.read_bytes()
+    recs = D.load(camp)
+    assert len(recs) == 5 and not D.database(camp).exists()
+    D.update(camp, lambda r: r[2].update(n="x"))
+    recs[2]["n"] = "x"
+    assert D.load(camp) == recs == json.loads(camp.read_text(encoding="utf-8"))
+    assert [p.read_bytes() for p in (camp.parent / D.BACKUPS).iterdir()] == [old]
+
+
+def test_only_the_changed_rows_are_written(camp):
+    D.update(camp, lambda r: None)
+
+    def rows():
+        con = sqlite3.connect(D.database(camp))
+        out = dict(con.execute("SELECT pos, datos FROM registros"))
+        con.close()
+        return out
+    a = rows()
+    D.update(camp, lambda r: r[1].update(n=9))
+    b = rows()
+    assert [k for k in a if a[k] != b[k]] == [2]
+    want = D.load(camp)
+    for fn in (lambda r: r.pop(0), lambda r: r.insert(1, rec(camp.parent, "z.mp4")), lambda r: r.append({"video_filepath": ""}), lambda r: r.reverse(), lambda r: r.clear()):
+        fn(want)
+        D.update(camp, fn)
+        assert D.load(camp) == want
+
+
+def test_a_moved_campaign_keeps_everything(camp, tmp_path):
+    D.update(camp, lambda r: None)
+    for new in (tmp_path / "B ñ", tmp_path / "C"):                       # con base; despues, solo con el JSON de antes
+        shutil.move(str(camp.parent), str(new))
+        camp = new / camp.name
+        if new.name == "C":
+            D.database(camp).unlink()
+        assert D.load(camp) == [rec(new, f"v{i}.mp4", n=i, nada=None) for i in range(5)]
+        D.update(camp, lambda r: None)
+        D.mirror(camp)
+
+
+def test_another_program_changes_the_json(camp):
+    D.update(camp, lambda r: None)
+    recs = D.load(camp)
+    recs[0]["n"] = "de otro programa"
+    camp.write_text(json.dumps(recs), encoding="utf-8")
+    assert D.load(camp) == recs
+    camp.write_text(json.dumps(recs)[:80], encoding="utf-8")             # a medio escribir: manda la base
+    assert D.load(camp) == recs
+
+
+def test_both_changed_keeps_both(camp, monkeypatch):
+    D.update(camp, lambda r: None)
+    monkeypatch.setattr(D, "MIRROR_S", 60)
+    D.update(camp, lambda r: r[0].update(n="crAIX"))
+    camp.write_text("[]", encoding="utf-8")
+    assert D.load(camp)[0]["n"] == "crAIX"
+    assert any("de_otro_programa" in p.name and p.read_text() == "[]" for p in (camp.parent / D.BACKUPS).iterdir())
+    D.flush()
+    assert json.loads(camp.read_text(encoding="utf-8"))[0]["n"] == "crAIX"
+
+
+def test_a_damaged_database_is_rebuilt(camp):
+    D.update(camp, lambda r: r[0].update(n=7))
+    want = D.load(camp)
+    D.database(camp).write_bytes(b"basura" * 2000)
+    assert D.load(camp) == want
+    assert any(p.suffix == ".db" for p in (camp.parent / D.BACKUPS).iterdir())
+
+
+def test_an_error_leaves_nothing_half_done(camp):
+    D.update(camp, lambda r: None)
+    before = D.load(camp)
+
+    def bad(records):
+        records.clear()
+        raise RuntimeError("x")
+    with pytest.raises(RuntimeError):
+        D.update(camp, bad)
+    assert D.load(camp) == before
+
+
+@pytest.mark.parametrize("moved", [False, True])
+def test_power_cut_while_saving(data_folder, monkeypatch, moved):  # noqa: F811
+    """El equipo se apaga justo antes o justo despues de mover el archivo: ni registros perdidos ni repetidos."""
+    class Apagon(BaseException):
+        pass
+    real, folder, js = D._run, data_folder, data_folder / "video_detections.json"
+    move = shutil.move
+
+    def cut(src, dst):
+        if "animal.mp4" in src:
+            if moved:
+                move(src, dst)
+            monkeypatch.setattr(D, "_run", lambda *a, **k: (_ for _ in ()).throw(Apagon()))        # ya nada se guarda
+            raise Apagon()
+        return move(src, dst)
+    monkeypatch.setattr(shutil, "move", cut)
+    try:
+        run(folder)
+    except BaseException:                                                # noqa: BLE001
+        pass
+    monkeypatch.setattr(D, "_run", real)
+    monkeypatch.setattr(shutil, "move", move)
+    assert (folder / "OTMIN001" / "animal.mp4").exists() != moved
+    assert run(folder).status != "error"
+    names = sorted(r["video_filepath"].replace("\\", "/").rsplit("/", 1)[1] for r in D.load(js))
+    assert names == ["animal.mp4", "foto.jpg"] and (folder / "OTMIN001" / "detected_videos" / "animal.mp4").exists()
+    con = sqlite3.connect(D.database(js))
+    assert con.execute("SELECT count(*) FROM traslados").fetchone() == (0,)
+    con.close()
+
+
+def test_a_file_in_use_does_not_leave_a_record(camp):
+    def busy(a, b):
+        raise PermissionError("en uso")
+    with pytest.raises(PermissionError):
+        D.add_and_move(camp, camp.parent / "CAM1" / "q.mp4", camp.parent / "CAM1" / "detected_videos" / "q.mp4", rec(camp.parent, "q.mp4"), busy)
+    assert len(D.load(camp)) == 5
+
+
+def _spoil(path, start):
+    b = bytearray(path.read_bytes())
+    i, j = b.index(b"mdat") + 4, b.rindex(b"moov") - 4
+    k = i + int((j - i) * start)
+    b[k:j] = bytes(np.random.default_rng(1).integers(0, 256, j - k, dtype=np.uint8))
+    path.write_bytes(bytes(b))
+
+
+def test_damaged_files_are_never_called_empty(data_folder):  # noqa: F811
+    cam, js = data_folder / "OTMIN001", data_folder / "video_detections.json"
+    noise = np.random.default_rng(0)
+    vw = cv2.VideoWriter(str(cam / "cortado.mp4"), cv2.VideoWriter_fourcc(*"mp4v"), 10, (160, 160))
+    for _ in range(60):
+        vw.write(noise.integers(0, 90, (160, 160, 3), dtype=np.uint8))
+    vw.release()
+    good = (cam / "cortado.mp4").read_bytes()
+    _spoil(cam / "cortado.mp4", 0)
+    (cam / "nada.mp4").write_bytes(b"")
+    jpg = (cam / "foto.jpg").read_bytes()
+    (cam / "media.jpg").write_bytes(jpg[:len(jpg) // 2])
+    state = run(data_folder)
+    lost = D.unreadable(js)
+    assert set(lost) == {"OTMIN001/cortado.mp4", "OTMIN001/nada.mp4", "OTMIN001/media.jpg"}
+    assert all((data_folder / f).exists() for f in lost) and state.to_dict()["totals"]["errors"] == 3
+    assert (cam / "no_animals_videos" / "vacio.mp4").exists()            # los sanos sin animales, como siempre
+    c = FolderManager(load_settings()).scan(data_folder)[0]
+    assert c.unreadable == 3 and not c.pending_videos and not c.pending_images
+    (cam / "cortado.mp4").write_bytes(good)                              # copiado otra vez de la tarjeta
+    assert D.retry_unreadable(js) == 3
+    run(data_folder)
+    assert (cam / "no_animals_videos" / "cortado.mp4").exists() and len(D.unreadable(js)) == 2
+
+
+def test_cut_video_with_animals_says_so(data_folder, monkeypatch):  # noqa: F811
+    real = cv2.VideoCapture
+
+    class Cut:
+        def __init__(self, *a):
+            self.c, self.n = real(*a), 0
+
+        def grab(self):
+            self.n += 1
+            return self.n < 25 and self.c.grab()
+
+        def __getattr__(self, k):
+            return getattr(self.c, k)
+    monkeypatch.setattr(cv2, "VideoCapture", Cut)
+    run(data_folder)
+    js = data_folder / "video_detections.json"
+    r = next(r for r in D.load(js) if r["video_filepath"].endswith("animal.mp4"))
+    assert '"incompleto"' in json.dumps(r) and set(D.unreadable(js)) == {"OTMIN001/vacio.mp4"}
+    assert (data_folder / "OTMIN001" / "people_videos" / "persona.mp4").exists()
+
+
+def test_the_page_lists_and_retries(data_folder):  # noqa: F811
+    from fastapi.testclient import TestClient
+    from craix.api.server import create_app
+    (data_folder / "OTMIN001" / "nada.mp4").write_bytes(b"")
+    run(data_folder)
+    with TestClient(create_app(load_settings())) as http:
+        body = {"data_folder": str(data_folder)}
+        r = http.post("/api/scan", json=body).json()
+        assert [u["archivo"] for u in r["ilegibles"]] == ["OTMIN001/nada.mp4"] and r["cameras"][0]["unreadable"] == 1
+        assert http.post("/api/progress", json=body).json()["process"]["pending"] == 0
+        assert http.post("/api/ilegibles/reintentar", json=body).json() == {"pendientes": 1}
+        assert http.post("/api/scan", json=body).json()["cameras"][0]["pending_videos"] == 1
+
+
+@pytest.mark.parametrize("shift,ok", [(0.0, True), (0.3, False), (float("nan"), False)])
+def test_fp16_is_only_used_if_it_sees_the_same(monkeypatch, shift, ok):
+    import contextlib
+    import types
+    import torch
+    from craix.detection.megadetector import Detector
+    fast = []
+
+    @contextlib.contextmanager
+    def cast(*a, **k):
+        fast.append(1)
+        yield
+        fast.pop()
+    monkeypatch.setattr(torch, "autocast", cast)
+    d = Detector.__new__(Detector)
+    d.model = types.SimpleNamespace(device="cpu", model=lambda x: [torch.full((1, 4, 8), 0.5) + (shift if fast else 0)])
+    assert d._half_works() is ok

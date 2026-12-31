@@ -197,12 +197,12 @@ async function scan(silent = false) {
   if (!folder) return;
   try {
     const r = await api("/api/scan", { method: "POST", body: { data_folder: folder } });
-    cameras = r.cameras;
+    cameras = r.cameras; unread = r.ilegibles || [];
     renderCameras();
     refreshSteps();
     loadCampaign(folder);
   } catch (e) {
-    cameras = [];
+    cameras = []; unread = [];
     renderCameras();
     campaign = null; renderCampaign();
     if (!silent) toast(e.message, true);
@@ -303,8 +303,26 @@ function renderCameras() {
   }
   list.querySelectorAll("input").forEach((i) => i.addEventListener("change", () => { if (i.checked) off.delete(i.value); else off.add(i.value); updateStartButton(); }));
   if (lastJob && isRunning(lastJob.status)) mirrorCameras(lastJob);
+  renderUnread();
   $("scanSummary").textContent = `${cameras.length} cámaras · ${pv} videos y ${pi} imágenes pendientes`;
   updateStartButton();
+}
+
+// Archivos dañados o cortados: no son «sin animales» ni pendientes. Se dicen aquí y se pueden volver a intentar.
+let unread = [];
+function renderUnread() {
+  const box = $("unreadBox"), n = unread.length;
+  box.hidden = !n;
+  if (!n) return;
+  const esc = (t) => String(t ?? "").replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
+  box.innerHTML = `<details><summary><b>${n} ${n === 1 ? "archivo no se pudo leer" : "archivos no se pudieron leer"}</b></summary>
+    <p>No se ${n === 1 ? "cuenta" : "cuentan"} como «sin animales». Cópielos otra vez de la tarjeta, si la tiene, y reintente.</p>
+    <ul>${unread.map((u) => `<li><b>${esc(u.archivo)}</b>: ${esc(u.motivo)}</li>`).join("")}</ul></details>
+    <button type="button" class="btn ghost small" id="unreadRetry">Reintentar</button>`;
+  $("unreadRetry").onclick = async () => {
+    try { await api("/api/ilegibles/reintentar", { method: "POST", body: { data_folder: $("folderInput").value.trim() } }); await scan(); toast("Quedaron pendientes: pulse «Iniciar detección»."); }
+    catch (e) { toast(e.message, true); }
+  };
 }
 
 function selectedCameras() {
@@ -560,7 +578,7 @@ function renderJob(job) {
     $("doneText").textContent = job.status === "error"
       ? job.message
       : `${done} archivos procesados en ${fmtTime(job.elapsed_s)} · ${(t.videos_animals || 0) + (t.images_animals || 0)} con animales · ${t.rois || 0} recortes listos para la Etapa 2.`
-        + (t.errors ? ` · ${t.errors} ${t.errors === 1 ? "archivo no se pudo leer" : "archivos no se pudieron leer"} (ver registro).` : "");
+        + (t.errors ? ` · ${t.errors} ${t.errors === 1 ? "archivo no se pudo leer" : "archivos no se pudieron leer"} (lista en «Cámaras»).` : "");
     $("openCsvBtn").hidden = !(job.outputs && job.outputs.summary_csv);
   }
 }

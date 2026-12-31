@@ -63,6 +63,8 @@ Prueba de equivalencia con `Muestra/OTMIN046/05250012.MOV`: frame 24, confianza 
 | Antes | Ahora | Motivo |
 |---|---|---|
 | `video_detections.json` se reescribía en cada corrida | Se agregan registros y se guarda después de cada video (escritura atómica) | Si se detiene o se cae el equipo, no se pierden los recortes ya hechos |
+| Los registros solo en `video_detections.json`, reescrito entero | `_craix_datos.db` (SQLite) con el JSON como copia; todo pasa por `storage/detections_json.py` | Guardar rápido con miles de registros, resistir apagones y poder mover la campaña |
+| Un video dañado quedaba «sin animales» | Se anota en `ilegibles` y se avisa | No perder fauna por un archivo cortado |
 | Si el ROI fallaba, el video con animal no se movía | Se mueve a `detected_videos` igual | Evita que quede pendiente para siempre |
 | Si ya existía un archivo con el mismo nombre en destino, se sobrescribía | Se agrega `_dup1` | No perder archivos |
 | Imágenes: sin recorte | Recorte ROI también para imágenes (`image.save_roi`) | Así está en el flujo de la presentación; se puede desactivar |
@@ -102,7 +104,7 @@ cada frame analizado, como hacía la ventana de OpenCV, sin que la interfaz teng
 Claude Code ─stdio─► craix.mcp_server ─HTTP 127.0.0.1─► crAIX (/api/agent) ─► los mismos servicios de la interfaz
 ```
 
-* **Un solo proceso escribe.** Los bloqueos de `video_detections.json` y de los CSV son de hilo, no entre procesos. Por eso el
+* **Un solo proceso escribe.** Los bloqueos de los registros y de los CSV son de hilo, no entre procesos. Por eso el
   servidor MCP no toca archivos ni carga modelos (no importa PyTorch): le pide todo a crAIX. Así la GPU la usa un solo
   proceso y la interfaz y el agente ven lo mismo al instante.
 * `agent/api.py`: `op/…` son las operaciones del agente; `persona/…`, lo que solo decide una persona.

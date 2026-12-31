@@ -39,6 +39,9 @@ logger = get_logger(__name__)
 FrameCallback = Callable[[np.ndarray, list[dict], int, int], None]  # frame, detecciones, n_frame, total
 
 
+READ_ENOUGH = 0.9          # la camara puede anunciar algun cuadro de mas; por debajo de esto el archivo esta cortado o dañado
+
+
 @dataclass
 class BestDetection:
     frame: np.ndarray | None = None
@@ -67,9 +70,11 @@ class VideoAnalysis:
     faint_tracks: list[list[list[float]]] = field(default_factory=list)
     faint_person: float = 0.0
     max_gap: int = 0
+    frames_read: int = 0            # hasta que cuadro se pudo leer
+    incomplete: bool = False        # el archivo se corto antes de su final: no ver animales ahi no significa que no haya
 
 
-def _reader(cap, frames: queue.Queue, stop: threading.Event, skip_rate: list[int], max_queue: int) -> None:
+def _reader(cap, frames: queue.Queue, stop: threading.Event, skip_rate: list[int], max_queue: int, read: list[int]) -> None:
     """
     Lee frames en segundo plano y conserva el numero real de cada frame.
     Los frames que se saltan solo se avanzan con grab() (sin convertirlos a imagen), y la conversion
@@ -83,10 +88,12 @@ def _reader(cap, frames: queue.Queue, stop: threading.Event, skip_rate: list[int
         if not cap.grab():
             break
         counter += 1
+        read[0] = counter
         if counter % skip_rate[0] != 0:
             continue
         ok, frame = cap.retrieve()
         if not ok:
+            read[0] = counter - 1
             break
         rgb = Image.fromarray(cv2.cvtColor(frame, cv2.COLOR_BGR2RGB))
         frames.put((frame, rgb, counter))
@@ -134,9 +141,10 @@ class VideoAnalyzer:
         empty_streak = 0
         confirmed_at = -1
 
+        read, to_the_end = [0], False
         frames: queue.Queue = queue.Queue(maxsize=self.queue_size)
         stop = threading.Event()
-        reader = threading.Thread(target=_reader, args=(cap, frames, stop, skip_rate, self.queue_size), daemon=True)
+        reader = threading.Thread(target=_reader, args=(cap, frames, stop, skip_rate, self.queue_size, read), daemon=True)
         reader.start()
 
         try:
@@ -222,11 +230,15 @@ class VideoAnalyzer:
                         logger.info(f"Persona detectada en {video_path.name} (frame ~{frame_no}) despues de confirmar "
                                     "un animal; se detiene el analisis y el video queda con animales.")
                     break
+            else:
+                to_the_end = True
         finally:
             stop.set()
             reader.join(timeout=5)
             cap.release()
 
+        result.frames_read = read[0]
+        result.incomplete = to_the_end and (result.frames_analyzed == 0 or read[0] < READ_ENOUGH * result.total_frames)
         result.faint_tracks = [t.boxes for t in weak.confirmed()]
         result.has_animals = (result.animal_detections >= self.detections_to_confirm and not result.cancelled)
         if faint is not None and lone and not result.has_animals and not any(b[0] == lone[0] for t in result.faint_tracks for b in t):

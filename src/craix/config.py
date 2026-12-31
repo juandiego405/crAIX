@@ -14,7 +14,7 @@ from .paths import project_root, resolve
 DEFAULTS: dict[str, Any] = {
     "server": {"host": "127.0.0.1", "port": 8765, "open_browser": True, "preload_model": True,
                "auto_exit_minutes": 3},
-    "detector": {"model_path": "models/md_v5a.0.0.pt", "confidence_threshold": 0.5, "force_cpu": False},
+    "detector": {"model_path": "models/md_v5a.0.0.pt", "confidence_threshold": 0.5, "force_cpu": False, "fp16": True},
     "video": {
         "extensions": [".mp4", ".mov", ".avi"],
         "initial_skip_rate": 3,
@@ -104,6 +104,7 @@ DEFAULTS: dict[str, Any] = {
         "ollama_url": "http://127.0.0.1:11434",
         "ollama_contexto": 16384,
         "claude_resumir_desde": 200000,
+        "voz_modelo": "",               # dictado: turbo | small; vacio: turbo con tarjeta grafica, small sin ella
     },
     # Modulo de Analitica: mapas y fuentes externas. Nada se consulta sin que la persona lo pida.
     "analitica": {

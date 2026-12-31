@@ -33,9 +33,13 @@ logger = get_logger(__name__)
 
 
 def _read_image(path: Path) -> np.ndarray | None:
-    """Lee imagenes con rutas que tengan tildes o espacios (cv2.imread falla en Windows)."""
+    """Lee imagenes con rutas que tengan tildes o espacios (cv2.imread falla en Windows). Una foto cortada se abre con la parte que falta
+    en gris: se descarta, porque ahi podria estar el animal."""
     try:
         data = np.fromfile(str(path), dtype=np.uint8)
+        raw = data.tobytes()
+        if raw[:2] == b"\xff\xd8" and raw.rfind(b"\xff\xd9") < len(raw) // 2:     # la ultima mitad debe traer el cierre del JPEG
+            return None
         return cv2.imdecode(data, cv2.IMREAD_COLOR)
     except Exception:
         return None
@@ -54,6 +58,7 @@ class Stage1Runner:
         # Lo que MegaDetector ve con poca confianza se anota en la misma pasada (posibles omitidos): sin inferencia extra.
         self.faint = float(settings.section("agente").get("umbral_reanalisis", 0.15))
         self._signals: dict[str, dict] = {}
+        self._signals_at = time.monotonic()
         self.roi_scale = float(settings.section("roi")["scale_factor"])
         self.image_roi = bool(settings.section("image")["save_roi"])
         video_cfg = settings.section("video")
@@ -118,24 +123,27 @@ class Stage1Runner:
 
     # ------------------------------------------------------------------ JSON incremental
     def _load_json(self, data_folder: Path) -> None:
-        """Verifica que video_detections.json se pueda leer; si esta danado lo aparta y empieza uno nuevo."""
+        """Termina lo que un apagon dejo a medias y verifica que los registros se puedan leer; si el JSON esta danado lo aparta y empieza uno nuevo."""
         self._json_path = data_folder / self.settings.output["detections_json"]
-        if self._json_path.exists():
+        if self._json_path.exists() or detections_json.database(self._json_path).exists():
             try:
+                detections_json.recover(self._json_path)
                 n = len(detections_json.load(self._json_path))
                 logger.info(f"Se conservan {n} registros previos de {self._json_path.name}.")
-            except Exception as exc:
+            except ValueError as exc:                        # solo un JSON ilegible: si la base esta ocupada, no se empieza de cero
                 backup = self._json_path.with_suffix(f".corrupto_{int(time.time())}.json")
                 self._json_path.rename(backup)
                 logger.warning(f"{self._json_path.name} no se pudo leer ({exc}); se respaldo como {backup.name}.")
 
-    def _append_record(self, record: dict) -> None:
-        """
-        Agrega el registro leyendo el archivo actual, no una copia en memoria: asi se respetan las
-        correcciones que la revision humana haga mientras crAIX sigue procesando.
-        """
-        assert self._json_path is not None
-        detections_json.update(self._json_path, lambda records: records.append(record))
+    def _finish(self, path: Path, kind: str, has_animals: bool, has_person: bool, animals: list[dict], count: dict) -> Path:
+        """Mueve el archivo a su carpeta y, si tiene animales, guarda su registro en la misma operacion."""
+        return self.folders.move(path, kind, has_animals, has_person, log=self._json_path,
+                                 record=(lambda dest: self._media_record(kind, path, dest, animals, count)) if animals else None)
+
+    def _unreadable(self, path: Path, reason: str, read: int = 0, total: int = 0) -> None:
+        """Se queda donde esta y se anota aparte: un archivo que no se pudo ver no es un archivo sin animales."""
+        detections_json.note_unreadable(self._json_path, path, reason, read, total)
+        logger.error(f"{path.name}: {reason}. No se cuenta como «sin animales»; queda en su carpeta.")
 
     # ------------------------------------------------------------------ ROI
     def _save_roi(self, frame: np.ndarray, detection: dict, media_path: Path, kind: str,
@@ -200,7 +208,7 @@ class Stage1Runner:
             self._signals[new_path.relative_to(root).as_posix()] = {
                 "umbral": self.faint, "cuadros_analizados": frames, "paso": gap, "origen": "primera_pasada",
                 **unregistered(animals, tracks, image, fps, gap * 2), "persona": round(person, 3), "fecha": now()}
-            if len(self._signals) >= 25:
+            if time.monotonic() - self._signals_at > 10:         # lo mas que se perderia en un apagon
                 self._flush_signals()
         except Exception as exc:                        # es un aviso adicional: nunca detiene la deteccion
             logger.warning(f"No se anotaron las señales debiles de {new_path.name}: {exc}")
@@ -210,6 +218,7 @@ class Stage1Runner:
         if self._signals:
             AgentStore(self._json_path.parent).update_table("senales", self._signals)
             self._signals = {}
+        self._signals_at = time.monotonic()
 
     # ------------------------------------------------------------------ actividad
     def _begin(self, name: str, kind: str) -> None:
@@ -251,6 +260,12 @@ class Stage1Runner:
             logger.info(f"Analisis cancelado en {video.name}; el archivo queda sin mover.")
             return
         if not analysis.opened:
+            self._unreadable(video, "no se pudo abrir: está dañado o no es un video")
+            self._count(cam, errors=1, videos_done=1)
+            return
+
+        if analysis.incomplete and not analysis.has_animals:
+            self._unreadable(video, f"se cortó en el cuadro {analysis.frames_read} de {analysis.total_frames}", analysis.frames_read, analysis.total_frames)
             self._count(cam, errors=1, videos_done=1)
             return
 
@@ -267,8 +282,7 @@ class Stage1Runner:
             animals = self._save_animals(video, "video", [
                 (analysis.best.frame, analysis.best.detection, analysis.best.frame_number, {})])
 
-        has_person = analysis.human_detections > 0
-        new_path = self.folders.move(video, "video", analysis.has_animals, has_person)
+        has_person, count = analysis.human_detections > 0, {}
         if animals:
             self._count(cam, rois=len(animals))
             count = {
@@ -280,7 +294,10 @@ class Stage1Runner:
             }
             if has_person:
                 count["con_persona"] = True
-            self._append_record(self._media_record("video", video, new_path, animals, count))
+            if analysis.incomplete:
+                count["incompleto"] = {"leidos": analysis.frames_read, "total": analysis.total_frames}
+                logger.warning(f"{video.name} se cortó en el cuadro {analysis.frames_read} de {analysis.total_frames}: puede haber más animales de los contados.")
+        new_path = self._finish(video, "video", analysis.has_animals, has_person, animals, count)
         if analysis.has_animals or not has_person:
             self._note_faint(new_path, animals, analysis.faint_tracks, False, analysis.faint_person,
                              analysis.fps, analysis.frames_analyzed, max(1, analysis.max_gap))
@@ -301,7 +318,7 @@ class Stage1Runner:
         self._begin(image_path.name, "imagen")
         frame = _read_image(image_path)
         if frame is None:
-            logger.error(f"No se pudo leer la imagen: {image_path.name}")
+            self._unreadable(image_path, "no se pudo leer completa: está dañada o cortada")
             self._count(cam, errors=1, images_done=1)
             return
 
@@ -321,7 +338,7 @@ class Stage1Runner:
                 found = found[:1]
             animals = self._save_animals(image_path, "image", [(frame, d, 0, {}) for d in found])
 
-        new_path = self.folders.move(image_path, "image", has_animals, det.has_person)
+        count: dict = {}
         if animals:
             self._count(cam, rois=len(animals))
             # Mismo esquema que los videos para que la Etapa 2 lo consuma sin cambios.
@@ -329,7 +346,7 @@ class Stage1Runner:
                      "frame_max_simultaneo": 0, "recortes": len(animals)}
             if det.has_person:
                 count["con_persona"] = True
-            self._append_record(self._media_record("image", image_path, new_path, animals, count))
+        new_path = self._finish(image_path, "image", has_animals, det.has_person, animals, count)
         if has_animals or not det.has_person:
             self._note_faint(new_path, animals, [[[0, *d["bbox"], d["conf"]]] for d in dedupe(low.animals(), self.dedupe_containment)],
                              True, max([d["conf"] for d in low.people()], default=0.0))

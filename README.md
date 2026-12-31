@@ -184,7 +184,10 @@ diccionario se abren en una ventana de vista previa (con filtro). Desde ahí se 
 ### Deshacer y rehacer
 
 **Ctrl+Z** deshace y **Ctrl+Y** (o Ctrl+Shift+Z) rehace, en «Revisar» y en «Identificar especies» (verificar
-especies, aceptar todas, quitar individuos repetidos).
+especies, aceptar todas, quitar individuos repetidos, sacar videos).
+
+Si en «Identificar especies» aparece un video o una foto sin animales, **✕ Sacar video** (tecla **X**) lo pasa a «sin
+animales» y sigue con el próximo. El archivo no se borra, y lo que el agente proponía sobre él deja de preguntarse.
 
 ### Qué debe tener la carpeta madre
 
@@ -214,11 +217,20 @@ Cambio de cámaras/
 │   ├── people_images/
 │   ├── ROI_animal_images/      un recorte por animal: <archivo>_f<frame>_a<n>_<fecha_hora>.jpg
 │   └── ROI_descartados/        recortes que la revisión humana pasó a "sin animales"
-├── video_detections.json       metadata de cada recorte (entrada de la Etapa 2 / SpeciesNet)
+├── _craix_datos.db             registros de la campaña (SQLite): lo que usa crAIX
+├── video_detections.json       copia para otros programas: metadata de cada recorte (entrada de la Etapa 2 / SpeciesNet)
 ├── resumen_etapa1.csv          resumen por cámara de cada ejecución (abre en Excel)
 ├── revision_humana.csv         trazabilidad de la revisión humana (abre en Excel)
 └── _craix_logs/                log completo de cada ejecución
 ```
+
+Los registros se guardan en `_craix_datos.db`: cada cambio escribe solo lo que cambió y, si se va la luz, no queda a medias
+(al volver a abrir la campaña se termina el movimiento que se cortó). `video_detections.json` se actualiza solo unos segundos
+después; si otro programa lo modifica, crAIX vuelve a leerlo. Una campaña anterior se convierte con el primer cambio y su JSON
+original queda en `_craix_respaldos`. La carpeta de la campaña se puede mover o renombrar sin perder las revisiones.
+
+Un archivo dañado o cortado **no cuenta como «sin animales»**: se queda en la carpeta de su cámara y aparece en «Cámaras», con
+el motivo y el botón **Reintentar**.
 
 `video_detections.json` conserva el mismo formato que usa hoy `SpeciesClassifier.exe` (`roi_detection` es el
 recorte principal), así que la Etapa 2 funciona sin cambios. Además cada registro trae `animales` (todos los

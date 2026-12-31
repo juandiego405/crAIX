@@ -327,7 +327,7 @@
       $("spIndBadge").hidden = true; $("spLevel").hidden = true; $("spMediaCap").textContent = ""; $("spDecideFor").textContent = "";
       renderHero(true);
       renderIndividuals(null);
-      $("spAccept").disabled = true; $("spReopen").style.visibility = "hidden"; $("spAllWrap").hidden = true; $("spStatus").hidden = true; $("spLast").textContent = "";
+      $("spAccept").disabled = true; $("spReopen").style.visibility = "hidden"; $("spDiscard").hidden = true; $("spAllWrap").hidden = true; $("spStatus").hidden = true; $("spLast").textContent = "";
       updateNav();
       return;
     }
@@ -336,6 +336,9 @@
     $("spName").textContent = it.video;
     const same = sp.items.filter((i) => i.video_id === it.video_id).length;
     $("spAllWrap").hidden = same < 2;
+    $("spDiscard").hidden = !it.video_id;
+    $("spDiscard").innerHTML = `✕ Sacar ${it.kind === "video" ? "video" : "foto"} <kbd>X</kbd>`;
+    $("spDiscard").title = "No hay ningún animal: pasa a «sin animales». No se borra y se puede deshacer (tecla X)";
     if (sp.allVideo !== it.video_id) { $("spAll").checked = false; sp.allVideo = it.video_id; }
     $("spAllText").innerHTML = `Aplicar a los <b>${same}</b> individuos del ${it.kind === "video" ? "video" : "archivo"}`;
     $("spAllWrap").classList.toggle("on", $("spAll").checked);
@@ -381,7 +384,7 @@
     $("spReopen").style.visibility = it.status === "pendiente" ? "hidden" : "visible";
     $("spLast").innerHTML = esc(it.status === "pendiente" ? "Sin verificar."
       : `${STATUS[it.status]} por ${it.reviewer} el ${it.reviewed_at}${it.comment ? ` · «${it.comment}»` : ""}. Puede cambiarlo eligiendo otra especie o con Reabrir.`)
-      + (same > 1 ? ` <button type="button" class="sp-del-link" id="spRemove" title="El modelo contó el mismo animal más de una vez">✕ Quitar este individuo (repetido)</button>` : "");
+      + (same > 1 ? ` <button type="button" class="sp-del-link" id="spRemove" title="El mismo animal contado dos veces, o algo que no es un animal">✕ Quitar solo este individuo</button>` : "");
     if ($("spRemove")) $("spRemove").addEventListener("click", removeCurrent);
     renderIndividuals(it);
     updateNav();
@@ -410,11 +413,11 @@
         <div class="ind-txt"><span class="ind-h"><span class="num">${i.animal}</span>Individuo ${i.animal}</span>
           <span class="ind-sp">${esc(taxName(i.final || i.prediction))}</span>${(window.craixPropuesto || {})[i.id] ? `<span class="ind-ia">Propuesto: ${esc(window.craixPropuesto[i.id])}</span>` : ""}</div>
         <span class="ind-st ${i.status === "pendiente" ? "pend" : "ok"}">${i.status === "pendiente" ? "🕓 Pendiente" : "✓ Verificado"}</span>
-        ${all.length > 1 ? `<button type="button" class="x" data-x="${encodeURIComponent(i.id)}" title="Quitar este individuo (repetido)">✕</button>` : ""}
+        ${all.length > 1 ? `<button type="button" class="x" data-x="${encodeURIComponent(i.id)}" title="Quitar este individuo (repetido o que no es un animal)">✕</button>` : ""}
       </li>`).join("");
     $("spIndFoot").hidden = false;
     $("spIndFoot").textContent = all.length > 1
-      ? "ⓘ Clic para revisarlo · ✕ quita un individuo repetido (Ctrl+Z deshace)."
+      ? "ⓘ Clic para revisarlo · ✕ quita uno repetido o que no es un animal (Ctrl+Z deshace)."
       : "ⓘ Este archivo tiene un solo individuo.";
     // clic en un individuo: se ve en el video (o la foto) con su recuadro señalado
     ul.querySelectorAll(".sp-ind-row").forEach((el) => el.addEventListener("click", () => {
@@ -820,12 +823,41 @@
     const idx = sp.filtered.findIndex((i) => i.id === it.id);
     const next = (same.find((i) => i.animal > it.animal) || same[0] || sp.filtered[idx + 1] || sp.filtered[idx - 1] || {}).id;
     try {
-      await api("/api/species/remove-animal", { method: "POST", body: { data_folder: folder(), id: it.id, reviewer: who, reason: "individuo repetido" } });
+      await api("/api/species/remove-animal", { method: "POST", body: { data_folder: folder(), id: it.id, reviewer: who, reason: "repetido o no es un animal" } });
       pushHistory({ type: "remove", id: it.id, video_id: it.video_id, animal: it.animal, label: `quitar individuo ${it.animal} de ${it.video}` });
       toast(`Individuo ${it.animal} quitado de ${it.video} · Ctrl+Z para deshacer`);
       await loadStatus();
       await loadItems(true, next);
     } catch (e) { toast(e.message, true); }
+  }
+
+  // El video o la foto no tiene animales: sale de especies y queda en «sin animales» (Ctrl+Z lo devuelve con lo que ya tenia).
+  async function discard() {
+    const it = current();
+    if (!it || !it.video_id || sp.saving || (window.craixRepaso && window.craixRepaso.moving)) return;
+    const what = it.kind === "video" ? "el video" : "la foto";
+    const n = sp.items.filter((i) => i.video_id === it.video_id).length;
+    if (n > 1 && !confirm(`${it.video} tiene ${n} individuos y saldrían todos.\n\n¿Sacar ${what}? Para quitar solo uno, use la ✕ de la lista de individuos.`)) return;
+    const who = reviewer(); if (!who) return;
+    const idx = sp.filtered.findIndex((i) => i.id === it.id), other = (i) => i.video_id !== it.video_id;
+    const after = sp.filtered.slice(idx + 1).find(other), next = after || sp.filtered.slice(0, idx).reverse().find(other);
+    $("spDiscard").disabled = true; sp.saving = true;
+    freeMedia();
+    try {
+      const r = await fileOut(it.video_id, who, $("spComment").value.trim());
+      pushHistory({ type: "file", id: it.id, video_id: it.video_id, out_id: r.id, next: next && next.id, label: `sacar ${it.video}` });
+      toast(`${it.video} pasó a «sin animales» · Ctrl+Z para deshacer`);
+      await loadStatus();
+      await loadItems(true, next && next.id);
+      if (!after && window.craixRepaso && window.craixRepaso.todo) window.craixRepaso.end();
+    } catch (e) { toast(e.message, true); showMedia(it); }
+    finally { $("spDiscard").disabled = false; sp.saving = false; }
+  }
+  const fileOut = (id, who, reason = "") => api("/api/species/discard-file", { method: "POST", body: { data_folder: folder(), id, reviewer: who, reason } });
+  // Windows no deja mover un video que se está reproduciendo.
+  function freeMedia() {
+    const v = $("spMedia").querySelector("video");
+    if (v) { v.pause(); v.removeAttribute("src"); v.load(); }
   }
 
   // ------------------------------------------------------------------ deshacer / rehacer (Ctrl+Z / Ctrl+Y)
@@ -853,9 +885,14 @@
   async function applyOp(op, forward) {
     const who = reviewer(); if (!who) throw new Error("Escriba su nombre de revisor.");
     if (op.type === "remove") {
-      if (forward) await api("/api/species/remove-animal", { method: "POST", body: { data_folder: folder(), id: op.id, reviewer: who, reason: "individuo repetido" } });
+      if (forward) await api("/api/species/remove-animal", { method: "POST", body: { data_folder: folder(), id: op.id, reviewer: who, reason: "repetido o no es un animal" } });
       else await api("/api/species/restore-animal", { method: "POST", body: { data_folder: folder(), video_id: op.video_id, animal: op.animal, reviewer: who } });
       return forward ? null : op.id;
+    }
+    if (op.type === "file") {
+      if (forward) { freeMedia(); op.out_id = (await fileOut(op.video_id, who)).id; return op.next; }
+      op.video_id = (await api("/api/species/restore-file", { method: "POST", body: { data_folder: folder(), id: op.out_id, reviewer: who } })).id;
+      return op.id;
     }
     if (forward) {
       if (op.type === "bulk") await api("/api/species/approve-many", { method: "POST", body: { data_folder: folder(), ids: op.before.map((b) => b.id), reviewer: who } });
@@ -1103,6 +1140,7 @@
   $("spAccept").addEventListener("click", save);
   $("spAll").addEventListener("change", () => { $("spAllWrap").classList.toggle("on", $("spAll").checked); $("spAll").blur(); });
   $("spReopen").addEventListener("click", reopen);
+  $("spDiscard").addEventListener("click", (e) => { e.currentTarget.blur(); discard(); });
   $("spPrev").addEventListener("click", (e) => { step(-1); e.currentTarget.blur(); });
   $("spNext").addEventListener("click", (e) => { step(1); e.currentTarget.blur(); });
   $("spBulk").addEventListener("click", bulk);
@@ -1164,6 +1202,7 @@
     else if (["1", "2", "3", "4", "5"].includes(k)) { e.preventDefault(); chooseTop(+k - 1); }
     else if (k === "a" || k === "enter") { e.preventDefault(); save(); }
     else if (k === "r" && it && it.status !== "pendiente") { e.preventDefault(); reopen(); }
+    else if (k === "x" && !e.ctrlKey && !e.metaKey && !e.repeat) { e.preventDefault(); discard(); }
     else if (k === "/") { e.preventDefault(); $("spSearch").focus(); }
     else if ((e.ctrlKey || e.metaKey) && (k === "y" || (k === "z" && e.shiftKey))) { e.preventDefault(); redo(); }
     else if ((e.ctrlKey || e.metaKey) && k === "z") { e.preventDefault(); undo(); }

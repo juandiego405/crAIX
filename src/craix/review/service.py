@@ -16,7 +16,9 @@ from __future__ import annotations
 import base64
 import binascii
 import json
+import os
 import shutil
+import time
 import uuid
 from pathlib import Path
 
@@ -25,7 +27,7 @@ import numpy as np
 
 from ..config import Settings
 from ..logging_setup import get_logger
-from ..storage import detections_json
+from ..storage import detections_json, rutas
 from ..storage.metadata import capture_timestamp
 from ..storage.roi import read_image, save_roi
 from .trace import ReviewEntry, ReviewLog
@@ -41,6 +43,23 @@ IMAGE_EXT = {".jpg", ".jpeg", ".png"}
 
 class ReviewError(Exception):
     pass
+
+
+def move_media(src: Path, dest: Path, wait: float = 4.0) -> None:
+    """Mueve una foto o video. Si se esta reproduciendo, Windows no deja moverlo: se espera un momento y, si sigue ocupado, no se toca nada
+    (shutil.move lo copiaria y quedaria repetido en las dos carpetas)."""
+    end = time.monotonic() + wait
+    while True:
+        try:
+            os.rename(src, dest)
+            return
+        except PermissionError:
+            if time.monotonic() >= end:
+                raise ReviewError(f"{Path(src).name} está abierto en otro programa. Ciérrelo e intente de nuevo.")
+            time.sleep(0.1)
+        except OSError:
+            shutil.move(str(src), str(dest))
+            return
 
 
 class ReviewService:
@@ -78,7 +97,10 @@ class ReviewService:
 
     @staticmethod
     def _rel(data_folder: Path, path: Path) -> str:
-        return path.resolve().relative_to(data_folder.resolve()).as_posix()
+        out = rutas.rel(data_folder, path)
+        if out is None:
+            raise ValueError(f"{path} no está en {data_folder}")
+        return out
 
     @staticmethod
     def _unique(dest: Path) -> Path:
@@ -90,12 +112,14 @@ class ReviewService:
         return candidate
 
     # ------------------------------------------------------------------ listado
+    @rutas.shared
     def list_items(self, data_folder: Path) -> dict:
         if not data_folder.is_dir():
             raise ReviewError(f"La carpeta no existe: {data_folder}")
         records = {detections_json._norm(r.get("video_filepath", "")): r
                    for r in self._safe_json(data_folder)}
         latest = self._log(data_folder).latest_by_file()
+        here = rutas.Present()
         items: list[dict] = []
         skip = self.settings.output_dir_names
 
@@ -125,14 +149,13 @@ class ReviewService:
                         "reviewer": (last or {}).get("revisor"),
                         "reviewed_at": (last or {}).get("fecha_hora"),
                         "comment": (last or {}).get("comentario"),
-                        "roi": self._rel(data_folder, roi_path) if roi_path and roi_path.exists()
-                        and data_folder.resolve() in roi_path.resolve().parents else None,
+                        "roi": rutas.rel(data_folder, roi_path) if roi_path and here(roi_path) else None,
                         "confidence": roi.get("megadetector_confidence"),
                         "frame_number": roi.get("frame_number"),
                         "timestamp": roi.get("timestamp"),
                         "roi_source": roi.get("origen", "crAIX" if roi else None),
-                        "animals": self._animal_list(data_folder, rec),
-                        "removed_animals": self._removed_list(data_folder, rec),
+                        "animals": self._animal_list(data_folder, rec, here),
+                        "removed_animals": self._removed_list(data_folder, rec, here),
                         "count_model": count.get("individuos_modelo"),
                         "count_final": count.get("individuos_revisado"),
                         "count_frame": count.get("frame_max_simultaneo"),
@@ -149,24 +172,24 @@ class ReviewService:
         return {"items": items, "summary": summary,
                 "review_log": str(log_path) if log_path.exists() else None}
 
-    def _animal_list(self, data_folder: Path, rec: dict | None) -> list[dict]:
+    def _animal_list(self, data_folder: Path, rec: dict | None, here=None) -> list[dict]:
         """Recortes de cada animal del archivo (a1, a2, ...) para mostrarlos en la revision."""
-        out = []
+        out, here = [], here or rutas.Present()
         for a in self.animals_of(rec):
             p = Path(a.get("roi_filepath") or "")
-            if p.name and p.exists() and data_folder.resolve() in p.resolve().parents:
-                out.append({"id": a.get("animal_id", len(out) + 1), "roi": self._rel(data_folder, p),
+            if p.name and here(p) and (crop := rutas.rel(data_folder, p)):
+                out.append({"id": a.get("animal_id", len(out) + 1), "roi": crop,
                             "confidence": a.get("megadetector_confidence"),
                             "frame_number": a.get("frame_number"), "bbox": a.get("megadetector_bbox")})
         return out
 
-    def _removed_list(self, data_folder: Path, rec: dict | None) -> list[dict]:
+    def _removed_list(self, data_folder: Path, rec: dict | None, here=None) -> list[dict]:
         """Individuos que se quitaron por repetidos (se pueden restaurar desde Revisar o Especies)."""
-        out = []
+        out, here = [], here or rutas.Present()
         for a in (rec or {}).get("animales_eliminados") or []:
             p = Path(a.get("roi_filepath") or "")
-            if p.name and p.exists() and data_folder.resolve() in p.resolve().parents:
-                out.append({"id": a.get("animal_id"), "roi": self._rel(data_folder, p),
+            if p.name and here(p) and (crop := rutas.rel(data_folder, p)):
+                out.append({"id": a.get("animal_id"), "roi": crop,
                             "by": ((a.get("eliminado") or {}).get("revisor") or "")})
         return out
 
@@ -250,7 +273,7 @@ class ReviewService:
             dest_dir = camera / self.dir_for[(kind, final)]
             dest_dir.mkdir(parents=True, exist_ok=True)
             new_path = self._unique(dest_dir / path.name)
-            shutil.move(str(path), str(new_path))
+            move_media(path, new_path)
             try:
                 if final == WITHOUT:
                     roi_text = self._discard_record(data_folder, path, camera)
@@ -260,7 +283,7 @@ class ReviewService:
                     second_text = f"{second:.2f}" if second is not None else ""
                     count_final = str(count or len(marks))
             except Exception:
-                shutil.move(str(new_path), str(path))  # deshace el movimiento si falla el registro
+                move_media(new_path, path)  # deshace el movimiento si falla el registro
                 raise
 
         self._log(data_folder).append(ReviewEntry.now(
@@ -418,6 +441,20 @@ class ReviewService:
             return f"{row['archivo']} reabierto"
         return f"{row['archivo']} aprobado"
 
+    def discard(self, data_folder: Path, item_id: str, reviewer: str, comment: str = "") -> dict:
+        """Saca de especies un video o foto sin animales: es la misma correccion de «Revisar», asi que el archivo no se borra."""
+        if self.category_dirs.get(self.resolve(data_folder, item_id).parent.name, ("", ""))[1] != WITH:
+            raise ReviewError("Ese archivo ya no está entre los que tienen animales.")
+        return self.decide(data_folder, item_id, "mover", reviewer, comment or "sin animales (sacado desde Identificar especies)")
+
+    def undo_discard(self, data_folder: Path, item_id: str, reviewer: str) -> dict:
+        path = os.path.normcase(str(self.resolve(data_folder, item_id)))
+        rows = [(i, r) for i, r in self._log(data_folder).active_rows() if r["decision"] == "corregido" and r["clasificacion_final"] == WITHOUT
+                and os.path.normcase(os.path.abspath(r["ruta_nueva"])) == path]
+        if not rows:
+            raise ReviewError("Ese archivo ya no está donde se dejó; búsquelo en «Revisar».")
+        return self.undo(data_folder, reviewer, rows=rows[-1:])
+
     def undo_info(self, data_folder: Path, reviewer: str) -> dict | None:
         if not (reviewer or "").strip():
             return None
@@ -456,14 +493,14 @@ class ReviewService:
                     raise ReviewError(f"{row['archivo']} ya no está en {after.parent.name}; no se puede deshacer.")
                 back = before if not before.exists() else self._unique(before)
                 back.parent.mkdir(parents=True, exist_ok=True)
-                shutil.move(str(after), str(back))
+                move_media(after, back)
                 try:
                     if row["clasificacion_final"] == WITHOUT:
                         roi_text = self._restore_record(data_folder, back, row)
                     else:
                         roi_text = self._remove_added_record(data_folder, after, row, back.parent.parent)
                 except Exception:
-                    shutil.move(str(back), str(after))   # si falla, el archivo vuelve a donde estaba
+                    move_media(back, after)   # si falla, el archivo vuelve a donde estaba
                     raise
 
             entries.append(ReviewEntry.now(

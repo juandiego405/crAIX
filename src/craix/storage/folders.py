@@ -9,6 +9,7 @@ from pathlib import Path
 
 from ..config import Settings
 from ..logging_setup import get_logger
+from . import detections_json
 
 logger = get_logger(__name__)
 
@@ -29,6 +30,7 @@ class CameraFolder:
     pending_images: list[Path]
     processed_videos: int
     processed_images: int
+    unreadable: int = 0            # no se pudieron leer: ni pendientes ni vacios
 
     def to_dict(self) -> dict:
         return {
@@ -38,6 +40,7 @@ class CameraFolder:
             "pending_images": len(self.pending_images),
             "processed_videos": self.processed_videos,
             "processed_images": self.processed_images,
+            "unreadable": self.unreadable,
         }
 
 
@@ -72,14 +75,17 @@ class FolderManager:
             raise FileNotFoundError(f"La carpeta no existe: {data_folder}")
         cameras: list[CameraFolder] = []
         skip = self.settings.output_dir_names
+        lost = detections_json.unreadable(data_folder / self.out["detections_json"])
         for sub in sorted(p for p in data_folder.iterdir() if p.is_dir()):
             if sub.name in skip or sub.name.startswith((".", "_")):
                 continue
             processed_v = sum(len(self.list_videos(sub / self.out[k])) for k in self.result_dirs("video"))
             processed_i = sum(len(self.list_images(sub / self.out[k])) for k in self.result_dirs("image"))
+            videos, images = self.list_videos(sub), self.list_images(sub)
+            bad = {p for p in videos + images if f"{sub.name}/{p.name}" in lost} if lost else set()
             cameras.append(CameraFolder(
-                name=sub.name, path=sub,
-                pending_videos=self.list_videos(sub), pending_images=self.list_images(sub),
+                name=sub.name, path=sub, unreadable=len(bad),
+                pending_videos=[p for p in videos if p not in bad], pending_images=[p for p in images if p not in bad],
                 processed_videos=processed_v, processed_images=processed_i,
             ))
         return cameras
@@ -113,11 +119,16 @@ class FolderManager:
                 return candidate
             i += 1
 
-    def move(self, media_path: Path, kind: str, has_animals: bool, has_person: bool = False) -> Path:
-        """Mueve el archivo a la carpeta correspondiente a su resultado (sin sobrescribir)."""
+    def move(self, media_path: Path, kind: str, has_animals: bool, has_person: bool = False, log: Path | None = None, record=None) -> Path:
+        """Mueve el archivo a la carpeta correspondiente a su resultado (sin sobrescribir). `log`: donde estan los registros de la
+        campaña; `record(destino)`: el registro que se guarda junto con el movimiento, para que un apagon no los separe."""
         folder = self.destination(media_path, kind, has_animals, has_person)
         folder.mkdir(parents=True, exist_ok=True)
         dest = self._unique(folder / media_path.name)
-        shutil.move(str(media_path), str(dest))
+        go = lambda a, b: shutil.move(str(a), str(b))        # noqa: E731
+        if log is None:
+            go(media_path, dest)
+        else:
+            detections_json.add_and_move(log, media_path, dest, record(dest) if record else None, go)
         logger.debug(f"Archivo movido a: {dest}")
         return dest

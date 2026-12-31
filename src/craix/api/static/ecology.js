@@ -250,7 +250,7 @@
     el.innerHTML = "";
     if (E.mini) { E.mini.remove(); E.mini = null; }
     const cams = E.mapData.camaras.filter((c) => c.lat !== null);
-    E.mini = L.map(el, { zoomControl: false, attributionControl: true, scrollWheelZoom: false });
+    E.mini = L.map(el, { zoomControl: false, attributionControl: true });
     L.control.zoom({ position: "bottomright" }).addTo(E.mini);
     const b = baseDef(E.base) || baseDef("satelital");
     if (b) {

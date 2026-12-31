@@ -38,7 +38,7 @@ class JobManager:
             if self._detector is None:
                 det_cfg = self.settings.section("detector")
                 self._detector = Detector(self.settings.model_path, float(det_cfg["confidence_threshold"]),
-                                          bool(det_cfg["force_cpu"]))
+                                          bool(det_cfg["force_cpu"]), bool(det_cfg.get("fp16", True)))
             return self._detector
 
     def preload(self) -> None:
@@ -54,7 +54,7 @@ class JobManager:
                 if self._detector is None:
                     det_cfg = self.settings.section("detector")
                     self._detector = Detector(self.settings.model_path, float(det_cfg["confidence_threshold"]),
-                                              bool(det_cfg["force_cpu"]))
+                                              bool(det_cfg["force_cpu"]), bool(det_cfg.get("fp16", True)))
                 self._detector.detect(Image.fromarray(np.zeros((640, 640, 3), dtype=np.uint8)), "precarga")
             self.preload_state = "listo"
         except Exception as exc:

@@ -260,6 +260,11 @@ carpeta no existe o no tiene cámaras, lo dice. El agente no puede autorizar car
 **Solo local** (MegaDetector y SpeciesNet la analizan en este equipo y la IA recibe solo el resultado). Los videos y documentos son
 siempre locales. Lo pegado o arrastrado se copia en `_craix_agente\adjuntos\`; lo elegido con el clip se usa donde está.
 
+**Dictar.** Pulse el micrófono, hable y vuelva a pulsarlo (Esc cancela; máximo 5 minutos). El texto queda en el cuadro para que lo revise: no
+se envía solo. Lo hace Whisper en este equipo: el audio no se guarda ni sale a internet. La primera vez descarga el modelo a
+`models\whisper` (1,6 GB con tarjeta gráfica, 0,5 GB sin ella; `voz_modelo` en `config\settings.yaml`) y después funciona sin conexión.
+crAIX le enseña las palabras de `config\nombres_locales.csv` y los nombres de las cámaras: si escribe mal un nombre común, agréguelo ahí.
+
 **Estado del equipo** (en Ajustes). Muestra CPU, memoria, tarjeta gráfica y el avance de los trabajos. Se mide en el equipo, sin consultar a la IA.
 
 ## Problemas frecuentes

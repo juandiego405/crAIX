@@ -35,6 +35,13 @@ class _Interrupted(Exception):
     """La Etapa 1 arranco mientras se calculaba un recorrido: se suelta la GPU y se reintenta despues."""
 
 
+class _Left(Exception):
+    """La persona paso a otro video."""
+
+
+WAIT_S = 2.5          # cuanto debe quedarse en un video antes de calcular su recorrido
+
+
 def _key(data_folder: Path, vid: str) -> str:
     return f"{detections_json._norm(data_folder)}|{vid}"
 
@@ -73,32 +80,38 @@ class TrackRefiner:
         self.jobs = jobs                      # JobManager: comparte MegaDetector con la Etapa 1
         self._lock = threading.Lock()
         self._queue: list[tuple[Path, str]] = []
+        self._wanted: list[str] = []
+        self._asked = 0.0
         self._status: dict[str, dict] = {}
         self._thread: threading.Thread | None = None
         self._wake = threading.Event()
 
     # ------------------------------------------------------------------ cola
     def request(self, data_folder: Path, vids: list[str]) -> dict:
-        """Pide el recorrido de uno o varios videos; el primero pasa al frente de la cola."""
+        """Pide el recorrido de uno o varios videos, en ese orden. Lo pedido antes se olvida: la persona ya paso a otro video, y al aprobar
+        muchos seguidos la tarjeta grafica se quedaba minutos calculando recorridos que nadie estaba mirando."""
         with self._lock:
-            for i, vid in enumerate(vids):
+            for old in self._queue:
+                self._status.pop(_key(*old), None)
+            self._queue, self._wanted, self._asked = [], [_key(data_folder, v) for v in vids], time.monotonic()
+            for vid in vids:
                 k = _key(data_folder, vid)
-                st = self._status.get(k)
-                if st and st["status"] in ("listo", "procesando"):
+                if (self._status.get(k) or {}).get("status") in ("listo", "procesando"):
                     continue
-                item = (data_folder, vid)
-                if item in self._queue:
-                    self._queue.remove(item)
-                if i == 0:
-                    self._queue.insert(0, item)
-                else:
-                    self._queue.append(item)
+                self._queue.append((data_folder, vid))
                 self._status[k] = {"status": "en_cola", "progress": 0.0}
             if self._thread is None or not self._thread.is_alive():
                 self._thread = threading.Thread(target=self._loop, name="craix-recorridos", daemon=True)
                 self._thread.start()
         self._wake.set()
         return self.status(data_folder, vids[0]) if vids else {}
+
+    def release(self) -> None:
+        """Suelta el video que se este leyendo: se va a mover de carpeta."""
+        with self._lock:
+            for old in self._queue:
+                self._status.pop(_key(*old), None)
+            self._queue, self._wanted = [], [""]
 
     def busy(self) -> bool:
         with self._lock:
@@ -111,7 +124,13 @@ class TrackRefiner:
     def _loop(self) -> None:
         while True:
             with self._lock:
-                item = self._queue.pop(0) if self._queue else None
+                rest = WAIT_S - (time.monotonic() - self._asked) if self._queue else 0
+                item = self._queue.pop(0) if self._queue and rest <= 0 else None
+                if item:
+                    self._status.setdefault(_key(*item), {})["status"] = "procesando"
+            if rest > 0:                                 # solo si se queda en el video: al pasar rapido no vale la pena empezar
+                time.sleep(min(rest, 0.2))
+                continue
             if item is None:
                 self._wake.clear()
                 if not self._wake.wait(timeout=60):
@@ -125,6 +144,11 @@ class TrackRefiner:
             try:
                 self.refine(*item)
                 self._set(item, status="listo", progress=1.0)
+            except _Left:
+                with self._lock:
+                    self._status.pop(_key(*item), None)
+                    if _key(*item) in self._wanted:      # volvio a el mientras se soltaba
+                        self._queue.insert(0, item)
             except _Interrupted:
                 with self._lock:
                     self._queue.append(item)
@@ -172,6 +196,8 @@ class TrackRefiner:
                     continue
                 if self.jobs.is_running():
                     raise _Interrupted()
+                if self._wanted and _key(data_folder, vid) not in self._wanted:
+                    raise _Left()
                 ok, frame = cap.retrieve()
                 if not ok:
                     break

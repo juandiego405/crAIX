@@ -22,6 +22,7 @@
   <g id="i-plug" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4"/></g>
   <g id="i-clock" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3.5 2"/></g>
   <g id="i-wide" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7"/></g>
+  <g id="i-mic" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/></g>
   <g id="i-clip" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11.5 12 19.4a5 5 0 0 1-7-7l8.3-8.2a3.3 3.3 0 0 1 4.7 4.7L9.8 17a1.7 1.7 0 0 1-2.4-2.4l7.4-7.3"/></g>
   <g id="i-search" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></g>
   <g id="i-paw" fill="currentColor"><circle cx="6.5" cy="11" r="2"/><circle cx="10" cy="7" r="2"/><circle cx="14.5" cy="7" r="2"/><circle cx="18" cy="11" r="2"/><path d="M12.2 11.5c-2.6 0-5 2.7-5 4.9 0 1.7 1.3 2.4 2.7 2.2 1.5-.3 3-.3 4.6 0 1.4.2 2.7-.5 2.7-2.2 0-2.200-2.400-4.900-5-4.900z"/></g>
@@ -111,10 +112,12 @@
       <div id="pend" hidden></div>
       <div id="spend" role="region" aria-label="Consumo de la IA" hidden></div>
       <div id="chips"></div>
+      <div id="hear" role="status" hidden></div>
       <form id="form">
         <button type="button" id="attach" class="icon" title="Adjuntar archivos del equipo" aria-label="Adjuntar archivos del equipo"><svg viewBox="0 0 24 24"><use href="#i-clip"/></svg></button>
         <span id="orb" class="orb" aria-hidden="true"><img src="/static/craix_ave.png" alt=""></span>
         <textarea id="text" rows="1" aria-label="Instrucción para el agente" placeholder="Pregunte lo que necesite…"></textarea>
+        <button type="button" id="mic" class="icon" title="Dictar con el micrófono" aria-label="Dictar con el micrófono"><svg viewBox="0 0 24 24"><use href="#i-mic"/></svg></button>
         <button class="ok" id="send" title="Enviar" aria-label="Enviar"><svg viewBox="0 0 24 24"><use href="#i-send"/></svg></button><button type="button" class="no" id="stop" hidden>Detener</button></form>
       <div id="info"><button id="mode" type="button" class="badge"></button><a id="usage" href="https://chatgpt.com/settings/usage" target="_blank" rel="noopener" hidden>Administrar uso</a><span id="busy" role="status" hidden></span><span id="jobs"></span><button type="button" id="jobStop" class="no mini2" hidden>Detener proceso</button><button type="button" id="seeTerm" class="link" title="La consola de Claude Code, donde ocurre esta conversación" hidden>Ver terminal</button><button type="button" id="cost" class="link" aria-expanded="false">Consumo</button><button type="button" id="shrink" class="link" hidden></button></div>
     </div>
@@ -136,5 +139,6 @@ const withPase = u => u + (u.includes("?") ? "&" : "?") + "pase=" + PASE;
 <script src="/static/chat.js"></script>
 <script src="/static/directo.js"></script>
 <script src="/static/chatpaneles.js"></script>
+<script src="/static/voz.js"></script>
 </body>
 </html>

@@ -24,7 +24,7 @@ from ..config import Settings
 from ..logging_setup import get_logger
 from ..species.classifier import SpeciesClassifier
 from ..species.taxonomy import Taxon, Taxonomy, combine, country_code, load_custom_species
-from ..storage import detections_json
+from ..storage import detections_json, rutas
 from ..review.service import ReviewService
 
 logger = get_logger(__name__)
@@ -130,12 +130,13 @@ class Stage3Runner:
                 c["pendientes_revision"] += 1
             if it["category"] == "con_animales":
                 c["con_animales"] += 1
+        here = rutas.Present()
         for rec in records:
             cam = Path(rec.get("video_filepath", "")).parent.parent.name
             if cam not in cams:
                 continue
             for a in ReviewService.animals_of(rec):
-                if a.get("roi_filepath") and Path(a["roi_filepath"]).exists():
+                if a.get("roi_filepath") and here(a["roi_filepath"]):
                     cams[cam]["recortes"] += 1
                     ident = a.get("identificacion") or {}
                     cams[cam]["identificados"] += bool((ident.get("modelo") or {}).get("top5"))

@@ -31,4 +31,8 @@ def _isolated_config(tmp_path_factory, monkeypatch):
     from craix.lector import memoria
     monkeypatch.setattr(memoria, "ROOT", cfg / "lector")            # ni la memoria del lector
     monkeypatch.setattr(memoria, "SYNC_S", 9999)                    # sin copias tardias: las pruebas la llaman ellas mismas
+    from craix.api import folder_picker
+    monkeypatch.setattr(folder_picker, "_STATE_FILE", cfg / "estado.json")     # ni la ultima carpeta que la persona abrio
+    from craix.storage import detections_json
+    monkeypatch.setattr(detections_json, "MIRROR_S", 0)            # la copia en JSON, al instante: las pruebas la leen
     yield

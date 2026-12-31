@@ -32,7 +32,7 @@ from ..agent.store import AgentStore
 from ..config import save_value
 from ..review.service import ReviewError
 from . import carpeta as folders
-from . import chatgpt, claude_app, claude_cli, consumo, history, keys, monitor, sessions
+from . import chatgpt, claude_app, claude_cli, consumo, history, keys, monitor, sessions, voz
 from .providers import (CLAUDE_MODELS, Cancelled, ClaudeProvider, OllamaProvider, ProviderError, Result, check_claude_key, is_local,
                         ollama_models)
 from .direct import Direct
@@ -803,6 +803,38 @@ def install(app, svc, local_hosts: set[str]) -> Chat:
             return [_public(files.attach(folder, Path(f), _mode(Path(f), p.modo))) for f in found[:10]]
         return run(do)
 
+    # ---- dictado: la voz se pasa a texto en este equipo
+    speech = voz.Voice(chat.cfg.get("voz_modelo") or "")
+    chat.speech = speech
+
+    @router.get("/voz")
+    def voice_state():
+        return run(speech.state)
+
+    @router.post("/voz/descargar")
+    def voice_download():
+        return run(speech.download)
+
+    @router.post("/voz/preparar")
+    def voice_warm():
+        return run(speech.warm)
+
+    @router.post("/voz")
+    async def voice(request: Request, carpeta: str = ""):
+        audio = bytearray()
+        async for chunk in request.stream():
+            audio += chunk
+            if len(audio) > voz.MAX_AUDIO:
+                raise HTTPException(413, "La grabación es muy larga. Dicte por partes.")
+
+        def do():
+            try:
+                cams = [c.name for c in svc.folders.scan(svc.policy.folder(carpeta))] if carpeta else []
+            except (ReviewError, OSError, ValueError):       # sin campaña abierta tambien se puede dictar
+                cams = []
+            return {"texto": speech.text(bytes(audio), cams)}
+        return await asyncio.to_thread(run, do)
+
     # ---- Claude Code: sesion, terminal y MCP
     @router.get("/suscripcion")
     def subscription(actualizar: bool = False):
@@ -888,7 +920,7 @@ def install(app, svc, local_hosts: set[str]) -> Chat:
     def page():
         static = Path(__file__).resolve().parents[1] / "api" / "static"
         html = (static / "chat.html").read_text(encoding="utf-8")
-        for name in ("propuesta.js", "chat.js", "chat.css", "directo.js", "chatpaneles.js"):
+        for name in ("propuesta.js", "chat.js", "chat.css", "directo.js", "chatpaneles.js", "voz.js"):
             html = html.replace(f"/static/{name}", f"/static/{name}?v={int((static / name).stat().st_mtime)}")
         html = html.replace("{{PASE}}", secret)
         return HTMLResponse(html, headers={"Cache-Control": "no-store"})

@@ -61,7 +61,8 @@ QUE QUEDA EN CADA CAMARA
   ROI_descartados                          recortes que la revision descarto
 
 Y EN LA CARPETA MADRE
-  video_detections.json   datos para la identificacion de especies (no editar)
+  _craix_datos.db         registros de la campaña (no editar ni borrar)
+  video_detections.json   copia de los registros para otros programas
   resumen_etapa1.csv      resumen por camara (abre en Excel)
   revision_humana.csv     trazabilidad de la revision (abre en Excel)
 

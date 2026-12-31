@@ -20,7 +20,7 @@ from pathlib import Path
 from ..config import Settings
 from ..pipeline.stage3 import SpeciesEngine, norm
 from ..species.taxonomy import Taxon
-from ..storage import detections_json
+from ..storage import detections_json, rutas
 from ..storage.metadata import media_details
 from .service import ReviewError, ReviewService
 
@@ -47,11 +47,7 @@ class SpeciesReview:
         return data_folder / self.settings.output["detections_json"]
 
     def _rel(self, data_folder: Path, path: str) -> str | None:
-        p = Path(path)
-        try:
-            return p.resolve().relative_to(data_folder.resolve()).as_posix()
-        except (ValueError, OSError):
-            return None
+        return rutas.rel(data_folder, path) if path else None
 
     # ------------------------------------------------------------------ especie por animal de un archivo
     def file_labels(self, data_folder: Path, rel_path: str) -> dict:
@@ -92,11 +88,12 @@ class SpeciesReview:
         return out
 
     # ------------------------------------------------------------------ listado
+    @rutas.shared
     def list_items(self, data_folder: Path, country: str | None = None) -> dict:
         tax = self.engine.taxonomy()
         records = detections_json.load(self._json(data_folder)) if self._json(data_folder).exists() else []
         gap_s = float(self.settings.section("video").get("track_max_gap_seconds", 1.5))
-        items = []
+        items, here = [], rutas.Present()
         for rec in records:
             video = Path(rec.get("video_filepath", ""))
             camera = video.parent.parent.name
@@ -108,7 +105,7 @@ class SpeciesReview:
                 if not model.get("top5") or not a.get("roi_filepath"):
                     continue
                 crop_rel = self._rel(data_folder, a["roi_filepath"])
-                if not crop_rel or not Path(a["roi_filepath"]).exists():
+                if not crop_rel or not here(a["roi_filepath"]):
                     continue
                 pais = model.get("pais") or country
                 top5 = [{**tax.taxon(c).as_dict(), "puntaje": round(float(s), 4),
@@ -169,17 +166,17 @@ class SpeciesReview:
         tax = self.engine.taxonomy()
         records = detections_json.load(self._json(data_folder)) if self._json(data_folder).exists() else []
         gap_s = float(self.settings.section("video").get("track_max_gap_seconds", 1.5))
-        files, tally = [], {}
+        files, tally, here = [], {}, rutas.Present()
         for rec in records:
             video = Path(rec.get("video_filepath", ""))
             vid = self._rel(data_folder, str(video))
-            if not vid or not video.exists():
+            if not vid or not here(video):
                 continue
             count = rec.get("conteo") or {}
             fps = count.get("fps")
             animals = []
             for a in ReviewService.animals_of(rec):
-                if not a.get("roi_filepath") or not Path(a["roi_filepath"]).exists():
+                if not a.get("roi_filepath") or not here(a["roi_filepath"]):
                     continue
                 ident = a.get("identificacion") or {}
                 model, rev = ident.get("modelo") or {}, ident.get("revision")

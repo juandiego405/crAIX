@@ -15,6 +15,7 @@ detector:
   model_path: "models/md_v5a.0.0.pt"   # MegaDetector v5a
   confidence_threshold: 0.5   # Confianza minima para aceptar una deteccion
   force_cpu: false
+  fp16: true                  # Con GPU: mismo resultado en menos tiempo. crAIX lo comprueba al cargar y, si la tarjeta no puede, no lo usa
 
 video:
   extensions: [".mp4", ".mov", ".avi"]
@@ -113,6 +114,7 @@ chat:
   max_pasos: 60                 # consultas seguidas a la IA por mensaje
   ollama_url: http://127.0.0.1:11434
   claude_resumir_desde: 200000  # Claude Code resume la conversacion al llegar a este tamaño, en tokens (minimo 100000; 0: cuando el decida)
+  voz_modelo: ""                # dictado: turbo (1,6 GB) | small (0,5 GB); vacio: turbo con tarjeta grafica, small sin ella
   ollama_contexto: 16384        # memoria de contexto del modelo local; mas alto usa mas GPU
 
 # Modulo de Analitica: mapa base y fuentes externas. Nada se consulta sin que la persona lo pida.

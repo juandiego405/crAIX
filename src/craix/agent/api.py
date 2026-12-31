@@ -25,6 +25,7 @@ from pydantic import BaseModel
 
 from .. import __version__
 from ..review.service import ReviewError
+from ..storage import detections_json
 from . import acciones, files, plantilla, reports, stats, triage, viewer
 from . import policy as P
 from .campaign import Orchestrator
@@ -329,7 +330,11 @@ class AgentOps:
     def get_processing_errors(self, folder, trabajo=None):
         jobs = [self.s.orch.get(folder, trabajo)] if trabajo else self.s.orch.load(folder)
         still = {(c.name, p.name) for c in self.s.folders.scan(folder) for p in c.pending_videos + c.pending_images}
+        lost = detections_json.unreadable(folder / self.s.settings.output["detections_json"])
+        still |= {tuple(f.split("/", 1)) for f in lost if "/" in f and (folder / f).is_file()}
         failed = {(f["camara"], f["archivo"]) for j in jobs for f in j["fallidos"]}
+        if not trabajo:                                  # tambien los que se procesaron desde la pantalla
+            failed |= {tuple(f.split("/", 1)) for f in lost if "/" in f}
         return {"fallidos": [{"camara": c, "archivo": f} for c, f in sorted(failed & still)],
                 "errores": [{"trabajo": j["id"], "error": e} for j in jobs for e in j["errores"]][-50:],
                 "trabajos_con_error": [{"id": j["id"], "mensaje": j["mensaje"]} for j in jobs if j["estado"] == "error"]}
@@ -338,6 +343,7 @@ class AgentOps:
         failed = self.get_processing_errors(folder)["fallidos"]
         if not failed:
             raise AgentError("No hay archivos fallidos pendientes.")
+        detections_json.retry_unreadable(folder / self.s.settings.output["detections_json"], [f"{f['camara']}/{f['archivo']}" for f in failed])
         return self._start(folder, "deteccion", sorted({f["camara"] for f in failed}), agente)
 
     def validate_stage_completion(self, folder):
@@ -345,6 +351,8 @@ class AgentOps:
         why = []
         if pr["process"]["pending"]:
             why.append(f"Detección: {pr['process']['pending']} archivo(s) sin procesar.")
+        if lost := detections_json.unreadable(folder / self.s.settings.output["detections_json"]):
+            why.append(f"{len(lost)} archivo(s) no se pudieron leer: no cuentan como «sin animales» (ver get_processing_errors).")
         if pr["review"]["pending"]:
             why.append(f"Revisión: {pr['review']['pending']} archivo(s) sin confirmar; SpeciesNet espera a que cada cámara "
                        "quede completa.")

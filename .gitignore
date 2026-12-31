@@ -12,6 +12,7 @@ dist/
 models/*.pt
 models/**/*.pt
 models/*.onnx
+models/whisper/
 
 # Secretos: nunca al repositorio
 .env
@@ -20,6 +21,7 @@ credentials/
 
 # Datos de camaras y salidas
 data/
+!src/craix/ecology/data/
 *.MOV
 *.mov
 *.mp4

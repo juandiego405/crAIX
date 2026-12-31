@@ -46,7 +46,9 @@ hiddenimports = (
 # pymediainfo necesita su DLL (MediaInfo.dll) para leer la fecha de los videos.
 # onnx2torch: el clasificador de SpeciesNet esta guardado con sus capas (deben poder importarse al cargarlo).
 # winpty: la terminal necesita sus ejecutables y DLL (ConPTY).
-for package in ("winpty", "megadetector", "yolov5", "pymediainfo", "torchvision", "onnx2torch", "onnx"):
+# faster_whisper: el dictado (motor ctranslate2, lectura de audio av y detector de voz onnxruntime).
+for package in ("winpty", "megadetector", "yolov5", "pymediainfo", "torchvision", "onnx2torch", "onnx",
+                "faster_whisper", "ctranslate2", "av", "onnxruntime", "tokenizers", "huggingface_hub"):
     d, b, h = collect_all(package)
     datas += d
     binaries += b

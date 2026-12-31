@@ -11,6 +11,8 @@ Pillow==11.3.0
 pymediainfo
 psutil==7.1.0
 PyYAML>=6
+# Registros de la campaña (JSON rapido)
+orjson>=3.10,<4
 fastapi>=0.110
 uvicorn>=0.29
 # Etapa 3 (SpeciesNet): el clasificador se guardo con capas de onnx2torch.
@@ -36,6 +38,8 @@ pyjwt[crypto]>=2.10,<3
 # Terminal integrada de Claude Code (modalidad con suscripcion): consola de Windows y su canal con la pagina.
 pywinpty>=2.0.14,<4; sys_platform == "win32"
 websockets>=13
+# Dictado en el chat: voz a texto en este equipo (Whisper). El modelo se baja una vez a models/whisper.
+faster-whisper>=1.2,<2
 
 # Desarrollo
 pytest>=8

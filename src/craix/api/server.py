@@ -19,6 +19,7 @@ from ..review.species_review import SpeciesReview
 from ..pipeline.tracks import TrackRefiner
 from ..pipeline.stage3 import SpeciesEngine, Stage3Runner
 from ..storage.folders import FolderManager
+from ..storage import rutas
 from ..storage import tables
 from . import folder_picker
 from ..logging_setup import get_logger
@@ -351,6 +352,7 @@ def create_app(settings: Settings) -> FastAPI:
         if busy():
             raise HTTPException(409, "crAIX está procesando; espere a que termine para cerrarlo.")
         import os as _os
+        detections_json.flush()
         _threading.Timer(0.4, lambda: _os._exit(0)).start()
         return {"ok": True}
 
@@ -386,11 +388,24 @@ def create_app(settings: Settings) -> FastAPI:
     @app.post("/api/scan")
     def scan(req: FolderRequest):
         try:
+            detections_json.recover(_folder(req.data_folder) / settings.output["detections_json"])      # si se fue la luz
+        except Exception as exc:                         # noqa: BLE001 - se vuelve a intentar al procesar
+            get_logger(__name__).warning(f"No se pudo revisar si algo quedó a medias: {exc}")
+        try:
             cameras = folders.scan(Path(req.data_folder.strip().strip('"')))
         except FileNotFoundError as exc:
             raise HTTPException(404, str(exc))
         folder_picker.save_last_folder(req.data_folder.strip().strip('"'))
-        return {"data_folder": req.data_folder, "cameras": [c.to_dict() for c in cameras]}
+        lost = detections_json.unreadable(_folder(req.data_folder) / settings.output["detections_json"])
+        return {"data_folder": req.data_folder, "cameras": [c.to_dict() for c in cameras],
+                "ilegibles": [{"archivo": f, **v} for f, v in sorted(lost.items()) if (_folder(req.data_folder) / f).is_file()]}
+
+    @app.post("/api/ilegibles/reintentar")
+    def retry_unreadable(req: FolderRequest):
+        """Los archivos que no se pudieron leer vuelven a quedar pendientes (p. ej. tras copiarlos otra vez de la tarjeta)."""
+        if jobs.is_running():
+            raise HTTPException(409, "Espere a que termine el procesamiento.")
+        return {"pendientes": detections_json.retry_unreadable(_folder(req.data_folder) / settings.output["detections_json"])}
 
     @app.post("/api/jobs")
     def start(req: StartRequest):
@@ -672,6 +687,10 @@ def create_app(settings: Settings) -> FastAPI:
 
     @app.post("/api/progress")
     def progress(req: FolderRequest):
+        with rutas.once():
+            return _progress(req)
+
+    def _progress(req: FolderRequest):
         """
         Estado de cada paso para la carpeta. `done`: paso completo (✓ verde en la pestaña). `unlocked`: la
         pestaña se puede abrir. Cada etapa se habilita la primera vez cuando termina la anterior («Revisar» en
@@ -912,6 +931,30 @@ def create_app(settings: Settings) -> FastAPI:
     def species_remove_animal(req: RemoveAnimal):
         try:
             return species_review.remove_animal(_folder(req.data_folder), req.id, req.reviewer, req.reason)
+        except ReviewError as exc:
+            raise HTTPException(400, str(exc))
+
+    @app.post("/api/species/discard-file")
+    def species_discard_file(req: RemoveAnimal):
+        """El video o la foto no tiene animales: pasa a «sin animales» sin borrarse, y sale de especies."""
+        folder = _folder(req.data_folder)
+        refiner.release()
+        try:
+            crops = {i["id"] for i in species_review.list_items(folder)["items"] if i["video_id"] == req.id}
+            res = review.discard(folder, req.id, req.reviewer, req.reason)
+        except ReviewError as exc:
+            raise HTTPException(400, str(exc))
+        try:
+            app.state.agent.props.dropped(folder, crops)
+        except Exception as exc:                             # el video ya salio: esto solo limpia la bandeja
+            logger.warning(f"No se pudieron cerrar las propuestas de {req.id}: {exc}")
+        return res
+
+    @app.post("/api/species/restore-file")
+    def species_restore_file(req: RemoveAnimal):
+        refiner.release()
+        try:
+            return review.undo_discard(_folder(req.data_folder), req.id, req.reviewer)
         except ReviewError as exc:
             raise HTTPException(400, str(exc))
 

@@ -17,6 +17,7 @@ from pathlib import Path
 import cv2
 
 from ..detection.drawing import draw_boxes, encode_preview
+from ..storage import detections_json
 from ..detection.megadetector import ANIMAL
 from ..logging_setup import get_logger
 from ..pipeline.state import CameraProgress, JobState
@@ -228,7 +229,9 @@ class Orchestrator:
             raise RuntimeError(run.message or "Fallo la deteccion.")
         if run.status == "cancelado":
             raise _Stop(STOPPED)
-        job["fallidos"] = [{"camara": c, "archivo": f} for c, names in before.items() for f in sorted(names & after.get(c, set()))]
+        lost = detections_json.unreadable(folder / self.svc.settings.output["detections_json"])
+        job["fallidos"] = [{"camara": c, "archivo": f} for c, names in before.items() for f in sorted(names)
+                           if f in after.get(c, set()) or f"{c}/{f}" in lost]
         job["resultados"]["deteccion"] = run.totals()
 
     @staticmethod

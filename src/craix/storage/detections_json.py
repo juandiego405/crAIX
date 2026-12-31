@@ -1,14 +1,51 @@
-"""Lectura y escritura segura de video_detections.json (el contrato con la Etapa 2 / SpeciesNet)."""
+"""
+Registros de una campaña: lo que MegaDetector encontro, los recortes, las especies y las correcciones.
+
+Se guardan en _craix_datos.db (SQLite), dentro de la carpeta de la campaña: cada cambio escribe solo los registros que cambiaron y, si
+se va la luz, queda como estaba antes o como quedo despues, nunca a medias. Quien llama sigue trabajando con la lista de registros.
+
+video_detections.json es la copia para otros programas (y el respaldo): se actualiza sola unos segundos despues de cada cambio. Si otro
+programa la modifica, o la campaña viene de una version anterior, se vuelve a leer de ahi.
+
+Las rutas dentro de la carpeta se guardan relativas a ella: la campaña se puede mover de carpeta, de disco o de equipo.
+"""
 
 from __future__ import annotations
 
+import atexit
+import datetime as dt
+import hashlib
 import json
 import os
+import re
+import sqlite3
 import threading
 import time
+from contextlib import closing
 from pathlib import Path
 
-_lock = threading.Lock()
+try:
+    import orjson
+except ImportError:                                      # sin el paquete funciona igual, mas lento
+    orjson = None
+
+from ..logging_setup import get_logger
+
+logger = get_logger(__name__)
+
+DB_NAME, BACKUPS = "_craix_datos.db", "_craix_respaldos"
+MIRROR_S = 8.0                                            # cada cuanto, como mucho, se actualiza la copia en JSON mientras hay cambios
+HOME = b'"@craix/'                                        # una ruta dentro de la campaña
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS registros (pos INTEGER PRIMARY KEY, archivo TEXT, datos TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS registros_archivo ON registros (archivo);
+CREATE TABLE IF NOT EXISTS traslados (origen TEXT PRIMARY KEY, destino TEXT NOT NULL, con_registro INTEGER NOT NULL, fecha TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS ilegibles (archivo TEXT PRIMARY KEY, motivo TEXT NOT NULL, leidos INTEGER, total INTEGER, fecha TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS estado (clave TEXT PRIMARY KEY, valor TEXT NOT NULL);
+"""
+
+_lock = threading.RLock()
+_timers: dict[str, threading.Timer] = {}
 on_save: list = []              # avisos tras guardar: fn(ruta). El lector local copia de ahi las especies confirmadas
 
 
@@ -16,14 +53,68 @@ def _norm(path: str | Path) -> str:
     return os.path.normcase(os.path.normpath(str(path)))
 
 
-def load(path: Path) -> list[dict]:
-    if not path.exists():
-        return []
-    with open(path, "r", encoding="utf-8") as fh:
-        data = json.load(fh)
-    return data if isinstance(data, list) else []
+def _now() -> str:
+    return dt.datetime.now().isoformat(timespec="seconds")
 
 
+# ------------------------------------------------------------------ texto de un registro
+def _dumps(value) -> bytes:
+    if orjson is not None:
+        try:
+            return orjson.dumps(value)
+        except TypeError:                                # claves que no son texto, numeros de numpy…
+            pass
+    return json.dumps(value, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+
+
+def _loads(raw: bytes | str):
+    return orjson.loads(raw) if orjson is not None else json.loads(raw)
+
+
+def _pattern(folder: str | Path) -> re.Pattern:
+    """Una cadena JSON que es una ruta dentro de `folder`, este escrita con \\ o con / y con cualquier mayuscula."""
+    parts = [re.escape(json.dumps(p, ensure_ascii=False)[1:-1].encode()) for p in re.split(r"[\\/]+", str(folder).rstrip("\\/"))]
+    return re.compile(rb'"' + rb"(?:\\\\|/)+".join(parts) + rb'(?:\\\\|/)([^"]*)"', re.IGNORECASE)
+
+
+def _pack(raw: bytes, inside: re.Pattern) -> bytes:
+    return inside.sub(lambda m: HOME + m[1].replace(b"\\\\", b"/") + b'"', raw)
+
+
+_PACKED = re.compile(re.escape(HOME) + rb'([^"]*)"')
+
+
+def _unpack(raw: bytes, folder: Path) -> bytes:
+    base, sep = json.dumps(str(folder), ensure_ascii=False)[1:-1].encode(), b"\\\\" if os.sep == "\\" else b"/"
+    if not base.endswith(sep):
+        base += sep
+    return _PACKED.sub(lambda m: b'"' + base + m[1].replace(b"/", sep) + b'"', raw)
+
+
+def _rel(folder: Path, path: str | Path) -> str:
+    """La ruta dentro de la campaña, igual aunque cambien las mayusculas o la barra."""
+    try:
+        return Path(os.path.relpath(str(path), str(folder))).as_posix()
+    except ValueError:                                   # otro disco
+        return str(path)
+
+
+def _moved(raw: bytes, records: list[dict], folder: Path) -> bytes:
+    """Un JSON escrito cuando la campaña estaba en otra carpeta: sus rutas pasan a la de ahora, si los archivos estan aqui."""
+    here, seen = _norm(folder), set()
+    for r in records:
+        parents = Path(str(r.get("video_filepath") or "")).parents
+        if len(parents) < 4 or _norm(parents[2]) == here or str(parents[2]) in seen:
+            continue
+        if (folder / Path(r["video_filepath"]).relative_to(parents[2])).is_file():
+            seen.add(str(parents[2]))
+    for old in seen:
+        raw = _unpack(_pack(raw, _pattern(old)), folder)
+        logger.info(f"La campaña estaba en {old}: sus registros pasan a {folder}.")
+    return raw
+
+
+# ------------------------------------------------------------------ archivo JSON
 def swap(tmp: Path, path: Path) -> None:
     """Cambia el archivo por el nuevo. En Windows falla si alguien lo lee en ese instante (la pantalla, OneDrive, el antivirus): se reintenta."""
     for wait in (0.01, 0.02, 0.05, 0.1, 0.2, 0.4, 0.8, 1.5):
@@ -34,13 +125,239 @@ def swap(tmp: Path, path: Path) -> None:
     tmp.replace(path)
 
 
-def save(path: Path, records: list[dict]) -> None:
-    tmp = path.with_suffix(".tmp")
-    with open(tmp, "w", encoding="utf-8") as fh:
-        json.dump(records, fh, indent=4, ensure_ascii=False)
-    swap(tmp, path)
+def _read_json(path: Path) -> tuple[list[dict], bytes]:
+    raw = path.read_bytes()
+    raw = raw.removeprefix(b"\xef\xbb\xbf")
+    data = json.loads(raw)                               # no orjson: aqui puede venir NaN de otro programa
+    if not isinstance(data, list):
+        return [], raw
+    fixed = _moved(raw, data, path.parent)
+    return (data if fixed is raw else json.loads(fixed)), raw
+
+
+def _sign(path: Path) -> str:
+    try:
+        st = path.stat()
+        return f"{st.st_mtime_ns}:{st.st_size}"
+    except OSError:
+        return ""
+
+
+# ------------------------------------------------------------------ base de datos
+def database(path: str | Path) -> Path:
+    return Path(path).with_name(DB_NAME)
+
+
+def _open(path: Path) -> sqlite3.Connection:
+    """Una conexion por operacion: entre una y otra el archivo queda libre para moverlo, copiarlo o sincronizarlo. Sin WAL: funciona tambien
+    en OneDrive y en carpetas de red, y no deja archivos sueltos al lado."""
+    return sqlite3.connect(database(path), timeout=20, isolation_level=None)
+
+
+def _state(con, key: str, value: str | None = None) -> str:
+    if value is not None:
+        con.execute("INSERT INTO estado VALUES (?, ?) ON CONFLICT (clave) DO UPDATE SET valor = excluded.valor", (key, value))
+        return value
+    row = con.execute("SELECT valor FROM estado WHERE clave = ?", (key,)).fetchone()
+    return row[0] if row else ""
+
+
+def _backup(path: Path, name: str) -> Path:
+    folder = path.parent / BACKUPS
+    folder.mkdir(exist_ok=True)
+    return folder / f"{name}_{dt.datetime.now():%Y%m%d_%H%M%S_%f}"
+
+
+def _write(con, path: Path, records: list[dict]) -> int:
+    """Deja en la base exactamente `records`, tocando solo las filas que cambian. Devuelve cuantas."""
+    inside = _pattern(path.parent)
+    new = [_pack(_dumps(r), inside).decode("utf-8") for r in records]
+    old = con.execute("SELECT pos, datos FROM registros ORDER BY pos").fetchall()
+    a = 0
+    while a < min(len(old), len(new)) and old[a][1] == new[a]:
+        a += 1
+    z = 0
+    while z < min(len(old), len(new)) - a and old[-1 - z][1] == new[-1 - z]:
+        z += 1
+    if len(new) > len(old) and z:                        # entro uno en medio: lo que sigue se vuelve a numerar
+        z = 0
+    was, now = old[a:len(old) - z], list(range(a, len(new) - z))
+    name = lambda k: _rel(path.parent, records[k].get("video_filepath") or "") if isinstance(records[k], dict) else ""    # noqa: E731
+    for (pos, text), k in zip(was, now):
+        if text != new[k]:
+            con.execute("UPDATE registros SET archivo = ?, datos = ? WHERE pos = ?", (name(k), new[k], pos))
+    con.executemany("DELETE FROM registros WHERE pos = ?", [(pos,) for pos, _ in was[len(now):]])
+    con.executemany("INSERT INTO registros (archivo, datos) VALUES (?, ?)", [(name(k), new[k]) for k in now[len(was):]])
+    return max(len(was), len(now))
+
+
+def _touch(con) -> None:
+    _state(con, "cambio", str(int(_state(con, "cambio") or 0) + 1))
+
+
+def _import(con, path: Path, first: bool) -> None:
+    """Pasa el JSON a la base. Antes guarda una copia de lo que hubiera, y despues comprueba que quedo lo mismo."""
+    records, raw = _read_json(path)
+    if first and records:
+        _backup(path, "video_detections_original").with_suffix(".json").write_bytes(raw)
+    elif not first and (rows := _rows(con, path)) != records:
+        _backup(path, "video_detections_anterior").with_suffix(".json").write_bytes(_lines(rows))
+    _write(con, path, records)
+    if _rows(con, path) != json.loads(json.dumps(records)):
+        raise ValueError("Los registros no quedaron iguales al pasarlos a la base de datos.")
+    _touch(con)
+    _state(con, "copia", _state(con, "cambio"))
+    _state(con, "json", _sign(path))
+    _state(con, "huella", hashlib.sha1(raw).hexdigest())
+    if records:
+        logger.info(f"{len(records)} registros de {path.name} pasaron a {DB_NAME}.")
+
+
+def _rows(con, path: Path) -> list[dict]:
+    texts = [t.encode("utf-8") for t, in con.execute("SELECT datos FROM registros ORDER BY pos")]
+    return _loads(_unpack(b"[" + b",".join(texts) + b"]", path.parent))
+
+
+def _stale(con, path: Path) -> bool:
+    """¿El JSON lo cambio otro programa? Moverlo o sincronizarlo cambia su fecha, no su contenido."""
+    sign = _sign(path)
+    return bool(sign) and sign != _state(con, "json") and hashlib.sha1(path.read_bytes()).hexdigest() != _state(con, "huella")
+
+
+def _begin(con, path: Path) -> None:
+    """Abre una transaccion con la base creada y al dia con el JSON."""
+    con.execute("PRAGMA synchronous=FULL")               # cada cambio queda en el disco antes de seguir
+    con.execute("BEGIN IMMEDIATE")
+    fresh = not con.execute("SELECT 1 FROM sqlite_master WHERE name = 'estado'").fetchone()
+    if fresh:
+        for sql in SCHEMA.split(";"):
+            con.execute(sql)
+        _state(con, "version", "1")
+    if fresh and path.exists():
+        _import(con, path, first=True)
+    elif not fresh and _stale(con, path):
+        if _state(con, "cambio") != _state(con, "copia"):        # los dos cambiaron: manda la base y lo ajeno se guarda aparte
+            aside = _backup(path, "video_detections_de_otro_programa").with_suffix(".json")
+            aside.write_bytes(path.read_bytes())
+            logger.warning(f"Otro programa cambió {path.name} a la vez que crAIX. Su versión quedó en {BACKUPS}/{aside.name}.")
+            _state(con, "json", _sign(path))
+            _state(con, "huella", hashlib.sha1(path.read_bytes()).hexdigest())
+            return
+        try:
+            _import(con, path, first=False)
+        except ValueError as exc:                        # a medio escribir o dañado: la base sigue mandando y lo reescribe
+            logger.warning(f"{path.name} no se pudo leer ({exc}); se conserva lo guardado en {DB_NAME}.")
+            _touch(con)
+
+
+def _run(path: Path, fn, write: bool = True):
+    """fn(con) dentro de una transaccion. Si la base esta dañada se aparta y se rehace con el JSON."""
+    path = Path(path)
+    with _lock:
+        for again in (False, True):
+            with closing(_open(path)) as con:
+                try:
+                    _begin(con, path)
+                    out = fn(con)
+                    con.execute("COMMIT")
+                    return out
+                except BaseException as exc:
+                    if con.in_transaction:
+                        con.execute("ROLLBACK")
+                    broken = isinstance(exc, sqlite3.DatabaseError) and not isinstance(exc, (sqlite3.OperationalError, sqlite3.IntegrityError, sqlite3.ProgrammingError))
+                    if again or not broken:
+                        raise
+                    logger.error(f"{DB_NAME} está dañada ({exc}): se aparta y se rehace con {path.name}.")
+            swap(database(path), _backup(path, "craix_datos_danada").with_suffix(".db"))
+
+
+# ------------------------------------------------------------------ copia en JSON
+def _lines(records: list) -> bytes:
+    """Un registro por linea: compacto, y se puede leer y comparar."""
+    return b"[\n" + b",\n".join(_dumps(r) for r in records) + b"\n]\n" if records else b"[]\n"
+
+
+def mirror(path: str | Path) -> None:
+    """Escribe video_detections.json con lo que hay en la base."""
+    path = Path(path)
+    with _lock:
+        if t := _timers.pop(str(path), None):
+            t.cancel()
+        if not database(path).exists():
+            return
+
+        def fn(con):
+            if path.exists() and _state(con, "copia") == _state(con, "cambio"):
+                return
+            raw, tmp = _lines(_rows(con, path)), path.with_suffix(".tmp")
+            tmp.write_bytes(raw)
+            swap(tmp, path)
+            _state(con, "copia", _state(con, "cambio"))
+            _state(con, "json", _sign(path))
+            _state(con, "huella", hashlib.sha1(raw).hexdigest())
+        _run(path, fn)
+
+
+def _late(path: Path) -> None:
+    try:
+        mirror(path)
+    except Exception as exc:                             # noqa: BLE001 - la base ya esta guardada: se reintenta con el proximo cambio
+        logger.warning(f"No se actualizó {path.name}: {exc}")
+
+
+def _later(path: Path) -> None:
+    if str(path) not in _timers:
+        t = _timers[str(path)] = threading.Timer(max(MIRROR_S, 0), _late, args=(path,))
+        t.daemon = True
+        t.start()
+
+
+def _saved(path: Path) -> None:
+    if MIRROR_S <= 0 or not path.exists():
+        _late(path)
+    else:
+        _later(path)
     for fn in on_save:
         fn(path)
+
+
+def flush() -> None:
+    """Al cerrar crAIX, o antes de que otro programa lea las campañas."""
+    for key in list(_timers):
+        _late(Path(key))
+
+
+atexit.register(flush)
+
+
+# ------------------------------------------------------------------ lo que usa el resto de crAIX
+def load(path: str | Path) -> list[dict]:
+    path = Path(path)
+    if database(path).exists():
+        with _lock:
+            try:
+                with closing(_open(path)) as con:
+                    if con.execute("SELECT 1 FROM sqlite_master WHERE name = 'estado'").fetchone() and not _stale(con, path):
+                        if not path.exists() or _state(con, "copia") != _state(con, "cambio"):     # se cerro antes de actualizar la copia
+                            _later(path)
+                        return _rows(con, path)
+            except sqlite3.OperationalError:
+                raise
+            except sqlite3.DatabaseError:
+                pass                                     # dañada: _run la rehace
+            return _run(path, lambda con: _rows(con, path))
+    return _read_json(path)[0] if path.exists() else []  # una campaña que solo se mira no se convierte
+
+
+def save(path: str | Path, records: list[dict]) -> None:
+    path = Path(path)
+
+    def fn(con):
+        _write(con, path, records)
+        _touch(con)
+    with _lock:
+        _run(path, fn)
+        _saved(path)
 
 
 def find(records: list[dict], media_path: str | Path) -> int | None:
@@ -52,9 +369,90 @@ def find(records: list[dict], media_path: str | Path) -> int | None:
 
 
 def update(path: Path, fn) -> object:
-    """Aplica fn(records) -> resultado con el archivo bloqueado y lo guarda de forma atomica."""
+    """Aplica fn(records) -> resultado con los registros bloqueados y guarda lo que cambio, todo o nada."""
     with _lock:
         records = load(path)
         result = fn(records)
         save(path, records)
         return result
+
+
+# ------------------------------------------------------------------ mover un archivo con su registro
+def add_and_move(path: Path, source: Path, target: Path, record: dict | None, move) -> None:
+    """Guarda el registro y mueve el archivo como una sola cosa: si se corta en medio, `recover` lo termina."""
+    folder = path.parent
+    key = _rel(folder, source)
+
+    def before(con):
+        if record is not None:
+            con.execute("INSERT INTO registros (archivo, datos) VALUES (?, ?)", (_rel(folder, target), _pack(_dumps(record), _pattern(folder)).decode("utf-8")))
+            _touch(con)
+        con.execute("INSERT OR REPLACE INTO traslados VALUES (?, ?, ?, ?)", (key, _rel(folder, target), int(record is not None), _now()))
+
+    def after(con):
+        con.execute("DELETE FROM traslados WHERE origen = ?", (key,))
+
+    def undo(con):
+        _undo(con, key, _rel(folder, target), record is not None)
+    with _lock:
+        _run(path, before)
+        try:
+            move(source, target)
+        except BaseException:
+            _run(path, undo)
+            raise
+        _run(path, after)
+        if record is not None:
+            _saved(path)
+
+
+def _undo(con, key: str, target: str, recorded: bool) -> None:
+    con.execute("DELETE FROM traslados WHERE origen = ?", (key,))
+    if recorded:
+        con.execute("DELETE FROM registros WHERE pos = (SELECT max(pos) FROM registros WHERE archivo = ?)", (target,))
+        _touch(con)
+
+
+def recover(path: Path) -> list[str]:
+    """Traslados que un apagon dejo a medias. Si el archivo no alcanzo a moverse queda pendiente, como si no se hubiera procesado."""
+    if not database(path).exists():
+        return []
+
+    def fn(con):
+        back = []
+        for key, target, recorded in con.execute("SELECT origen, destino, con_registro FROM traslados").fetchall():
+            if (path.parent / target).is_file() and not (path.parent / key).is_file():
+                con.execute("DELETE FROM traslados WHERE origen = ?", (key,))
+            else:
+                _undo(con, key, target, bool(recorded))
+            back.append(key)
+        return back
+    back = _run(path, fn)
+    if back:
+        _saved(path)
+        logger.warning(f"El procesamiento anterior se cortó mientras guardaba {', '.join(back)}: quedó recuperado.")
+    return back
+
+
+# ------------------------------------------------------------------ archivos que no se pudieron leer
+def unreadable(path: Path) -> dict[str, dict]:
+    """{ruta relativa: motivo, leidos, total, fecha}. No cuentan como pendientes ni como «sin animales»."""
+    if not database(path).exists():
+        return {}
+    try:
+        with closing(_open(path)) as con:
+            return {a: {"motivo": m, "leidos": n, "total": t, "fecha": f} for a, m, n, t, f in con.execute("SELECT archivo, motivo, leidos, total, fecha FROM ilegibles")}
+    except sqlite3.DatabaseError:
+        return {}
+
+
+def note_unreadable(path: Path, file: Path, reason: str, read: int = 0, total: int = 0) -> None:
+    _run(path, lambda con: con.execute("INSERT OR REPLACE INTO ilegibles VALUES (?, ?, ?, ?, ?)", (_rel(path.parent, file), reason, read, total, _now())))
+
+
+def retry_unreadable(path: Path, files: list[str] | None = None) -> int:
+    """Vuelven a quedar pendientes (todos, o los que se digan)."""
+    known = [f for f in unreadable(path) if files is None or f in files]
+    if known:
+        _run(path, lambda con: con.executemany("DELETE FROM ilegibles WHERE archivo = ?", [(f,) for f in known]))
+    return len(known)

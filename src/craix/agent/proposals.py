@@ -550,6 +550,12 @@ class Proposals:
                and p["tipo"] in ("especie", "especie_lote", "aceptar_especies", "especie_nueva") and crops(p) <= done]
         return self.reject(folder, old, "crAIX", "La persona ya identificó esos recortes.", human=False) if old else []
 
+    def dropped(self, folder: Path, gone: set[str]) -> list[str]:
+        """La persona saco ese video: lo que la IA proponia solo sobre sus recortes ya no se pregunta."""
+        old = [p["id"] for p in AgentStore(folder).proposals().values() if p["estado"] == "pendiente"
+               and (c := {x for x in p["datos"].get("recortes") or [p["datos"].get("recorte")] if x}) and c <= gone]
+        return self.reject(folder, old, "crAIX", "La persona sacó ese video: no tiene animales.", human=False) if old else []
+
     def add_species(self, folder: Path, common: str, scientific: str, near: str, person: str):
         """La persona agrega una especie desde la tarjeta: el grupo sale de su genero, si se conoce, o del que propuso la IA."""
         import re

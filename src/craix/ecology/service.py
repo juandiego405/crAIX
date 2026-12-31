@@ -18,6 +18,7 @@ from . import dataset as D
 from . import effort as E
 from . import episodes as P
 from . import export as X
+from ..storage.detections_json import DB_NAME
 from . import geo as G
 from . import metrics as M
 from . import report as R
@@ -71,7 +72,7 @@ class EcologyService:
     def _signature(self, folder: Path) -> str:
         parts = []
         o = self.settings.output
-        for name in (o["detections_json"], o.get("review_log", "revision_humana.csv"),
+        for name in (o["detections_json"], DB_NAME, o.get("review_log", "revision_humana.csv"),
                      self.settings.section("species").get("review_log", "revision_especies.csv"),
                      f"{store.FOLDER}/{store.FILE}"):
             p = folder / name

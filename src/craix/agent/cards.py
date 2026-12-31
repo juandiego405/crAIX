@@ -5,6 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 from types import SimpleNamespace
 
+from ..storage import rutas
 from .policy import AgentError
 from . import policy
 from .store import AgentStore
@@ -228,6 +229,12 @@ STEPS = (("procesar", "Procesar"), ("revisar", "Revisar"), ("identificar", "Iden
 
 
 def next_step(svc, folder: Path) -> dict:
+    svc.mosaics.settle(folder)                               # puede guardar: va antes de compartir las listas
+    with rutas.once():
+        return _next_step(svc, folder)
+
+
+def _next_step(svc, folder: Path) -> dict:
     """Recorrido de la campaña y paso que sigue, segun su estado real. Sin IA: no gasta tokens ni ofrece algo que no se pueda hacer.
 
     Acciones: `pedir` es un mensaje para el agente; `hacer` lo resuelve la interfaz (`op` llama la operacion indicada)."""
@@ -236,7 +243,6 @@ def next_step(svc, folder: Path) -> dict:
     run = lambda text, op: {"texto": text, "hacer": "op", "op": op}                                                                 # noqa: E731
     agent = lambda text, steps_, order: {"texto": text, "hacer": "agente", "etapas": steps_, "pedir": order}                        # noqa: E731
     jobs = svc.orch.load(folder)
-    svc.mosaics.settle(folder)
     last = jobs[-1] if jobs else None
     raw = {c.name: len(c.pending_videos) + len(c.pending_images) for c in svc.folders.scan(folder)}
     waiting = sum(raw.values())

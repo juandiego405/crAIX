@@ -116,7 +116,7 @@ async function showEnv() {
     ? `<span class="ok">● MegaDetector listo</span>`
     : st.startsWith("error") ? `<span class="warn">MegaDetector no cargó</span>`
     : `<span class="loading"><span class="spinner"></span>Cargando MegaDetector…</span>`;
-  $("env").innerHTML = `${dev}<br>${model} · umbral ${String(info.confidence_threshold).replace(".", ",")} · v${info.version}`;
+  $("env").innerHTML = `${dev}<br>${model} · umbral ${String(info.confidence_threshold).replace(".", ",")} · ${info.etiqueta || `v${info.version}`}`;
   mdSetValue(info.confidence_threshold);
   if (st === "cargando" || (!info.model_loaded && !st.startsWith("error") && st !== "sin_cargar")) setTimeout(showEnv, 1500);
   else if (st === "sin_cargar" && !info.model_loaded) setTimeout(showEnv, 3000);
@@ -197,12 +197,13 @@ async function scan(silent = false) {
   if (!folder) return;
   try {
     const r = await api("/api/scan", { method: "POST", body: { data_folder: folder } });
-    cameras = r.cameras; unread = r.ilegibles || [];
+    cameras = r.cameras; unread = r.ilegibles || []; if ((r.avisos || []).length > notices.length) toast("Hay avisos de esta campaña: véalos en Procesar.");
+    notices = r.avisos || [];
     renderCameras();
     refreshSteps();
     loadCampaign(folder);
   } catch (e) {
-    cameras = []; unread = [];
+    cameras = []; unread = []; notices = [];
     renderCameras();
     campaign = null; renderCampaign();
     if (!silent) toast(e.message, true);
@@ -303,9 +304,28 @@ function renderCameras() {
   }
   list.querySelectorAll("input").forEach((i) => i.addEventListener("change", () => { if (i.checked) off.delete(i.value); else off.add(i.value); updateStartButton(); }));
   if (lastJob && isRunning(lastJob.status)) mirrorCameras(lastJob);
+  renderNotices();
   renderUnread();
   $("scanSummary").textContent = `${cameras.length} cámaras · ${pv} videos y ${pi} imágenes pendientes`;
   updateStartButton();
+}
+
+// Lo que crAIX resolvió solo con los registros y conviene saber (otro programa los cambió, se cortó la luz).
+let notices = [];
+function renderNotices() {
+  const box = $("noticeBox");
+  box.hidden = !notices.length;
+  if (!notices.length) return;
+  box.innerHTML = `<b>Avisos de esta campaña</b><ul></ul><button type="button" class="btn ghost small">Entendido</button>`;
+  notices.slice().reverse().forEach((n) => {
+    const li = document.createElement("li");
+    li.textContent = `${n.fecha.replace("T", " ").slice(0, 16)} · ${n.texto}${n.archivo ? ` Copia en ${n.archivo}.` : ""}`;
+    box.querySelector("ul").appendChild(li);
+  });
+  box.querySelector("button").onclick = async () => {
+    try { await api("/api/avisos/cerrar", { method: "POST", body: { data_folder: $("folderInput").value.trim() } }); notices = []; renderNotices(); }
+    catch (e) { toast(e.message, true); }
+  };
 }
 
 // Archivos dañados o cortados: no son «sin animales» ni pendientes. Se dicen aquí y se pueden volver a intentar.

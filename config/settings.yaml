@@ -17,6 +17,9 @@ detector:
   force_cpu: false
   fp16: true                  # Con GPU: media precision, mas rapido. crAIX la comprueba al cargar y, si la tarjeta no puede, usa la normal. false: siempre normal
 
+# Un modelo propio solo se abre si su huella SHA-256 esta aqui (abrir un .pt ajeno puede ejecutar codigo). crAIX la muestra al intentar abrirlo.
+modelos_autorizados: []
+
 video:
   extensions: [".mp4", ".mov", ".avi"]
   initial_skip_rate: 3          # Analiza 1 de cada N frames al inicio

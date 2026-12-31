@@ -12,6 +12,7 @@ import yaml
 from .paths import project_root, resolve
 
 DEFAULTS: dict[str, Any] = {
+    "modelos_autorizados": [],              # huellas SHA-256 de modelos propios; los que trae crAIX ya se conocen (modelos.py)
     "server": {"host": "127.0.0.1", "port": 8765, "open_browser": True, "preload_model": True,
                "auto_exit_minutes": 3},
     "detector": {"model_path": "models/md_v5a.0.0.pt", "confidence_threshold": 0.5, "force_cpu": False, "fp16": True},

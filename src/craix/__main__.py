@@ -20,7 +20,7 @@ import threading
 
 import uvicorn
 
-from . import __version__
+from . import __version__, compilacion
 from .api.server import create_app
 from .config import load_settings
 from .logging_setup import get_logger, setup_console_logging
@@ -54,7 +54,7 @@ def _verify(settings) -> int:
     def detector():
         from .detection.megadetector import Detector
         det_cfg = settings.section("detector")
-        d = Detector(settings.model_path, float(det_cfg["confidence_threshold"]), bool(det_cfg["force_cpu"]))
+        d = Detector(settings.model_path, float(det_cfg["confidence_threshold"]), bool(det_cfg["force_cpu"]), half=bool(det_cfg.get("fp16")))
         d.detect(Image.fromarray(np.zeros((720, 1280, 3), dtype=np.uint8)), "verificacion")
         return f"funciona en {d.device_name}"
 
@@ -107,7 +107,7 @@ def _verify(settings) -> int:
             raise FileNotFoundError("no hay plantilla SiB cargada; se puede cargar desde Analitica")
         return f"{n} plantilla(s) SiB"
 
-    print(f"crAIX {__version__} · carpeta {project_root()}")
+    print(f"crAIX {compilacion.label()} · carpeta {project_root()}")
     check("MegaDetector", detector)
     check("SpeciesNet", species)
     check("Interfaz", interface)

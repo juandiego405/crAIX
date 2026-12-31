@@ -10,7 +10,7 @@ from fastapi.responses import HTMLResponse, FileResponse, Response, StreamingRes
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from .. import __version__
+from .. import __version__, compilacion
 from ..paths import project_root
 from ..config import Settings
 from ..pipeline.jobs import JobBusyError, JobManager
@@ -364,7 +364,7 @@ def create_app(settings: Settings) -> FastAPI:
         except Exception:
             gpu = None
         return {
-            "version": __version__,
+            "version": __version__, "compilacion": compilacion.info(), "etiqueta": compilacion.label(),
             "model_path": str(settings.model_path),
             "model_found": settings.model_path.exists(),
             "model_loaded": jobs.model_loaded and jobs.preload_state != "cargando",
@@ -398,7 +398,13 @@ def create_app(settings: Settings) -> FastAPI:
         folder_picker.save_last_folder(req.data_folder.strip().strip('"'))
         lost = detections_json.unreadable(_folder(req.data_folder) / settings.output["detections_json"])
         return {"data_folder": req.data_folder, "cameras": [c.to_dict() for c in cameras],
+                "avisos": detections_json.notices(_folder(req.data_folder) / settings.output["detections_json"]),
                 "ilegibles": [{"archivo": f, **v} for f, v in sorted(lost.items()) if (_folder(req.data_folder) / f).is_file()]}
+
+    @app.post("/api/avisos/cerrar")
+    def close_notices(req: FolderRequest):
+        detections_json.clear_notices(_folder(req.data_folder) / settings.output["detections_json"])
+        return {"ok": True}
 
     @app.post("/api/ilegibles/reintentar")
     def retry_unreadable(req: FolderRequest):

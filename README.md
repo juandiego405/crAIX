@@ -299,7 +299,7 @@ Para entregar crAIX a otra entidad (por ejemplo, para pruebas) sin entregar el c
 3. Resultado:
    - `crAIX_entrega\crAIX\`: el programa completo (`crAIX.exe`, `config\`, `models\` y `LEEME.txt`). Se puede entregar esa
      carpeta tal cual.
-   - `crAIX_entrega\instalador\`: si tiene **Inno Setup 6** instalado (gratuito), queda `crAIX_Setup_0.3.0.exe` más sus
+   - `crAIX_entrega\instalador\`: si tiene **Inno Setup 6** instalado (gratuito), queda `crAIX_Setup_0.4.0.exe` más sus
      archivos `.bin`. Hay que entregar todos los archivos de esa carpeta juntos. Instala sin permisos de
      administrador, crea el ícono en el Escritorio y en el menú Inicio, y aparece en «Agregar o quitar programas».
 

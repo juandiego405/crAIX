@@ -125,11 +125,41 @@ def swap(tmp: Path, path: Path) -> None:
     tmp.replace(path)
 
 
+def _valid(r) -> bool:
+    return (isinstance(r, dict) and isinstance(r.get("video_filepath"), str) and bool(r["video_filepath"].strip())
+            and isinstance(r.get("roi_detection") or {}, dict)
+            and isinstance(r.get("animales") or [], list) and all(isinstance(a, dict) for a in r.get("animales") or []))
+
+
+def _reviews(r: dict, folder: Path) -> dict:
+    """Lo que verifico una persona en ese registro: la especie de cada recorte y el conteo."""
+    out = {_norm(_rel(folder, a.get("roi_filepath") or "")): rev for a in r.get("animales") or [r.get("roi_detection") or {}]
+           if isinstance(a.get("identificacion"), dict) and (rev := a["identificacion"].get("revision"))}
+    count = r.get("conteo") if isinstance(r.get("conteo"), dict) else {}
+    return out | ({"conteo": count["individuos_revisado"]} if count.get("individuos_revisado") is not None else {})
+
+
+def _lost(mine: list[dict], other: list[dict], folder: Path) -> str:
+    """Que se perderia al cambiar los registros de la campaña por los de otro archivo. Vacio: nada."""
+    key = lambda r: _norm(_rel(folder, r.get("video_filepath") or ""))                                                # noqa: E731
+    have, new = {key(r): r for r in mine}, {key(r): r for r in other}
+    gone = sum(k not in new for k in have)
+    if gone:
+        return f"le faltan {gone} de los {len(have)} archivos de la campaña"
+    if len(other) - len(new) > len(mine) - len(have):
+        return "tiene archivos repetidos"
+    changed = 0
+    for k, r in have.items():
+        theirs = _reviews(new[k], folder)
+        changed += any(theirs.get(c) != v for c, v in _reviews(r, folder).items())
+    return f"borra o cambia lo que una persona revisó en {changed} archivos" if changed else ""
+
+
 def _read_json(path: Path) -> tuple[list[dict], bytes]:
     raw = path.read_bytes()
     raw = raw.removeprefix(b"\xef\xbb\xbf")
     data = json.loads(raw)                               # no orjson: aqui puede venir NaN de otro programa
-    if not isinstance(data, list) or not all(isinstance(r, dict) and isinstance(r.get("video_filepath") or "", str) for r in data):
+    if not isinstance(data, list) or not all(_valid(r) for r in data):
         raise ValueError("no tiene la estructura de los registros de crAIX")
     fixed = _moved(raw, data, path.parent)
     return (data if fixed is raw else json.loads(fixed)), raw
@@ -198,12 +228,12 @@ def _touch(con) -> None:
 def _import(con, path: Path, first: bool) -> None:
     """Pasa el JSON a la base. Antes guarda una copia de lo que hubiera, y despues comprueba que quedo lo mismo."""
     records, raw = _read_json(path)
-    had = 0 if first else con.execute("SELECT count(*) FROM registros").fetchone()[0]
-    if len(records) < had / 2:                           # vacio, o una version vieja que devolvio OneDrive: no se pierde la campaña por eso
-        raise ValueError(f"trae {len(records)} registros y la campaña tiene {had}")
+    rows = [] if first else _rows(con, path)
+    if why := _lost(rows, records, path.parent):
+        raise ValueError(why)
     if first and records:
         _backup(path, "video_detections_original").with_suffix(".json").write_bytes(raw)
-    elif not first and (rows := _rows(con, path)) != records:
+    elif not first and rows != records:
         _backup(path, "video_detections_anterior").with_suffix(".json").write_bytes(_lines(rows))
     _write(con, path, records)
     if _rows(con, path) != json.loads(json.dumps(records)):
@@ -235,6 +265,27 @@ def _stale(con, path: Path) -> bool:
     return bool(sign) and sign != _state(con, "json") and hashlib.sha1(path.read_bytes()).hexdigest() != _state(con, "huella")
 
 
+def _notice(con, text: str, file: Path | None = None) -> None:
+    """Algo que la persona debe saber: se ve en Procesar hasta que lo cierre."""
+    old = json.loads(_state(con, "avisos") or "[]")
+    _state(con, "avisos", json.dumps([*old, {"fecha": _now(), "texto": text, "archivo": f"{BACKUPS}/{file.name}" if file else ""}][-20:], ensure_ascii=False))
+
+
+def notices(path: Path) -> list[dict]:
+    if not database(path).exists():
+        return []
+    try:
+        with closing(_open(path)) as con:
+            return json.loads(_state(con, "avisos") or "[]")
+    except sqlite3.DatabaseError:
+        return []
+
+
+def clear_notices(path: Path) -> None:
+    if database(path).exists():
+        _run(path, lambda con: _state(con, "avisos", "[]"))
+
+
 def _aside(path: Path) -> Path:
     copy = _backup(path, "video_detections_de_otro_programa").with_suffix(".json")
     copy.write_bytes(path.read_bytes())
@@ -258,11 +309,17 @@ def _begin(con, path: Path) -> None:
             logger.warning(f"Otro programa cambió {path.name} a la vez que crAIX. Su versión quedó en {BACKUPS}/{aside.name}.")
             _state(con, "json", _sign(path))
             _state(con, "huella", hashlib.sha1(path.read_bytes()).hexdigest())
+            _notice(con, f"Otro programa cambió {path.name} al mismo tiempo que crAIX. Se conservó lo de crAIX.", aside)
             return
+        con.execute("SAVEPOINT importar")
         try:
             _import(con, path, first=False)
         except ValueError as exc:                        # a medio escribir o dañado: la base sigue mandando y lo reescribe
-            logger.warning(f"{path.name} no se usó: {exc}. Se conserva lo guardado en {DB_NAME} y ese archivo queda en {BACKUPS}/{_aside(path).name}.")
+            con.execute("ROLLBACK TO importar")              # nada de lo ajeno queda a medias
+            aside = _aside(path)
+            logger.warning(f"{path.name} no se usó: {exc}. Se conserva lo guardado en {DB_NAME} y ese archivo queda en {BACKUPS}/{aside.name}.")
+            _notice(con, f"Otro programa cambió {path.name} y no se usó: {'está dañado o a medio escribir' if isinstance(exc, json.JSONDecodeError) else exc}. "
+                         "Sus registros siguen como estaban.", aside)
             _state(con, "json", _sign(path))
             _state(con, "huella", hashlib.sha1(path.read_bytes()).hexdigest())
             _touch(con)
@@ -496,12 +553,17 @@ def recover(path: Path) -> list[str]:
             if src.is_file():
                 if dest.is_file():                       # copia a medias (o completa, sin borrar el original): vale el original
                     half = _backup(path, "copia_a_medias")
-                    dest.replace(half.with_name(f"{half.name}_{dest.name}"))
+                    half = half.with_name(f"{half.name}_{dest.name}")
+                    dest.replace(half)
+                    _notice(con, f"{key} se estaba moviendo cuando se cortó el procesamiento. Se conservó el original y la copia se apartó.", half)
                 _undo(con, key, target, bool(recorded))
             elif dest.is_file() or not con.execute("SELECT 1 FROM registros WHERE archivo = ?", (target,)).fetchone():
                 con.execute("DELETE FROM traslados WHERE origen = ?", (key,))        # llego, o despues se paso a otra carpeta
             else:                                        # no esta en ninguna parte (disco o nube sin conectar): no se borra su registro
                 lost.append(key)
+                text = f"No se encuentra {key}: se estaba moviendo cuando se cortó el procesamiento. Su registro se conserva; conecte el disco o la nube donde estaba."
+                if not any(n["texto"] == text for n in json.loads(_state(con, "avisos") or "[]")):
+                    _notice(con, text)
                 continue
             back.append(key)
         return back, lost

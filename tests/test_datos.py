@@ -275,8 +275,8 @@ def test_an_old_copy_does_not_replace_a_bigger_campaign(camp):
     camp.write_text(json.dumps(before[:2]), encoding="utf-8")
     assert D.load(camp) == before
     D.mirror(camp)
-    camp.write_text(json.dumps(before[:4]), encoding="utf-8")            # quitar uno si es un cambio normal
-    assert D.load(camp) == before[:4]
+    camp.write_text(json.dumps(before[:4]), encoding="utf-8")            # ni uno solo: se quita desde crAIX
+    assert D.load(camp) == before and "le faltan 1 de los 5" in D.notices(camp)[-1]["texto"]
 
 
 def test_changing_some_records_gives_the_same_as_the_whole_campaign(camp, monkeypatch):
@@ -359,5 +359,84 @@ def test_a_changed_model_is_not_opened(tmp_path, monkeypatch):
         modelos.check(p)
     monkeypatch.setitem(modelos.KNOWN, p.name, hashlib.sha256(b"otra cosa").hexdigest())
     assert modelos.check(p) == modelos.KNOWN[p.name]
-    (tmp_path / "propio.pt").write_bytes(b"x")
-    assert modelos.check(tmp_path / "propio.pt")                         # uno propio se puede usar, con aviso
+    own = tmp_path / "propio.pt"
+    own.write_bytes(b"x")
+    code = hashlib.sha256(b"x").hexdigest()
+    with pytest.raises(RuntimeError, match=code):                        # dice que hay que agregar para autorizarlo
+        modelos.check(own)
+    monkeypatch.setattr(modelos, "_authorized", lambda: [code])
+    assert modelos.check(own) == code
+
+
+@pytest.mark.parametrize("change,why", [
+    (lambda r: [{}] * 3, "estructura"), (lambda r: [{}] * 5, "estructura"), (lambda r: [{**x, "video_filepath": "  "} for x in r], "estructura"),
+    (lambda r: [{**x, "animales": ["no"]} for x in r], "estructura"),
+    (lambda r: [{**x, "video_filepath": f"Z:/x/y/{i}.mov"} for i, x in enumerate(r)], "le faltan 5"),
+    (lambda r: r + r[:1], "repetidos"),
+    (lambda r: [{k: v for k, v in x.items() if k != "animales"} for x in r], "una persona revisó en 1"),
+    (lambda r: [{**x, "conteo": {"individuos_revisado": 9}} for x in r], "una persona revisó en 1"),
+])
+def test_what_people_reviewed_is_never_replaced_from_outside(camp, change, why):
+    def review(r):
+        r[0]["animales"] = [{"roi_filepath": r[0]["roi_filepath"], "identificacion": {"revision": {"etiqueta": "puma", "revisor": "Ana"}}}]
+        r[1]["conteo"] = {"individuos_revisado": 2}
+    D.update(camp, review)
+    before = D.load(camp)
+    camp.write_text(json.dumps(change(before)), encoding="utf-8")
+    assert D.load(camp) == before
+    told = D.notices(camp)
+    assert len(told) == 1 and why in told[0]["texto"] and (camp.parent / told[0]["archivo"]).is_file()
+    D.load(camp)
+    assert len(D.notices(camp)) == 1
+    D.clear_notices(camp)
+    assert D.notices(camp) == [] and D.load(camp) == before
+
+
+def test_an_outside_change_that_loses_nothing_is_used(camp):
+    D.update(camp, lambda r: r[1].update(conteo={"individuos_revisado": 2}))
+    new = [{**x, "nota": "de otro programa"} for x in D.load(camp)] + [rec(camp.parent, "nuevo.mp4")]
+    camp.write_text(json.dumps(new), encoding="utf-8")
+    assert D.load(camp) == new and D.notices(camp) == []
+
+
+def test_a_failed_import_leaves_nothing_behind(camp, monkeypatch):
+    D.update(camp, lambda r: None)
+    before = D.load(camp)
+    real = D._write
+
+    def spoiled(con, path, records):
+        return real(con, path, [{**r, "n": "dañado"} for r in records])
+    monkeypatch.setattr(D, "_write", spoiled)
+    camp.write_text(json.dumps([{**x, "nota": "otra"} for x in before]), encoding="utf-8")
+    assert D.load(camp) == before
+
+
+def test_the_page_shows_and_closes_the_notices(data_folder):  # noqa: F811
+    from fastapi.testclient import TestClient
+    from craix.api.server import create_app
+    run(data_folder)
+    path = data_folder / "video_detections.json"
+    D.mirror(path)
+    path.write_text("{}", encoding="utf-8")
+    with TestClient(create_app(load_settings())) as http:
+        body = {"data_folder": str(data_folder)}
+        http.post("/api/review/items", json=body)
+        assert len(http.post("/api/scan", json=body).json()["avisos"]) == 1
+        http.post("/api/avisos/cerrar", json=body)
+        assert http.post("/api/scan", json=body).json()["avisos"] == []
+        info = http.get("/api/info").json()
+        assert info["etiqueta"].startswith(f"v{info['version']}")
+
+
+def test_the_build_says_which_code_it_has(tmp_path):
+    from craix import compilacion
+    a = tmp_path / "src" / "craix"
+    a.mkdir(parents=True)
+    (a / "x.py").write_bytes(b"uno\ndos\n")
+    one = compilacion.fingerprint(tmp_path)
+    (a / "x.py").write_bytes(b"uno\r\ndos\r\n")
+    assert compilacion.fingerprint(tmp_path) == one
+    (a / "x.py").write_bytes(b"uno\n")
+    assert compilacion.fingerprint(tmp_path) != one
+    got = compilacion.collect(tmp_path)
+    assert got["version"] and got["fecha"] and "torch" in got["paquetes"]

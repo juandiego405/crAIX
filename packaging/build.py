@@ -12,6 +12,7 @@ Uso: python packaging/build.py <carpeta_salida> <carpeta_trabajo>
 
 from __future__ import annotations
 
+import json
 import logging
 import sys
 import threading
@@ -30,6 +31,9 @@ def main() -> int:
     handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s: %(message)s", "%H:%M:%S"))
     logging.getLogger().addHandler(handler)  # el logger "PyInstaller" propaga hacia la raiz
 
+    sys.path.insert(0, str(ROOT / "src"))
+    from craix import compilacion
+    built = compilacion.collect(ROOT)            # antes de empezar: es el codigo que entra
     result: dict = {}
 
     def run() -> None:
@@ -64,7 +68,8 @@ def main() -> int:
 
     exe = dist / "crAIX" / ("crAIX.exe" if sys.platform.startswith("win") else "crAIX")
     if result.get("ok") and exe.exists():
-        print(f"[OK] Ejecutable creado: {exe}")
+        (exe.parent / compilacion.FILE).write_text(json.dumps(built, ensure_ascii=False, indent=1), encoding="utf-8")
+        print(f"[OK] Ejecutable creado: {exe} ({built['version']}, {built['codigo']})")
         return 0
     print(f"[ERROR] No se creo {exe}. Revise {LOG}", file=sys.stderr)
     return 1

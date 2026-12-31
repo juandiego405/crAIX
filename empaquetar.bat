@@ -5,7 +5,7 @@ cd /d "%~dp0"
 title crAIX - Empaquetar para entregar
 
 rem El empaquetado se hace FUERA de OneDrive: son 4-5 GB que OneDrive intentaria sincronizar mientras se escriben.
-set "DIST=%USERPROFILE%\crAIX_entrega"
+if not defined DIST set "DIST=%USERPROFILE%\crAIX_entrega"
 set "WORK=%LOCALAPPDATA%\crAIX_build"
 rem Version de SpeciesNet que se entrega: debe coincidir con species.model_dir de config\settings.yaml
 set "SPECIESNET=v4.0.3a"

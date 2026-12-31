@@ -1,5 +1,5 @@
 ﻿crAIX - Camaras trampa con IA
-Version 0.3.0
+Version 0.4.0
 Mineros Aluvial S.A.S. BIC - Ecosistemas y Desarrollo Tecnologico
 =====================================================================
 
@@ -16,7 +16,7 @@ REQUISITOS DEL EQUIPO
   - No necesita internet ni instalar Python.
 
 INSTALACION EN OTRO PC
-  - Con instalador: copie JUNTOS crAIX_Setup_0.3.0.exe y todos los archivos
+  - Con instalador: copie JUNTOS crAIX_Setup_0.4.0.exe y todos los archivos
     .bin que lo acompañan (es un solo instalador repartido en partes) y
     ejecute el .exe. No pide permisos de administrador.
   - Sin instalador: copie la carpeta crAIX completa a una carpeta propia

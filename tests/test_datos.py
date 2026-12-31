@@ -364,13 +364,12 @@ def test_a_changed_model_is_not_opened(tmp_path, monkeypatch):
     code = hashlib.sha256(b"x").hexdigest()
     with pytest.raises(RuntimeError, match=code):                        # dice que hay que agregar para autorizarlo
         modelos.check(own)
-    monkeypatch.setattr(modelos, "_authorized", lambda: [code])
-    assert modelos.check(own) == code
+    assert modelos.check(own, [code.upper()]) == modelos.check(own, code) == code      # lista, o la huella sola
 
 
 @pytest.mark.parametrize("change,why", [
-    (lambda r: [{}] * 3, "estructura"), (lambda r: [{}] * 5, "estructura"), (lambda r: [{**x, "video_filepath": "  "} for x in r], "estructura"),
-    (lambda r: [{**x, "animales": ["no"]} for x in r], "estructura"),
+    (lambda r: [{}] * 3, "incompletos"), (lambda r: [{}] * 5, "incompletos"), (lambda r: [{**x, "video_filepath": "  "} for x in r], "incompletos"),
+    (lambda r: [{**x, "animales": ["no"]} for x in r], "incompletos"),
     (lambda r: [{**x, "video_filepath": f"Z:/x/y/{i}.mov"} for i, x in enumerate(r)], "le faltan 5"),
     (lambda r: r + r[:1], "repetidos"),
     (lambda r: [{k: v for k, v in x.items() if k != "animales"} for x in r], "una persona revisó en 1"),
@@ -388,8 +387,10 @@ def test_what_people_reviewed_is_never_replaced_from_outside(camp, change, why):
     assert len(told) == 1 and why in told[0]["texto"] and (camp.parent / told[0]["archivo"]).is_file()
     D.load(camp)
     assert len(D.notices(camp)) == 1
-    D.clear_notices(camp)
-    assert D.notices(camp) == [] and D.load(camp) == before
+    D.mirror(camp)
+    camp.write_text("{}", encoding="utf-8")                              # llega otro mientras lee el primero
+    assert len(D.clear_notices(camp, told)) == 1 and len(D.notices(camp)) == 1 and D.notices(camp) != told
+    assert D.clear_notices(camp, D.notices(camp)) == [] and D.load(camp) == before
 
 
 def test_an_outside_change_that_loses_nothing_is_used(camp):
@@ -421,8 +422,9 @@ def test_the_page_shows_and_closes_the_notices(data_folder):  # noqa: F811
     with TestClient(create_app(load_settings())) as http:
         body = {"data_folder": str(data_folder)}
         http.post("/api/review/items", json=body)
-        assert len(http.post("/api/scan", json=body).json()["avisos"]) == 1
-        http.post("/api/avisos/cerrar", json=body)
+        seen = http.post("/api/scan", json=body).json()["avisos"]
+        assert len(seen) == 1
+        assert http.post("/api/avisos/cerrar", json={**body, "vistos": seen}).json() == {"avisos": []}
         assert http.post("/api/scan", json=body).json()["avisos"] == []
         info = http.get("/api/info").json()
         assert info["etiqueta"].startswith(f"v{info['version']}")
@@ -440,3 +442,105 @@ def test_the_build_says_which_code_it_has(tmp_path):
     assert compilacion.fingerprint(tmp_path) != one
     got = compilacion.collect(tmp_path)
     assert got["version"] and got["fecha"] and "torch" in got["paquetes"]
+
+
+@pytest.mark.parametrize("extra", [lambda r: r + [dict(r[0])], lambda r: r + [{"nota": "sin archivo"}], lambda r: r + [{"video_filepath": None}]])
+def test_an_old_campaign_with_odd_records_still_opens(camp, extra):
+    old = extra(json.loads(camp.read_text(encoding="utf-8")))
+    camp.write_text(json.dumps(old), encoding="utf-8")
+    assert D.load(camp) == old
+    D.update(camp, lambda r: r[0].update(n="cambio"))
+    assert len(D.load(camp)) == len(old) and D.load(camp)[0]["n"] == "cambio"
+    new = [{**x, "nota": "de otro programa"} for x in D.load(camp)]
+    camp.write_text(json.dumps(new), encoding="utf-8")
+    assert D.load(camp) == new and D.notices(camp) == []
+
+
+def test_a_closed_notice_about_a_lost_file_does_not_come_back(camp):
+    D.update(camp, lambda r: None)
+    gone = rec(camp.parent, "perdido.mp4")
+    D.update(camp, lambda r: r.append(gone))
+    D._run(camp, lambda con: con.execute("INSERT INTO traslados VALUES ('CAM1/perdido.mp4', 'CAM1/detected_videos/perdido.mp4', 1, 'x')"))
+    D.recover(camp)
+    assert "perdido.mp4" in D.notices(camp)[0]["texto"]
+    D.clear_notices(camp, D.notices(camp))
+    D.recover(camp)
+    assert D.notices(camp) == [] and D.find(D.load(camp), gone["video_filepath"]) is not None
+
+
+def test_saving_a_setting_keeps_the_file_readable(tmp_path):
+    from craix.config import save_value
+    p = tmp_path / "settings.yaml"
+    p.write_text("detector:\n  fp16: true\n\n# propios\nmodelos_autorizados: []\n\nvideo:\n  queue_size: 16\n", encoding="utf-8")
+    save_value(load_settings(p), "detector", "confidence_threshold", 0.4)
+    save_value(load_settings(p), "video", "max_skip_rate", 9)
+    got = load_settings(p)
+    assert got.raw["detector"]["confidence_threshold"] == 0.4 and got.raw["modelos_autorizados"] == [] and got.raw["video"]["max_skip_rate"] == 9
+
+
+def _full(folder, i, **kw):
+    crop = {"roi_filepath": str(folder / "CAM1" / "ROI_animal_images" / f"v{i}_a1.jpg"), "animal_id": 1, "frame_number": 9, "megadetector_confidence": 0.9,
+            "megadetector_bbox": [0.1, 0.1, 0.2, 0.2], "trayectoria": [[9, 0.1, 0.1, 0.2, 0.2, 0.9]],
+            "identificacion": {"modelo": {"etiquetas": ["puma", "tigrillo"], "puntajes": [0.8, 0.1]}}}
+    return {**rec(folder, f"v{i}.mp4"), "roi_detection": dict(crop), "animales": [crop], "conteo": {"individuos_modelo": 1}, **kw}
+
+
+def _hand(a):
+    return {**a, "origen": "revision_humana", "recorte": "seleccion_manual", "revisor": "Ana", "roi_filepath": a["roi_filepath"].replace("a1", "a2"),
+            "animal_id": 2, "identificacion": {}}
+
+
+@pytest.fixture()
+def full(camp):
+    recs = [_full(camp.parent, i) for i in range(5)]
+    recs[0]["animales"].append(_hand(recs[0]["animales"][0]))            # a mano y todavia sin especie
+    recs[1]["animales_eliminados"] = [{**_hand(recs[1]["animales"][0]), "origen": "x", "recorte": "", "eliminado": {"revisor": "Ana"}}]
+    D.update(camp, lambda r: r.__setitem__(slice(None), recs))
+    D.mirror(camp)
+    return camp
+
+
+@pytest.mark.parametrize("change,why", [
+    (lambda r: r[0]["animales"].pop(), "una persona revisó en 1 archivo y quita 1 animal"),
+    (lambda r: r[0]["animales"][1].update(megadetector_bbox=[0, 0, 1, 1]), "una persona revisó en 1 archivo"),
+    (lambda r: r[0]["animales"][1].update(frame_number=50), "una persona revisó en 1 archivo"),
+    (lambda r: r[1].pop("animales_eliminados"), "una persona revisó en 1 archivo"),
+    (lambda r: [x.pop(k) for x in r[2:] for k in ("animales", "roi_detection", "conteo")], "quita 3 animales detectados"),
+    (lambda r: [x.update(animales=[]) for x in r[2:]], "borra datos de 3 archivos"),
+    (lambda r: r[2]["animales"][0].pop("megadetector_bbox"), "borra datos de 1 archivo"),
+    (lambda r: r[2]["animales"][0].update(trayectoria=[]), "borra datos de 1 archivo"),
+    (lambda r: r[2]["animales"][0].update(identificacion={}), "borra datos de 1 archivo"),
+    (lambda r: r[2]["animales"][0]["identificacion"].update(modelo={}), "borra datos de 1 archivo"),
+    (lambda r: r[2].update(conteo={}), "borra datos de 1 archivo"),
+    *[(lambda r, k=k, v=v: r[2].update({k: v}), "de otro tipo") for k, v in (("animales", False), ("animales", ""), ("animales", {}), ("roi_detection", False),
+                                                                            ("roi_detection", []), ("conteo", 0), ("animales_eliminados", False))],
+    (lambda r: r[2]["animales"][0].update(identificacion=False), "de otro tipo"),
+])
+def test_another_program_cannot_take_anything_away(full, change, why):
+    before = D.load(full)
+    other = json.loads(full.read_text(encoding="utf-8"))
+    change(other)
+    full.write_text(json.dumps(other), encoding="utf-8")
+    assert D.load(full) == before
+    told = D.notices(full)
+    assert len(told) == 1 and why in told[0]["texto"] and (full.parent / told[0]["archivo"]).is_file()
+
+
+def test_another_program_can_still_add(full):
+    other = json.loads(full.read_text(encoding="utf-8"))
+    for r in other:
+        r["video_filepath"] = r["video_filepath"].replace("\\", "/")      # misma ruta, escrita distinto
+        r["animales"][0]["identificacion"] = {"modelo": {"etiquetas": ["ocelote"]}, "revision": {"etiqueta": "ocelote", "revisor": "Luis"}}
+        r["animales"][-1]["nota"] = "campo nuevo"
+    other.append(_full(full.parent, 9))
+    full.write_text(json.dumps(other), encoding="utf-8")
+    for r in other:
+        r["video_filepath"] = r["video_filepath"].replace("/", "\\")
+    assert D.load(full) == other and D.notices(full) == []
+
+
+def test_an_old_campaign_written_with_the_other_slash_can_be_saved(camp):
+    camp.write_text(camp.read_text(encoding="utf-8").replace(json.dumps(str(camp.parent))[1:-1] + "\\\\", camp.parent.as_posix() + "/"), encoding="utf-8")
+    assert camp.parent.as_posix() in camp.read_text(encoding="utf-8")
+    D.update(camp, lambda r: r[0].update(n="x"))
+    assert len(D.load(camp)) == 5 and D.load(camp)[0]["n"] == "x"

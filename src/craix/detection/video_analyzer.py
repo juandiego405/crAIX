@@ -30,6 +30,7 @@ import numpy as np
 from PIL import Image
 
 from ..logging_setup import get_logger
+from ..pipeline.rendimiento import Performance
 from .drawing import draw_boxes
 from .megadetector import ANIMAL, Detector
 from .tracking import Track, Tracker, dedupe, max_simultaneous
@@ -74,35 +75,40 @@ class VideoAnalysis:
     incomplete: bool = False        # el archivo se corto antes de su final: no ver animales ahi no significa que no haya
 
 
-def _reader(cap, frames: queue.Queue, stop: threading.Event, skip_rate: list[int], max_queue: int, read: list[int]) -> None:
+def _reader(cap, frames: queue.Queue, stop: threading.Event, skip_rate: list[int], max_queue: int, read: list[int], perf: Performance) -> None:
     """
     Lee frames en segundo plano y conserva el numero real de cada frame.
     Los frames que se saltan solo se avanzan con grab() (sin convertirlos a imagen), y la conversion
     a RGB/PIL se hace aqui, en paralelo con la inferencia, igual que en la version original.
     """
-    counter = 0
+    counter, spent = 0, 0.0                              # solo lo que cuesta leer, no lo que espera a que haya campo
     while not stop.is_set():
         if frames.qsize() >= max_queue:
             time.sleep(0.005)
             continue
+        t0 = time.perf_counter()
         if not cap.grab():
             break
         counter += 1
         read[0] = counter
         if counter % skip_rate[0] != 0:
+            spent += time.perf_counter() - t0
             continue
         ok, frame = cap.retrieve()
         if not ok:
             read[0] = counter - 1
             break
         rgb = Image.fromarray(cv2.cvtColor(frame, cv2.COLOR_BGR2RGB))
+        perf.add("lectura", t0 - spent)
+        spent = 0.0
         frames.put((frame, rgb, counter))
     stop.set()
 
 
 class VideoAnalyzer:
-    def __init__(self, detector: Detector, video_cfg: dict):
+    def __init__(self, detector: Detector, video_cfg: dict, perf: Performance | None = None):
         self.detector = detector
+        self.perf = perf or Performance()
         self.initial_skip = int(video_cfg["initial_skip_rate"])
         self.max_skip = int(video_cfg["max_skip_rate"])
         self.frames_to_increase = int(video_cfg["frames_to_increase_skip"])
@@ -142,9 +148,13 @@ class VideoAnalyzer:
         confirmed_at = -1
 
         read, to_the_end = [0], False
+        perf = self.perf
+        # La cola no se achica para ahorrar memoria: cuantos cuadros van por adelantado decide cuales se analizan despues de cambiar el
+        # salto, y con ella el conteo (con 4 en vez de 16, un video real paso de 5 animales a 4).
+        perf.queue = self.queue_size
         frames: queue.Queue = queue.Queue(maxsize=self.queue_size)
         stop = threading.Event()
-        reader = threading.Thread(target=_reader, args=(cap, frames, stop, skip_rate, self.queue_size, read), daemon=True)
+        reader = threading.Thread(target=_reader, args=(cap, frames, stop, skip_rate, self.queue_size, read, perf), daemon=True)
         reader.start()
 
         try:
@@ -152,10 +162,13 @@ class VideoAnalyzer:
                 if cancel is not None and cancel.is_set():
                     result.cancelled = True
                     break
+                perf.seen(frames.qsize())
+                t0 = time.perf_counter()
                 try:
                     frame, rgb, frame_no = frames.get(timeout=1)
                 except queue.Empty:
                     continue
+                t0 = perf.add("espera", t0)
 
                 if (not self.count_individuals and confirmed_at != -1
                         and frame_no > confirmed_at + grace_frames):
@@ -163,8 +176,10 @@ class VideoAnalyzer:
 
                 if faint is None:
                     det = self.detector.detect(rgb, video_path.name)
+                    t0 = perf.add("modelo", t0)
                 else:
                     low = self.detector.detect(rgb, video_path.name, threshold=min(faint, self.detector.threshold))
+                    t0 = perf.add("modelo", t0)
                     det = low.split(self.detector.threshold)
                     weak.update(dedupe(low.animals(), self.dedupe_containment), frame_no)
                     result.faint_person = max([result.faint_person] + [d["conf"] for d in low.people()])
@@ -216,6 +231,7 @@ class VideoAnalyzer:
                         skip_rate[0] = min(skip_rate[0] + 1, self.max_skip)
                         empty_streak = 0
 
+                perf.add("seguimiento", t0)
                 if on_frame is not None:
                     on_frame(frame, shown, frame_no, result.total_frames)
 

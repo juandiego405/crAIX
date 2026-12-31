@@ -122,6 +122,49 @@ async function showEnv() {
   else if (st === "sin_cargar" && !info.model_loaded) setTimeout(showEnv, 3000);
 }
 
+// ---------------------------------------------------------------- estado del sistema
+let sysReport = null;
+async function runDiagnosis() {
+  const row = (cls, mark, name, text) => {
+    const li = document.createElement("li"); li.className = cls;
+    [["i", mark], ["span", name], ["span", text]].forEach(([t, v]) => { const x = document.createElement(t); x.textContent = v; li.append(x); });
+    return li;
+  };
+  $("sysRun").disabled = $("sysSave").disabled = true;
+  $("sysInfo").textContent = "Revisando cada parte de crAIX en este equipo…"; $("sysList").replaceChildren();
+  try {
+    const r = sysReport = await api("/api/diagnostico", { method: "POST" });
+    const bad = r.pruebas.filter((p) => p.estado === "error").length;
+    $("sysInfo").textContent = `crAIX ${r.etiqueta} · ${bad ? `${bad} ${bad === 1 ? "parte no funciona" : "partes no funcionan"}` : "el procesamiento funciona en este equipo"}`;
+    $("sysList").append(...r.pruebas.map((p) => row(p.estado, { ok: "✓", aviso: "!", error: "✕" }[p.estado], p.nombre, p.detalle)));
+    if (r.internet !== null) $("sysList").append(row("", r.internet ? "✓" : "○", "Internet", (r.internet ? "conectado" : "sin conexión") + " (solo lo usan el chat con IA y las capas de mapa externas)"));
+    $("sysSave").disabled = false;
+  } catch (e) { $("sysInfo").textContent = "No se pudo revisar: " + e.message; }
+  $("sysRun").disabled = false;
+}
+function openDiagnosis() { $("sysDialog").showModal(); runDiagnosis(); }
+$("env").addEventListener("click", openDiagnosis);
+$("env").addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openDiagnosis(); } });
+$("sysRun").addEventListener("click", runDiagnosis);
+$("sysClose").addEventListener("click", () => $("sysDialog").close());
+$("sysSave").addEventListener("click", () => {
+  const r = sysReport, a = document.createElement("a"), pk = r.compilacion.paquetes || {};
+  const text = [`crAIX ${r.etiqueta}`, new Date().toLocaleString("es-CO"), `Internet: ${r.internet ? "sí" : "no"}`, "",
+    ...r.pruebas.map((p) => `[${p.estado.toUpperCase()}] ${p.nombre}${p.detalle ? ": " + p.detalle : ""}`), "", ...Object.entries(pk).map(([k, v]) => `${k} ${v}`)].join("\r\n");
+  a.href = URL.createObjectURL(new Blob([text], { type: "text/plain;charset=utf-8" })); a.download = "estado_crAIX.txt"; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+});
+
+function renderPerformance(p) {
+  $("perfBox").hidden = !(p && p.archivos);
+  if ($("perfBox").hidden) return;
+  const n = (v) => String(v).replace(".", ","), gap = p.partes_ms["Entre cuadros de la vista"], late = p.partes_ms["Del modelo a la pantalla"];
+  $("perfBox").innerHTML = `<b>Rendimiento.</b> ${p.velocidad ? `Los videos se analizan a <b>${n(p.velocidad)}×</b> su duración · ` : ""}`
+    + `${n(p.cuadros_por_segundo)} cuadros analizados/s`
+    + (gap ? ` · vista en vivo ${n(p.vista_por_segundo)}/s, el 95 % de los cuadros sale antes de ${n(Math.round(gap.p95))} ms (retraso ${n(Math.round(late.p95))} ms)` : "")
+    + ` · memoria máxima ${n(p.ram_gb)} GB${p.vram_gb ? ` y ${n(p.vram_gb)} GB de la GPU` : ""}${p.limita ? `. Lo que marca el ritmo: ${p.limita}.` : "."}`;
+}
+
 // ---------------------------------------------------------------- abierto / cerrado
 // La pestaña avisa cada 20 s que sigue abierta: sin ventana de consola, crAIX se cierra solo cuando no
 // queda ninguna pestaña y no esta trabajando. Si el servidor ya no responde, se muestra un aviso claro.
@@ -197,8 +240,8 @@ async function scan(silent = false) {
   if (!folder) return;
   try {
     const r = await api("/api/scan", { method: "POST", body: { data_folder: folder } });
-    cameras = r.cameras; unread = r.ilegibles || []; if ((r.avisos || []).length > notices.length) toast("Hay avisos de esta campaña: véalos en Procesar.");
-    notices = r.avisos || [];
+    cameras = r.cameras; unread = r.ilegibles || []; if ((r.avisos || []).some((n) => !noticesTold.has(noticeKey(folder, n)))) toast("Hay avisos de esta campaña: véalos en Procesar.");
+    notices = r.avisos || []; notices.forEach((n) => noticesTold.add(noticeKey(folder, n)));
     renderCameras();
     refreshSteps();
     loadCampaign(folder);
@@ -312,6 +355,7 @@ function renderCameras() {
 
 // Lo que crAIX resolvió solo con los registros y conviene saber (otro programa los cambió, se cortó la luz).
 let notices = [];
+const noticesTold = new Set(), noticeKey = (folder, n) => [folder.toLowerCase(), n.fecha, n.texto, n.archivo].join("|");
 function renderNotices() {
   const box = $("noticeBox");
   box.hidden = !notices.length;
@@ -323,7 +367,7 @@ function renderNotices() {
     box.querySelector("ul").appendChild(li);
   });
   box.querySelector("button").onclick = async () => {
-    try { await api("/api/avisos/cerrar", { method: "POST", body: { data_folder: $("folderInput").value.trim() } }); notices = []; renderNotices(); }
+    try { notices = (await api("/api/avisos/cerrar", { method: "POST", body: { data_folder: $("folderInput").value.trim(), vistos: notices } })).avisos; renderNotices(); }
     catch (e) { toast(e.message, true); }
   };
 }
@@ -498,6 +542,7 @@ async function poll() {
 
 function renderJob(job) {
   lastJob = job;
+  renderPerformance(job.performance);
   const [label, cls] = STATUS_LABELS[job.status] || [job.status, ""];
   const badge = $("statusBadge");
   badge.textContent = isRunning(job.status) && job.title ? job.title : label;

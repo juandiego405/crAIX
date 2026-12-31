@@ -292,14 +292,14 @@ Vea [`docs/chat.md`](docs/chat.md).
 Para entregar crAIX a otra entidad (por ejemplo, para pruebas) sin entregar el código:
 
 1. En este equipo, con crAIX ya instalado (`instalar.bat`), haga doble clic en **`empaquetar.bat`**. Tarda entre 10 y 20
-   minutos. Se construye fuera de OneDrive, en `C:\Users\<usuario>\crAIX_entrega`, para que OneDrive no intente
+   minutos. Se construye fuera de OneDrive, en `C:\Users\<usuario>\crAIX_entrega_<versión>`, para que OneDrive no intente
    sincronizar varios GB mientras se escriben. Todo el detalle queda en `empaquetado.log` (en la carpeta del proyecto).
-2. Al final ejecuta `crAIX.exe --verificar` sobre el programa empaquetado. Si no pasa esa verificación, no lo
-   entregue.
+2. Se arma en `en_preparacion` y ahí mismo corre `crAIX.exe --verificar`, sin internet. Solo si pasa se convierte en la entrega:
+   si algo falla, la anterior queda intacta. Para otra carpeta de salida, defina antes `CRAIX_DIST`.
 3. Resultado:
-   - `crAIX_entrega\crAIX\`: el programa completo (`crAIX.exe`, `config\`, `models\` y `LEEME.txt`). Se puede entregar esa
+   - `crAIX_entrega_0.4.1\crAIX\`: el programa completo (`crAIX.exe`, `config\`, `models\` y `LEEME.txt`). Se puede entregar esa
      carpeta tal cual.
-   - `crAIX_entrega\instalador\`: si tiene **Inno Setup 6** instalado (gratuito), queda `crAIX_Setup_0.4.0.exe` más sus
+   - `crAIX_entrega_0.4.1\instalador\`: si tiene **Inno Setup 6** instalado (gratuito), queda `crAIX_Setup_0.4.1.exe` más sus
      archivos `.bin`. Hay que entregar todos los archivos de esa carpeta juntos. Instala sin permisos de
      administrador, crea el ícono en el Escritorio y en el menú Inicio, y aparece en «Agregar o quitar programas».
 

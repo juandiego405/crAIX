@@ -48,3 +48,28 @@ def test_chat_libraries_are_bundled():
     assert 'collect_submodules("anthropic")' in SPEC and '"win32cred"' in SPEC and '"win32crypt"' in SPEC and '"jwt"' in SPEC
     assert 'collect_submodules("websockets")' in SPEC and 'for package in ("winpty",' in SPEC
     assert 'copy_metadata("anthropic")' in SPEC and 'copy_metadata("mcp") +' in SPEC
+
+
+def test_packaging_never_deletes_the_project(tmp_path):
+    import os
+    import shutil
+    import subprocess
+    import pytest
+    if os.name != "nt":
+        pytest.skip("solo Windows")
+    keep = tmp_path / "crAIX" / "src" / "craix" / "x.py"                 # la «salida» es la carpeta del proyecto
+    keep.parent.mkdir(parents=True)
+    keep.write_text("codigo")
+    shutil.copy(ROOT / "empaquetar.bat", tmp_path / "crAIX")
+    r = subprocess.run(["cmd", "/c", str(tmp_path / "crAIX" / "empaquetar.bat")], env={**os.environ, "CRAIX_DIST": str(tmp_path)},
+                       stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=30)
+    assert r.returncode == 1 and "No se borra nada" in r.stdout and keep.exists()
+    assert BAT.index("No se borra nada") < BAT.index("rmdir") and "defined DIST" not in BAT
+    # la entrega anterior solo se quita cuando la nueva ya paso la verificacion
+    assert BAT.index("no paso la verificacion") < BAT.index('rmdir /s /q "%DIST%\\crAIX"') and 'rmdir /s /q "%DIST%"' not in BAT
+
+
+def test_the_version_is_the_same_everywhere():
+    import craix
+    for f in ("pyproject.toml", "packaging/crAIX_setup.iss", "packaging/LEEME.txt", "README.md"):
+        assert craix.__version__ in (ROOT / f).read_text(encoding="utf-8", errors="replace"), f

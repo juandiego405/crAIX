@@ -69,6 +69,8 @@ def main() -> int:
     exe = dist / "crAIX" / ("crAIX.exe" if sys.platform.startswith("win") else "crAIX")
     if result.get("ok") and exe.exists():
         (exe.parent / compilacion.FILE).write_text(json.dumps(built, ensure_ascii=False, indent=1), encoding="utf-8")
+        from importlib.metadata import distributions
+        (exe.parent / "dependencias.txt").write_text("\n".join(sorted({f"{d.metadata['Name']}=={d.version}" for d in distributions()}, key=str.lower)), encoding="utf-8")
         print(f"[OK] Ejecutable creado: {exe} ({built['version']}, {built['codigo']})")
         return 0
     print(f"[ERROR] No se creo {exe}. Revise {LOG}", file=sys.stderr)

@@ -27,6 +27,7 @@ from ..storage import detections_json
 from ..storage.folders import CameraFolder, FolderManager
 from ..storage.metadata import capture_timestamp
 from ..storage.roi import expanded_crop, save_roi
+from .rendimiento import Performance
 from .state import CameraProgress, JobState
 
 logger = get_logger(__name__)
@@ -54,7 +55,8 @@ class Stage1Runner:
         self.cancel = cancel
         self.show_preview = show_preview
         self.folders = FolderManager(settings)
-        self.video_analyzer = VideoAnalyzer(detector, settings.section("video"))
+        self.perf = Performance()
+        self.video_analyzer = VideoAnalyzer(detector, settings.section("video"), self.perf)
         # Lo que MegaDetector ve con poca confianza se anota en la misma pasada (posibles omitidos): sin inferencia extra.
         self.faint = float(settings.section("agente").get("umbral_reanalisis", 0.15))
         self._signals: dict[str, dict] = {}
@@ -76,7 +78,8 @@ class Stage1Runner:
         if not self.show_preview:
             return
         with self._preview_lock:
-            self._pending_preview = (frame, detections)
+            self.perf.dropped += self._pending_preview is not None        # el modelo va mas rapido que la pantalla: se ve el mas nuevo
+            self._pending_preview = (frame, detections, time.perf_counter())
         self._preview_event.set()
 
     def _preview_loop(self) -> None:
@@ -88,7 +91,8 @@ class Stage1Runner:
                 item, self._pending_preview = self._pending_preview, None
             if item is None:
                 continue
-            frame, detections = item
+            frame, detections, since = item
+            t0 = time.perf_counter()
             h, w = frame.shape[:2]
             if w > self._preview_width:  # reducir primero y dibujar despues: mucho mas barato
                 frame = cv2.resize(frame, (self._preview_width, int(h * self._preview_width / w)),
@@ -98,6 +102,8 @@ class Stage1Runner:
             jpeg = encode_preview(draw_boxes(frame, detections), self._preview_width, self._preview_quality)
             if jpeg:
                 self.state.set_frame(jpeg)
+                self.perf.add("vista", t0)
+                self.perf.shown(since)
 
     def _start_preview(self) -> None:
         self._preview_lock = threading.Lock()
@@ -116,7 +122,7 @@ class Stage1Runner:
             t.join(timeout=2)
         # Ultimo frame pendiente (por ejemplo, el mejor ROI del ultimo video).
         if self._pending_preview is not None:
-            frame, detections = self._pending_preview
+            frame, detections, _ = self._pending_preview
             jpeg = encode_preview(draw_boxes(frame.copy(), detections), self._preview_width, self._preview_quality)
             if jpeg:
                 self.state.set_frame(jpeg)
@@ -137,8 +143,11 @@ class Stage1Runner:
 
     def _finish(self, path: Path, kind: str, has_animals: bool, has_person: bool, animals: list[dict], count: dict) -> Path:
         """Mueve el archivo a su carpeta y, si tiene animales, guarda su registro en la misma operacion."""
-        return self.folders.move(path, kind, has_animals, has_person, log=self._json_path,
+        t0 = time.perf_counter()
+        new = self.folders.move(path, kind, has_animals, has_person, log=self._json_path,
                                  record=(lambda dest: self._media_record(kind, path, dest, animals, count)) if animals else None)
+        self.perf.add("guardar", t0)
+        return new
 
     def _unreadable(self, path: Path, reason: str, read: int = 0, total: int = 0) -> None:
         """Se queda donde esta y se anota aparte: un archivo que no se pudo ver no es un archivo sin animales."""
@@ -256,6 +265,7 @@ class Stage1Runner:
         t0 = time.time()
         analysis = self.video_analyzer.analyze(video, on_frame=on_frame, cancel=self.cancel, faint=self.faint)
         elapsed = max(time.time() - t0, 1e-6)
+        self.perf.file_done(analysis.frames_read / (analysis.fps or 30), elapsed)
         if analysis.cancelled:
             logger.info(f"Analisis cancelado en {video.name}; el archivo queda sin mover.")
             return
@@ -322,8 +332,11 @@ class Stage1Runner:
             self._count(cam, errors=1, images_done=1)
             return
 
+        t0 = time.perf_counter()
         low = self.detector.detect(Image.fromarray(cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)), image_path.name,
                                    threshold=min(self.faint, self.detector.threshold))
+        self.perf.add("modelo", t0)
+        self.perf.file_done()
         det = low.split(self.detector.threshold)
         self._push_preview(frame, det.detections, force=True)
         # una foto con animal y persona sigue siendo de fauna; las de solo personas van a su propia carpeta
@@ -385,6 +398,7 @@ class Stage1Runner:
             except Exception as exc:
                 self._count(cam, errors=1, **{done_key: 1})
                 logger.exception(f"Error procesando {item.name}: {exc}")
+            self.state.performance = self.perf.summary()
 
     # ------------------------------------------------------------------ principal
     def run(self, data_folder: Path, cameras: list[CameraFolder]) -> None:

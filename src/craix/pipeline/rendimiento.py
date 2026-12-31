@@ -1,0 +1,104 @@
+"""
+Cuanto tarda cada parte del procesamiento y que tan fluida va la vista en vivo. Medir no frena: es anotar un numero por cuadro.
+
+Queda en _craix_logs/rendimiento_*.json al terminar cada corrida, para comparar equipos y versiones con datos y no con impresiones.
+"""
+
+from __future__ import annotations
+
+import math
+import time
+
+_STEP = math.log(1.05)                                   # casillas de 5 %: un percentil sale con ese error, sin guardar cada valor
+
+
+class Times:
+    """Duraciones en segundos. Ocupa lo mismo con mil valores que con diez millones."""
+
+    def __init__(self):
+        self.n, self.total, self.top, self._bins = 0, 0.0, 0.0, {}
+
+    def add(self, seconds: float) -> None:
+        self.n += 1
+        self.total += seconds
+        self.top = max(self.top, seconds)
+        k = int(math.log(max(seconds, 1e-6) / 1e-6) / _STEP)
+        self._bins[k] = self._bins.get(k, 0) + 1
+
+    def percentile(self, p: float) -> float:
+        left = self.n * p / 100
+        for k, n in sorted(self._bins.copy().items()):
+            left -= n
+            if left <= 0:
+                return min(self.top, 1e-6 * math.exp((k + 0.5) * _STEP))
+        return self.top
+
+    def ms(self) -> dict:
+        return {"media": round(self.total / self.n * 1000, 2), "p95": round(self.percentile(95) * 1000, 2),
+                "p99": round(self.percentile(99) * 1000, 2), "maximo": round(self.top * 1000, 2), "veces": self.n} if self.n else {}
+
+
+# lo que se mide, en el orden en que ocurre
+PARTS = {"lectura": "Leer el video", "espera": "Esperar un cuadro", "modelo": "MegaDetector", "seguimiento": "Seguir y contar",
+         "vista": "Dibujar la vista en vivo", "retraso": "Del modelo a la pantalla", "entre_cuadros": "Entre cuadros de la vista", "guardar": "Guardar y mover"}
+
+
+class Performance:
+    def __init__(self):
+        self.times = {k: Times() for k in PARTS}
+        self.started = time.perf_counter()
+        self.files = self.dropped = self.queue_full = self.queue_seen = 0
+        self.video_s = self.analysis_s = self.ram = self.vram = 0.0
+        self.queue = 0
+        self._shown = 0.0
+        self._cuda(reset=True)
+
+    def add(self, part: str, since: float) -> float:
+        """Anota lo que paso desde `since` y devuelve la hora, para medir lo siguiente."""
+        now = time.perf_counter()
+        self.times[part].add(now - since)
+        return now
+
+    def seen(self, waiting: int) -> None:
+        self.queue_seen += 1
+        self.queue_full += waiting >= max(1, self.queue - 1)
+
+    def shown(self, since: float) -> None:
+        """Un cuadro quedo listo para la pantalla; `since`: cuando lo entrego el modelo."""
+        now = self.add("retraso", since)
+        if self._shown and now - self._shown < 2:        # mas es el cambio de archivo, no un salto de la imagen
+            self.times["entre_cuadros"].add(now - self._shown)
+        self._shown = now
+
+    def file_done(self, video_s: float = 0.0, analysis_s: float = 0.0) -> None:
+        import psutil
+        self.files += 1
+        self.video_s += video_s
+        self.analysis_s += analysis_s
+        self.ram = max(self.ram, psutil.Process().memory_info().rss / 1e9)
+        self.vram = max(self.vram, self._cuda())
+
+    @staticmethod
+    def _cuda(reset: bool = False) -> float:
+        try:
+            import torch
+            if not torch.cuda.is_available():
+                return 0.0
+            if reset:
+                torch.cuda.reset_peak_memory_stats()
+            return torch.cuda.max_memory_reserved() / 1e9
+        except Exception:                                # noqa: BLE001 - es informativo
+            return 0.0
+
+    def summary(self) -> dict:
+        t, elapsed = self.times, time.perf_counter() - self.started
+        fps = lambda x: round(x.n / x.total, 1) if x.total else 0.0                                                    # noqa: E731
+        busy = t["modelo"].total + t["seguimiento"].total + t["espera"].total
+        slow = "" if busy < 1 else "la lectura del video" if t["espera"].total > 0.25 * busy else "MegaDetector (la GPU o el procesador)"
+        return {"archivos": self.files, "duracion_videos_s": round(self.video_s, 1), "tiempo_s": round(elapsed, 1),
+                "velocidad": round(self.video_s / self.analysis_s, 2) if self.analysis_s else 0.0,
+                "cuadros_por_segundo": round(t["modelo"].n / busy, 1) if busy else 0.0, "vista_por_segundo": fps(t["entre_cuadros"]),
+                "cuadros_no_mostrados": self.dropped, "cola": self.queue,
+                "cola_llena_pct": round(100 * self.queue_full / self.queue_seen) if self.queue_seen else 0,
+                "ram_gb": round(self.ram, 2), "vram_gb": round(self.vram, 2), "limita": slow,
+                "partes_ms": {PARTS[k]: v.ms() for k, v in t.items() if v.n}}

@@ -178,11 +178,11 @@ def save_value(settings: Settings, section: str, key: str, value: Any) -> None:
     lines = text.splitlines()
     out, in_sec, done = [], False, False
     for i, line in enumerate(lines):
-        if re.match(r"^[A-Za-z_]+:\s*(#.*)?$", line):
+        if top := re.match(r"^([A-Za-z_]+):\s*(.*)$", line):       # cualquier clave sin sangria termina la seccion anterior
             if in_sec and not done:
                 out.append(f"  {key}: {value}")
                 done = True
-            in_sec = line.split(":")[0] == section
+            in_sec = top[1] == section and (not top[2] or top[2].startswith("#"))
         elif in_sec and not done and re.match(rf"^\s+{re.escape(key)}:", line):
             m = re.match(rf"^(\s+{re.escape(key)}:\s*)([^#]*?)(\s*#.*)?$", line)
             note = (m.group(3) or "").strip()          # con el valor vacio, el espacio antes de «#» queda en group(1)

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import logging
 import threading
 import time
@@ -38,7 +39,8 @@ class JobManager:
             if self._detector is None:
                 det_cfg = self.settings.section("detector")
                 self._detector = Detector(self.settings.model_path, float(det_cfg["confidence_threshold"]),
-                                          bool(det_cfg["force_cpu"]), bool(det_cfg.get("fp16", True)))
+                                          bool(det_cfg["force_cpu"]), bool(det_cfg.get("fp16", True)),
+                                          self.settings.raw.get("modelos_autorizados") or ())
             return self._detector
 
     def preload(self) -> None:
@@ -54,7 +56,8 @@ class JobManager:
                 if self._detector is None:
                     det_cfg = self.settings.section("detector")
                     self._detector = Detector(self.settings.model_path, float(det_cfg["confidence_threshold"]),
-                                              bool(det_cfg["force_cpu"]), bool(det_cfg.get("fp16", True)))
+                                              bool(det_cfg["force_cpu"]), bool(det_cfg.get("fp16", True)),
+                                          self.settings.raw.get("modelos_autorizados") or ())
                 self._detector.detect(Image.fromarray(np.zeros((640, 640, 3), dtype=np.uint8)), "precarga")
             self.preload_state = "listo"
         except Exception as exc:
@@ -151,6 +154,10 @@ class JobManager:
                     human_time.record_run(folder, "Etapa 1 · MegaDetector", job.started_at, job.finished_at,
                                           t["videos_done"] + t["images_done"], [c.name for c in selected], job.status,
                                           getattr(job, "device", "") or "")
+                    if job.performance:
+                        from .. import compilacion
+                        (log_dir / f"rendimiento_{time.strftime('%Y%m%d_%H%M%S')}_{job.job_id}.json").write_text(json.dumps(
+                            {"crAIX": compilacion.label(), "equipo": job.device, **job.performance}, ensure_ascii=False, indent=1), encoding="utf-8")
                 except Exception as exc:          # nunca debe impedir cerrar el registro de la corrida
                     logger.warning(f"No se pudo registrar el tiempo de la corrida: {exc}")
                 finally:

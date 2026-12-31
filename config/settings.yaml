@@ -27,7 +27,7 @@ video:
   frames_to_increase_skip: 3    # Frames vacios seguidos antes de aumentar el salto
   detections_to_confirm: 2      # Detecciones de animal para confirmar el video
   grace_period_seconds: 3       # Tiempo extra para buscar el mejor ROI tras confirmar (solo si count_individuals es false)
-  queue_size: 16
+  queue_size: 16                # Cuadros que se leen por adelantado. Cambiarlo cambia que cuadros se analizan, y puede cambiar el conteo
   # Conteo de individuos: recorre el video completo, sigue a cada animal y guarda un recorte por animal.
   count_individuals: true
   track_max_gap_seconds: 1.5    # Tiempo maximo que un animal puede "desaparecer" y seguir siendo el mismo

@@ -42,11 +42,13 @@ def collect(root: Path) -> dict:
     """Lo que se guarda al empaquetar."""
     from importlib.metadata import PackageNotFoundError, version
     packages = {}
-    for name in ("torch", "torchvision", "megadetector", "opencv-python", "fastapi", "faster-whisper"):
+    for name in ("torch", "torchvision", "megadetector", "numpy", "pyproj", "fastapi", "faster-whisper"):
         try:
             packages[name] = version(name)
         except PackageNotFoundError:
             pass
+    import cv2                                           # hay tres paquetes que instalan cv2: cuenta el que de verdad se usa
+    packages["opencv (en uso)"] = cv2.__version__
     return {"version": __version__, "codigo": _git(root, "rev-parse", "--short", "HEAD"),
             "sin_guardar": bool(_git(root, "status", "--porcelain", "--", "src", "packaging")), "huella": fingerprint(root),
             "fecha": dt.datetime.now().isoformat(timespec="minutes"), "python": sys.version.split()[0], "paquetes": packages}

@@ -28,37 +28,24 @@ from .logging_setup import get_logger, setup_console_logging
 
 def _verify(settings) -> int:
     """
-    Prueba de instalacion (crAIX.exe --verificar; empaquetar.bat la corre antes de entregar). Revisa cada pieza que
-    el empaquetado tiene que llevar, para que una que falte se descubra aqui y no en el PC de otra persona.
-    Devuelve 0 si todo lo obligatorio funciona.
+    Prueba de instalacion (crAIX.exe --verificar; empaquetar.bat la corre antes de entregar), sin internet: lo que intente salir se
+    anota. Devuelve 0 si todo lo obligatorio funciona.
     """
-    from pathlib import Path
-
     import numpy as np
     from PIL import Image
 
+    from . import diagnostico
     from .paths import project_root, resolve
 
-    errors = 0
-
-    def check(name: str, fn, required: bool = True) -> None:
-        nonlocal errors
-        try:
-            detail = fn()
-            print(f"[OK] {name}" + (f": {detail}" if detail else ""))
-        except Exception as exc:  # noqa: BLE001 - se informa cualquier fallo
-            print(f"[{'ERROR' if required else 'AVISO'}] {name}: {type(exc).__name__}: {exc}")
-            if required:
-                errors += 1
-
-    def detector():
+    def detector(_):
         from .detection.megadetector import Detector
         det_cfg = settings.section("detector")
-        d = Detector(settings.model_path, float(det_cfg["confidence_threshold"]), bool(det_cfg["force_cpu"]), half=bool(det_cfg.get("fp16")))
+        d = Detector(settings.model_path, float(det_cfg["confidence_threshold"]), bool(det_cfg["force_cpu"]), half=bool(det_cfg.get("fp16")),
+                     allowed=settings.raw.get("modelos_autorizados") or ())
         d.detect(Image.fromarray(np.zeros((720, 1280, 3), dtype=np.uint8)), "verificacion")
         return f"funciona en {d.device_name}"
 
-    def species():
+    def species(_):
         from .pipeline.stage3 import SpeciesEngine
         from .species.classifier import IMG_SIZE
         eng = SpeciesEngine(settings)
@@ -66,57 +53,17 @@ def _verify(settings) -> int:
         clf.predict([np.zeros((IMG_SIZE, IMG_SIZE, 3), dtype=np.float32)])
         return f"{eng.taxonomy().info.get('version', '')} en {clf.device_name}"
 
-    def interface():
-        from .api import server
-        static = Path(server.__file__).with_name("static")
-        missing = [f for f in ("index.html", "app.js", "styles.css", "dark.css") if not (static / f).exists()]
-        if missing:
-            raise FileNotFoundError("faltan " + ", ".join(missing))
-        return None
-
-    def folder_picker():
-        import tkinter  # noqa: F401  «Examinar» abre el selector de carpetas de Windows con tkinter
-        from tkinter import filedialog  # noqa: F401
-        return None
-
-    def analytics():
-        from .ecology import catalogs, geo
-        from .ecology.timeutil import valid_tz
-        n = len(catalogs.divipola()["municipios"])
-        if not n:
-            raise FileNotFoundError("no se encontraron los municipios (DIVIPOLA)")
-        if not valid_tz("America/Bogota"):
-            raise RuntimeError("no se encontro la zona horaria America/Bogota (paquete tzdata)")
-        x, y = geo.to_projected(6.25, -75.56, 9377)      # Medellin en el origen nacional (PROJ)
-        if not (4_000_000 < x < 6_000_000):
-            raise RuntimeError(f"transformacion de coordenadas incorrecta ({x:.0f}, {y:.0f})")
-        return f"{n} municipios, zonas horarias y coordenadas"
-
-    def videos():
-        import imageio_ffmpeg
-        exe = Path(imageio_ffmpeg.get_ffmpeg_exe())
-        if not exe.exists():
-            raise FileNotFoundError(str(exe))
-        return "videos con recuadros en H.264 con audio"
-
-    def templates():
-        from .ecology.export import _templates_dir as sib_dir
-        folder = sib_dir()
-        n = len(list(folder.glob("*.xlsx"))) if folder.exists() else 0
-        if not n:
-            raise FileNotFoundError("no hay plantilla SiB cargada; se puede cargar desde Analitica")
-        return f"{n} plantilla(s) SiB"
-
     print(f"crAIX {compilacion.label()} · carpeta {project_root()}")
-    check("MegaDetector", detector)
-    check("SpeciesNet", species)
-    check("Interfaz", interface)
-    check("Selector de carpetas", folder_picker)
-    check("Analitica", analytics)
-    check("Exportar videos con recuadros", videos, required=False)
-    check("Plantilla SiB", templates, required=False)
+    tried: list[str] = []
+    with diagnostico.no_internet(tried):
+        results = diagnostico.run(settings, [("MegaDetector", detector), ("SpeciesNet", species)])
+    results.append({"nombre": "Sin internet", "estado": "aviso" if tried else "ok",
+                    "detalle": "se intentó conectar a " + ", ".join(sorted(set(tried))) if tried else "ninguna prueba lo necesitó"})
+    for r in results:
+        print(f"[{r['estado'].upper()}] {r['nombre']}" + (f": {r['detalle']}" if r["detalle"] else ""))
     if not resolve("config/settings.yaml").exists():
         print("[AVISO] No hay config/settings.yaml: se usan los valores por defecto.")
+    errors = sum(r["estado"] == "error" for r in results)
     print(f"[OK] crAIX {__version__} listo." if not errors else f"[ERROR] crAIX {__version__}: {errors} prueba(s) fallaron.")
     return 1 if errors else 0
 

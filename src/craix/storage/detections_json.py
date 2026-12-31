@@ -30,6 +30,7 @@ except ImportError:                                      # sin el paquete funcio
     orjson = None
 
 from ..logging_setup import get_logger
+from .importacion import lost
 
 logger = get_logger(__name__)
 
@@ -125,41 +126,11 @@ def swap(tmp: Path, path: Path) -> None:
     tmp.replace(path)
 
 
-def _valid(r) -> bool:
-    return (isinstance(r, dict) and isinstance(r.get("video_filepath"), str) and bool(r["video_filepath"].strip())
-            and isinstance(r.get("roi_detection") or {}, dict)
-            and isinstance(r.get("animales") or [], list) and all(isinstance(a, dict) for a in r.get("animales") or []))
-
-
-def _reviews(r: dict, folder: Path) -> dict:
-    """Lo que verifico una persona en ese registro: la especie de cada recorte y el conteo."""
-    out = {_norm(_rel(folder, a.get("roi_filepath") or "")): rev for a in r.get("animales") or [r.get("roi_detection") or {}]
-           if isinstance(a.get("identificacion"), dict) and (rev := a["identificacion"].get("revision"))}
-    count = r.get("conteo") if isinstance(r.get("conteo"), dict) else {}
-    return out | ({"conteo": count["individuos_revisado"]} if count.get("individuos_revisado") is not None else {})
-
-
-def _lost(mine: list[dict], other: list[dict], folder: Path) -> str:
-    """Que se perderia al cambiar los registros de la campaña por los de otro archivo. Vacio: nada."""
-    key = lambda r: _norm(_rel(folder, r.get("video_filepath") or ""))                                                # noqa: E731
-    have, new = {key(r): r for r in mine}, {key(r): r for r in other}
-    gone = sum(k not in new for k in have)
-    if gone:
-        return f"le faltan {gone} de los {len(have)} archivos de la campaña"
-    if len(other) - len(new) > len(mine) - len(have):
-        return "tiene archivos repetidos"
-    changed = 0
-    for k, r in have.items():
-        theirs = _reviews(new[k], folder)
-        changed += any(theirs.get(c) != v for c, v in _reviews(r, folder).items())
-    return f"borra o cambia lo que una persona revisó en {changed} archivos" if changed else ""
-
-
 def _read_json(path: Path) -> tuple[list[dict], bytes]:
     raw = path.read_bytes()
     raw = raw.removeprefix(b"\xef\xbb\xbf")
     data = json.loads(raw)                               # no orjson: aqui puede venir NaN de otro programa
-    if not isinstance(data, list) or not all(_valid(r) for r in data):
+    if not isinstance(data, list) or not all(isinstance(r, dict) and isinstance(r.get("video_filepath") or "", str) for r in data):
         raise ValueError("no tiene la estructura de los registros de crAIX")
     fixed = _moved(raw, data, path.parent)
     return (data if fixed is raw else json.loads(fixed)), raw
@@ -229,14 +200,15 @@ def _import(con, path: Path, first: bool) -> None:
     """Pasa el JSON a la base. Antes guarda una copia de lo que hubiera, y despues comprueba que quedo lo mismo."""
     records, raw = _read_json(path)
     rows = [] if first else _rows(con, path)
-    if why := _lost(rows, records, path.parent):
+    if not first and (why := lost(rows, records, path.parent)):
         raise ValueError(why)
     if first and records:
         _backup(path, "video_detections_original").with_suffix(".json").write_bytes(raw)
     elif not first and rows != records:
         _backup(path, "video_detections_anterior").with_suffix(".json").write_bytes(_lines(rows))
     _write(con, path, records)
-    if _rows(con, path) != json.loads(json.dumps(records)):
+    inside = _pattern(path.parent)                       # sus rutas pueden venir con «/»: aqui quedan todas igual
+    if _rows(con, path) != _loads(_unpack(_pack(_dumps(records), inside), path.parent)):
         raise ValueError("Los registros no quedaron iguales al pasarlos a la base de datos.")
     _touch(con)
     _state(con, "copia", _state(con, "cambio"))
@@ -281,9 +253,13 @@ def notices(path: Path) -> list[dict]:
         return []
 
 
-def clear_notices(path: Path) -> None:
-    if database(path).exists():
-        _run(path, lambda con: _state(con, "avisos", "[]"))
+def clear_notices(path: Path, seen: list[dict]) -> list[dict]:
+    """Quita los que la persona vio en pantalla. Devuelve los que quedan: pudo llegar otro mientras los leia."""
+    def fn(con):
+        left = [n for n in json.loads(_state(con, "avisos") or "[]") if n not in seen]
+        _state(con, "avisos", json.dumps(left, ensure_ascii=False))
+        return left
+    return _run(path, fn) if database(path).exists() else []
 
 
 def _aside(path: Path) -> Path:
@@ -547,7 +523,7 @@ def recover(path: Path) -> list[str]:
         return []
 
     def fn(con):
-        back, lost = [], []
+        back, lost, told = [], [], json.loads(_state(con, "perdidos") or "[]")
         for key, target, recorded in con.execute("SELECT origen, destino, con_registro FROM traslados").fetchall():
             src, dest = path.parent / key, path.parent / target
             if src.is_file():
@@ -561,11 +537,13 @@ def recover(path: Path) -> list[str]:
                 con.execute("DELETE FROM traslados WHERE origen = ?", (key,))        # llego, o despues se paso a otra carpeta
             else:                                        # no esta en ninguna parte (disco o nube sin conectar): no se borra su registro
                 lost.append(key)
-                text = f"No se encuentra {key}: se estaba moviendo cuando se cortó el procesamiento. Su registro se conserva; conecte el disco o la nube donde estaba."
-                if not any(n["texto"] == text for n in json.loads(_state(con, "avisos") or "[]")):
-                    _notice(con, text)
+                if key not in told:                      # una sola vez, aunque la persona ya haya cerrado el aviso
+                    _notice(con, f"No se encuentra {key}: se estaba moviendo cuando se cortó el procesamiento. Su registro se conserva; "
+                                 "conecte el disco o la nube donde estaba.")
                 continue
             back.append(key)
+        if lost != told:
+            _state(con, "perdidos", json.dumps(lost, ensure_ascii=False))
         return back, lost
     back, lost = _run(path, fn)
     if lost:

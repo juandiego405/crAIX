@@ -46,6 +46,7 @@ class JobState:
     finished_at: float | None = None
     last_roi: str | None = None
     outputs: dict = field(default_factory=dict)
+    performance: dict = field(default_factory=dict)     # ver rendimiento.py; se actualiza al terminar cada archivo
     _lock: threading.Lock = field(default_factory=threading.Lock, repr=False)
     _logs: deque = field(default_factory=lambda: deque(maxlen=400), repr=False)
     _log_seq: int = 0
@@ -111,5 +112,6 @@ class JobState:
             "eta_s": round(eta, 1) if eta is not None else None,
             "last_roi": self.last_roi,
             "outputs": self.outputs,
+            "performance": self.performance,
             "logs": self.logs_since(log_since),
         }

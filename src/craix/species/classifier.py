@@ -15,7 +15,7 @@ import numpy as np
 from PIL import Image
 
 from ..logging_setup import get_logger
-from ..modelos import check
+from ..modelos import check, companions
 
 logger = get_logger(__name__)
 
@@ -24,7 +24,7 @@ EMBEDDING = "SpeciesNet/efficientnetv2-m/avg_pool/Mean_Squeeze__3825"       # 12
 
 
 class SpeciesClassifier:
-    def __init__(self, model_dir: Path, info: dict, force_cpu: bool = False):
+    def __init__(self, model_dir: Path, info: dict, force_cpu: bool = False, allowed=()):
         import torch
         try:
             import onnx2torch  # noqa: F401  el modelo guardado usa sus capas: debe estar importado para cargarlo
@@ -36,7 +36,7 @@ class SpeciesClassifier:
         self.device = "cuda" if torch.cuda.is_available() and not force_cpu else "cpu"
         self.device_name = (f"GPU: {torch.cuda.get_device_name(0)}" if self.device == "cuda" else "CPU")
         t0 = time.time()
-        check(Path(model_dir) / info["classifier"])          # weights_only=False ejecuta lo que traiga el archivo
+        check(Path(model_dir) / info["classifier"], allowed)          # weights_only=False ejecuta lo que traiga el archivo
         self.model = torch.load(Path(model_dir) / info["classifier"], map_location=self.device,
                                 weights_only=False)
         self.model.eval()
@@ -44,6 +44,8 @@ class SpeciesClassifier:
             p.requires_grad = False
         lines = (Path(model_dir) / info["classifier_labels"]).read_text(encoding="utf-8").splitlines()
         self.labels = [ln.strip() for ln in lines if ln.strip()]
+        if changed := companions(Path(model_dir), info):
+            logger.warning(f"SpeciesNet usa archivos distintos de los originales: {', '.join(changed)}.")
         logger.info(f"SpeciesNet {info.get('version', '')} cargado en {self.device_name} ({time.time() - t0:.1f} s).")
 
     @staticmethod
@@ -77,6 +79,8 @@ class SpeciesClassifier:
         finally:
             if hook:
                 hook.remove()
+        if probs.shape[-1] != len(self.labels):          # corridas una fila, todas las especies saldrian con otro nombre
+            raise RuntimeError(f"Las etiquetas de SpeciesNet no son las de este modelo: {len(self.labels)} nombres para {probs.shape[-1]} especies.")
         scores, idx = torch.topk(probs, k=5, dim=-1)
         return ([([self.labels[i] for i in row_i], [round(float(s), 6) for s in row_s])
                  for row_s, row_i in zip(scores.numpy(), idx.numpy())], seen[0] if seen else None)

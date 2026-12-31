@@ -5,7 +5,11 @@ torch==2.8.0+cu128
 torchvision==0.23.0+cu128
 
 megadetector==10.0.8
+# Tres paquetes instalan la misma carpeta cv2 (MegaDetector pide uno, albumentations otro): los tres en la misma version, para que no
+# dependa de cual se instale de ultimo.
 opencv-contrib-python==4.9.0.80
+opencv-python==4.9.0.80
+opencv-python-headless==4.9.0.80
 numpy==1.26.4
 Pillow==11.3.0
 pymediainfo

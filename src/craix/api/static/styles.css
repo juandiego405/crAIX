@@ -318,6 +318,15 @@ dialog.detail::backdrop { background: rgba(8, 30, 35, .55); }
 .detail-head .btn:hover { background: rgba(255, 255, 255, .1); }
 .detail-body { padding: 16px 18px; overflow: auto; display: flex; flex-direction: column; gap: 14px; }
 .detail-body .done-box { margin: 0; }
+.env[role="button"] { cursor: pointer; }
+.sys-dlg { width: min(640px, 94vw); }
+.sys-list { list-style: none; margin: 0; padding: 0; }
+.sys-list li { display: grid; grid-template-columns: 20px minmax(150px, 230px) 1fr; gap: 8px; padding: 7px 0; border-bottom: 1px solid var(--line); font-size: 13.5px; }
+.sys-list li span:last-child { color: var(--muted); overflow-wrap: anywhere; }
+.sys-list .ok i { color: #2f8f5b; } .sys-list .aviso i { color: #b7791f; } .sys-list .error i { color: #c0392b; }
+.sys-list i { font-style: normal; font-weight: 700; }
+.perf { font-size: 13px; color: var(--muted); line-height: 1.6; }
+.perf b { color: var(--ink, inherit); }
 .detail-body .bottom { grid-template-columns: 260px 1fr; }
 
 /* ---------- revision: misma pantalla fija ---------- */

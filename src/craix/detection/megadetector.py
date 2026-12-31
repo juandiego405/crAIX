@@ -53,7 +53,7 @@ class FrameResult:
 class Detector:
     """Carga MegaDetector una sola vez y lo reutiliza durante toda la sesion (un frame a la vez)."""
 
-    def __init__(self, model_path: Path, confidence_threshold: float = 0.5, force_cpu: bool = False, half: bool = False):
+    def __init__(self, model_path: Path, confidence_threshold: float = 0.5, force_cpu: bool = False, half: bool = False, allowed=()):
         if not Path(model_path).exists():
             raise FileNotFoundError(
                 f"No se encontro el modelo en {model_path}. Copie md_v5a.0.0.pt en la carpeta models/."
@@ -71,7 +71,7 @@ class Detector:
             self.device_name = f"GPU: {torch.cuda.get_device_name(0)}"
 
         logger.info(f"Cargando MegaDetector ({self.model_path.name}) en {self.device_name}...")
-        check(self.model_path)
+        check(self.model_path, allowed)
         self.model = load_detector(str(self.model_path), force_cpu=force_cpu)
         self.half = bool(half) and str(getattr(self.model, "device", "")).startswith("cuda") and self._half_works()
         logger.info(f"Modelo cargado. Dispositivo de inferencia: {getattr(self.model, 'device', '?')}{' (FP16)' if self.half else ''}")

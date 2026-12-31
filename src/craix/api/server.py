@@ -83,6 +83,11 @@ class SpeciesDecision(BaseModel):
     override: bool = False           # con all_in_file: tambien cambia los ya verificados con otra especie
 
 
+class NoticesSeen(BaseModel):
+    data_folder: str
+    vistos: list[dict]
+
+
 class RemoveAnimal(BaseModel):
     data_folder: str
     id: str                          # recorte del individuo
@@ -375,6 +380,27 @@ def create_app(settings: Settings) -> FastAPI:
             "running": jobs.is_running(),
         }
 
+    @app.post("/api/diagnostico")
+    def diagnose():
+        """«Estado del sistema»: prueba cada pieza en este equipo. SpeciesNet no se carga (tarda y ocupa la GPU): se revisan sus archivos."""
+        import numpy as np
+        from PIL import Image
+        from .. import diagnostico
+        from ..modelos import check
+
+        def megadetector(_):
+            d = jobs.detector()
+            d.detect(Image.fromarray(np.zeros((640, 640, 3), dtype=np.uint8)), "diagnostico")
+            return f"original y funcionando en {d.device_name}"
+
+        def speciesnet(_):
+            if not species_engine.available:
+                raise diagnostico.Warn(f"no está en {species_engine.model_dir}: se puede detectar, pero no identificar especies")
+            check(species_engine.model_dir / species_engine.taxonomy().info["classifier"], settings.raw.get("modelos_autorizados") or ())
+            return "original"
+        return {"etiqueta": compilacion.label(), "compilacion": compilacion.info(), "internet": diagnostico.online(),
+                "pruebas": diagnostico.run(settings, [("MegaDetector", megadetector), ("SpeciesNet", speciesnet)])}
+
     @app.post("/api/browse")
     async def browse():
         initial = folder_picker.load_last_folder()
@@ -402,9 +428,8 @@ def create_app(settings: Settings) -> FastAPI:
                 "ilegibles": [{"archivo": f, **v} for f, v in sorted(lost.items()) if (_folder(req.data_folder) / f).is_file()]}
 
     @app.post("/api/avisos/cerrar")
-    def close_notices(req: FolderRequest):
-        detections_json.clear_notices(_folder(req.data_folder) / settings.output["detections_json"])
-        return {"ok": True}
+    def close_notices(req: NoticesSeen):
+        return {"avisos": detections_json.clear_notices(_folder(req.data_folder) / settings.output["detections_json"], req.vistos)}
 
     @app.post("/api/ilegibles/reintentar")
     def retry_unreadable(req: FolderRequest):

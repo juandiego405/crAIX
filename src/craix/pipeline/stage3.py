@@ -67,7 +67,8 @@ class SpeciesEngine:
         tax = self.taxonomy()
         with self._lock:
             if self._classifier is None:
-                self._classifier = SpeciesClassifier(self.model_dir, tax.info, bool(self.cfg.get("force_cpu")))
+                self._classifier = SpeciesClassifier(self.model_dir, tax.info, bool(self.cfg.get("force_cpu")),
+                                                     self.settings.raw.get("modelos_autorizados") or ())
             return self._classifier
 
 

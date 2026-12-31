@@ -2,7 +2,7 @@
 ; Instala por usuario (no pide permisos de administrador) y crea el icono en el Escritorio y en el menu Inicio.
 
 #define AppName "crAIX"
-#define AppVersion "0.4.0"
+#define AppVersion "0.4.1"
 #define AppPublisher "Mineros Aluvial S.A.S. BIC - Ecosistemas y Desarrollo Tecnologico"
 ; empaquetar.bat pasa la carpeta real con /DDistDir=... (fuera de OneDrive)
 #ifndef DistDir

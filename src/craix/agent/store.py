@@ -17,6 +17,7 @@ import threading
 from pathlib import Path
 
 from ..storage.detections_json import swap
+from ..storage.escritor import claim
 
 FOLDER = "_craix_agente"
 _lock = threading.RLock()
@@ -38,6 +39,7 @@ class AgentStore:
         return json.loads(p.read_text(encoding="utf-8"))   # dañado: se informa, no se pisa con uno vacio
 
     def _write(self, name: str, data) -> None:
+        claim(self.root.parent)
         self.root.mkdir(parents=True, exist_ok=True)
         tmp = self.root / (name + ".tmp")
         tmp.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
@@ -60,6 +62,7 @@ class AgentStore:
 
     # ------------------------------------------------------------------ bitacora
     def log(self, event: str, who: str, **extra) -> None:
+        claim(self.root.parent)
         with _lock:
             self.root.mkdir(parents=True, exist_ok=True)
             row = {"fecha": now(), "evento": event, "quien": who, **{k: v for k, v in extra.items() if v is not None}}

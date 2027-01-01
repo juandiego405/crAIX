@@ -22,6 +22,8 @@ import time
 import uuid
 from pathlib import Path
 
+from ..storage.escritor import InUse, claim
+
 FILE = "tiempos_craix.json"
 ACTIVITIES = {
     "preparacion": "Preparación e importación",
@@ -52,6 +54,7 @@ def load(folder: Path) -> dict:
 
 
 def save(folder: Path, data: dict) -> None:
+    claim(folder)
     p = _path(folder)
     tmp = p.with_suffix(".tmp")
     tmp.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
@@ -211,11 +214,19 @@ def delete(folder: Path, sid: str) -> dict:
     return _mutate(folder, fn)
 
 
+def _save_found(folder: Path, data: dict) -> None:
+    """Lo que se completa solo al mirar: si otro crAIX edita la campaña, lo guarda ese."""
+    try:
+        save(folder, data)
+    except InUse:
+        pass
+
+
 def current(folder: Path) -> dict:
     with _lock:
         data = load(folder)
         if expire_idle(data):
-            save(folder, data)
+            _save_found(folder, data)
         return data
 
 
@@ -357,7 +368,7 @@ def backfill_runs(folder: Path, logs_folder: str = "_craix_logs") -> int:
         key = lambda r: (r.get("etapa"), round(r.get("inicio") or 0), round(r.get("fin") or 0), r.get("log"))
         if sorted(map(key, new), key=str) != sorted(map(key, data["procesamiento"]), key=str):
             data["procesamiento"] = new
-            save(folder, data)
+            _save_found(folder, data)
     return sum(1 for r in new if r.get("origen") == "recuperado del registro" and r.get("log") not in {o.get("log") for o in old})
 
 

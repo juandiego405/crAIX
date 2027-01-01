@@ -15,11 +15,14 @@ from __future__ import annotations
 
 import base64
 import binascii
+import functools
 import json
 import os
 import shutil
+import threading
 import time
 import uuid
+from contextlib import contextmanager
 from pathlib import Path
 
 import cv2
@@ -28,6 +31,7 @@ import numpy as np
 from ..config import Settings
 from ..logging_setup import get_logger
 from ..storage import detections_json, rutas
+from ..storage.escritor import claim
 from ..storage.metadata import capture_timestamp
 from ..storage.roi import read_image, save_roi
 from .trace import ReviewEntry, ReviewLog
@@ -43,6 +47,48 @@ IMAGE_EXT = {".jpg", ".jpeg", ".png"}
 
 class ReviewError(Exception):
     pass
+
+
+_turn = threading.RLock()
+
+
+def one_at_a_time(fn):
+    """Una decision de la persona (o del agente) termina antes de empezar la siguiente: lo que se comprueba sigue siendo cierto al guardar.
+    Lo que impediria terminarla se mira antes de mover o cambiar nada."""
+    @functools.wraps(fn)
+    def run(self, data_folder, *a, **k):
+        claim(data_folder)
+        with _turn:
+            trace = self.trace_file(data_folder)
+            try:
+                if trace.exists():
+                    open(trace, "r+b").close()
+            except OSError as exc:
+                raise ReviewError(f"No se puede anotar la decisión: «{trace.name}» está abierto en otro programa (¿Excel?). Ciérrelo y vuelva a "
+                                  "intentarlo; no se cambió nada.") from exc
+            return fn(self, data_folder, *a, **k)
+    return run
+
+
+@contextmanager
+def moving():
+    """Mueve recortes mientras se guarda su registro (el mismo disco: es instantaneo). Si el registro no se guarda vuelven a su sitio.
+    move(None, archivo) anota uno recien creado, para borrarlo en ese caso."""
+    done: list[tuple[Path | None, Path]] = []
+
+    def move(src: Path | None, dest: Path) -> None:
+        if src is not None:
+            src.replace(dest)
+        done.append((src, dest))
+    try:
+        yield move
+    except BaseException:
+        for src, dest in reversed(done):
+            try:
+                dest.unlink(missing_ok=True) if src is None else dest.replace(src)
+            except OSError as exc:                       # que uno no vuelva no deja a los demas sin volver
+                logger.error(f"No se pudo devolver {dest} a su sitio: {exc}")
+        raise
 
 
 def move_media(src: Path, dest: Path, wait: float = 4.0) -> None:
@@ -81,8 +127,11 @@ class ReviewService:
         self.category_dirs[o.get("people_images", "people_images")] = ("imagen", WITHOUT)
 
     # ------------------------------------------------------------------ rutas
+    def trace_file(self, data_folder: Path) -> Path:
+        return Path(data_folder) / self.settings.output["review_log"]
+
     def _log(self, data_folder: Path) -> ReviewLog:
-        return ReviewLog(data_folder / self.settings.output["review_log"])
+        return ReviewLog(self.trace_file(data_folder))
 
     def _json_path(self, data_folder: Path) -> Path:
         return data_folder / self.settings.output["detections_json"]
@@ -225,6 +274,7 @@ class ReviewService:
             return []
 
     # ------------------------------------------------------------------ decisiones
+    @one_at_a_time
     def decide(self, data_folder: Path, item_id: str, action: str, reviewer: str,
                comment: str = "", video_second: float | None = None,
                bbox: list[float] | None = None, crop_jpeg: str | None = None,
@@ -299,6 +349,7 @@ class ReviewService:
                     + (f" ({count_final} individuo(s))" if count_final else ""))
         return {"id": self._rel(data_folder, new_path), "status": decision, "category": final}
 
+    @one_at_a_time
     def add_animals(self, data_folder: Path, item_id: str, reviewer: str, crops: list[dict],
                     video_second: float | None = None, count: int | None = None) -> dict:
         """
@@ -383,6 +434,7 @@ class ReviewService:
         return {"added": [a["animal_id"] for a in new], "count": final, "camera": camera.name, "name": path.name,
                 "rois": [Path(a["roi_filepath"]).name for a in new]}
 
+    @one_at_a_time
     def approve_many(self, data_folder: Path, ids: list[str], reviewer: str, comment: str = "") -> dict:
         """Aprueba de una vez los archivos indicados que sigan pendientes (los demas se respetan)."""
         reviewer = (reviewer or "").strip()
@@ -447,6 +499,7 @@ class ReviewService:
             raise ReviewError("Ese archivo ya no está entre los que tienen animales.")
         return self.decide(data_folder, item_id, "mover", reviewer, comment or "sin animales (sacado desde Identificar especies)")
 
+    @one_at_a_time
     def undo_discard(self, data_folder: Path, item_id: str, reviewer: str) -> dict:
         path = os.path.normcase(str(self.resolve(data_folder, item_id)))
         rows = [(i, r) for i, r in self._log(data_folder).active_rows() if r["decision"] == "corregido" and r["clasificacion_final"] == WITHOUT
@@ -465,6 +518,7 @@ class ReviewService:
             return {"label": f"aprobación en bloque de {len(group)} archivos", "count": len(group)}
         return {"label": self._describe(group[0][1]), "count": 1}
 
+    @one_at_a_time
     def undo(self, data_folder: Path, reviewer: str, rows: list[tuple[int, dict]] | None = None) -> dict:
         """
         Revierte la ultima decision vigente de esta persona en la carpeta (o su ultimo bloque).
@@ -554,6 +608,7 @@ class ReviewService:
             return {"label": f"aprobación en bloque de {len(originals)} archivos", "count": len(originals)}
         return {"label": self._describe(originals[0]), "count": 1}
 
+    @one_at_a_time
     def redo(self, data_folder: Path, reviewer: str) -> dict:
         """Vuelve a aplicar lo que la persona acaba de deshacer."""
         reviewer = (reviewer or "").strip()
@@ -616,12 +671,16 @@ class ReviewService:
                 record = json.load(fh)
         moved = (record or {}).pop("_recortes_descartados", None) or {"": str(discarded)}
         back: dict[str, str] = {}   # ruta original -> ruta restaurada
-        for original, now in moved.items():
-            now_p = Path(now)
-            if now_p.exists():
-                dest = self._unique(roi_dir / now_p.name)
-                shutil.move(str(now_p), str(dest))
-                back[original] = str(dest)
+        with moving() as move:
+            for original, now in moved.items():
+                now_p = Path(now)
+                if now_p.exists():
+                    dest = self._unique(roi_dir / now_p.name)
+                    move(now_p, dest)
+                    back[original] = str(dest)
+            return self._put_back(data_folder, media, record, back, sidecar)
+
+    def _put_back(self, data_folder: Path, media: Path, record: dict | None, back: dict[str, str], sidecar: Path) -> str:
         main_back = back.get((record or {}).get("roi_detection", {}).get("roi_filepath", "")) \
             or back.get("") or next(iter(back.values()), "")
         if record:
@@ -632,32 +691,35 @@ class ReviewService:
             rd = record.setdefault("roi_detection", {})
             rd["roi_filepath"] = back.get(rd.get("roi_filepath", ""), main_back)
             detections_json.update(self._json_path(data_folder), lambda records: records.append(record))
-            sidecar.unlink()
+            try:
+                sidecar.unlink()
+            except OSError:                              # ya quedo restaurado: la copia sobrante no estorba
+                logger.warning(f"No se pudo borrar {sidecar}.")
         else:
             logger.warning(f"Deshacer {media.name}: no se encontro la copia del registro; revise video_detections.json.")
         return main_back
 
     def _remove_added_record(self, data_folder: Path, media_after: Path, row: dict, camera: Path) -> str:
         """Deshace "sin -> con animales": quita el registro agregado y aparta los recortes dibujados."""
+        rejected = camera / self.settings.output["rejected_roi"]
+
         def fn(records):
             idx = detections_json.find(records, media_after)
-            return records.pop(idx) if idx is not None else None
+            removed = records.pop(idx) if idx is not None else None
+            first, seen = "", set()
+            for f in [a.get("roi_filepath") for a in self.animals_of(removed)] + [row.get("recorte_roi")]:
+                if not f or f in seen:
+                    continue
+                seen.add(f)
+                if Path(f).exists():
+                    rejected.mkdir(parents=True, exist_ok=True)
+                    dest = self._unique(rejected / Path(f).name)
+                    move(Path(f), dest)
+                    first = first or str(dest)
+            return first
 
-        removed = detections_json.update(self._json_path(data_folder), fn)
-        files = [a.get("roi_filepath") for a in self.animals_of(removed)] + [row.get("recorte_roi")]
-        rejected = camera / self.settings.output["rejected_roi"]
-        first, seen = "", set()
-        for f in files:
-            if not f or f in seen:
-                continue
-            seen.add(f)
-            p = Path(f)
-            if p.exists():
-                rejected.mkdir(parents=True, exist_ok=True)
-                dest = self._unique(rejected / p.name)
-                shutil.move(str(p), str(dest))
-                first = first or str(dest)
-        return first
+        with moving() as move:
+            return detections_json.update(self._json_path(data_folder), fn)
 
     @staticmethod
     def _valid_count(count) -> int | None:
@@ -748,32 +810,32 @@ class ReviewService:
 
     def _discard_record(self, data_folder: Path, old_media: Path, camera: Path) -> str:
         """Con animales -> sin animales: quita el registro del JSON y aparta los recortes de todos los animales."""
+        rejected = camera / self.settings.output["rejected_roi"]
+
         def fn(records):
             idx = detections_json.find(records, old_media)
-            return records.pop(idx) if idx is not None else None
+            if idx is None:
+                return ""
+            removed, moved = records.pop(idx), {}
+            for a in self.animals_of(removed) + [removed.get("roi_detection") or {}]:
+                src = a.get("roi_filepath") or ""
+                if src and src not in moved and Path(src).exists():
+                    rejected.mkdir(parents=True, exist_ok=True)
+                    dest = self._unique(rejected / Path(src).name)
+                    move(Path(src), dest)
+                    moved[src] = str(dest)
+            if not moved:
+                return ""
+            main = moved.get((removed.get("roi_detection") or {}).get("roi_filepath", "")) or next(iter(moved.values()))
+            # Copia exacta del registro (y de donde quedo cada recorte) para poder deshacer la correccion.
+            copy = self._sidecar(Path(main))
+            move(None, copy)
+            with open(copy, "w", encoding="utf-8") as fh:
+                json.dump({**removed, "_recortes_descartados": moved}, fh, indent=2, ensure_ascii=False)
+            return main
 
-        removed = detections_json.update(self._json_path(data_folder), fn)
-        if not removed:
-            return ""
-        rejected = camera / self.settings.output["rejected_roi"]
-        moved: dict[str, str] = {}
-        for a in self.animals_of(removed) + [removed.get("roi_detection") or {}]:
-            src = a.get("roi_filepath") or ""
-            if not src or src in moved:
-                continue
-            p = Path(src)
-            if p.exists():
-                rejected.mkdir(parents=True, exist_ok=True)
-                dest = self._unique(rejected / p.name)
-                shutil.move(str(p), str(dest))
-                moved[src] = str(dest)
-        if not moved:
-            return ""
-        main = moved.get((removed.get("roi_detection") or {}).get("roi_filepath", "")) or next(iter(moved.values()))
-        # Copia exacta del registro (y de donde quedo cada recorte) para poder deshacer la correccion.
-        with open(self._sidecar(Path(main)), "w", encoding="utf-8") as fh:
-            json.dump({**removed, "_recortes_descartados": moved}, fh, indent=2, ensure_ascii=False)
-        return main
+        with moving() as move:                           # registro, recortes y copia: todo o nada
+            return detections_json.update(self._json_path(data_folder), fn)
 
     @staticmethod
     def _sidecar(roi_path: Path) -> Path:
@@ -857,5 +919,8 @@ class ReviewService:
             "conteo": {"individuos_modelo": None, "individuos_revisado": int(count),
                        "revisor": reviewer, "metodo": "revision_humana", "recortes": len(animals)},
         }
-        detections_json.update(self._json_path(data_folder), lambda records: records.append(record))
+        with moving() as move:
+            for p in saved:
+                move(None, Path(p))                      # sin registro no quedan recortes sueltos
+            detections_json.update(self._json_path(data_folder), lambda records: records.append(record))
         return str(saved[0]), second

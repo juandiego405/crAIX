@@ -284,10 +284,14 @@ def build(data_folder: Path, settings, crop_rows: list[dict], review_items=None,
     data_folder = Path(data_folder)
     project = project or store.load(data_folder)
     if csv_source is None:
-        changed = store.ensure_campaign(data_folder, project)
-        changed = store.ensure_equipment(data_folder, project) or changed
-        if changed:
-            project = store.save(data_folder, project, "Campaña y cámaras detectadas en la carpeta madre", "crAIX")
+        with store.editing():
+            changed = store.ensure_campaign(data_folder, project)
+            changed = store.ensure_equipment(data_folder, project) or changed
+            if changed:                                  # se completa lo que haya ahora, no lo que se leyo antes
+                project = store.load(data_folder)
+                store.ensure_campaign(data_folder, project)
+                store.ensure_equipment(data_folder, project)
+                project = store.save_found(data_folder, project, "Campaña y cámaras detectadas en la carpeta madre")
     crops = crops_from_rows(crop_rows)
     ds = Dataset(fuente="csv" if csv_source else "carpeta", universo_completo=csv_source is None, project=project,
                  crops=crops)

@@ -24,15 +24,17 @@ import os
 import shutil
 import threading
 import uuid
+from contextlib import contextmanager
 from pathlib import Path
 
+from ..storage.escritor import Conflict, InUse, claim
 from . import SCHEMA_VERSION
 
 FOLDER = "_craix_analitica"
 FILE = "proyecto.json"
 BACKUPS = "respaldos"
 KEEP_BACKUPS = 40
-_lock = threading.Lock()
+_lock = threading.RLock()
 
 EPISODE_DEFAULT = {"version": 1, "umbral_min": 30, "modo": "encadenado", "sensibilidad": [15, 30, 60],
                    "integrar_pareadas": False}
@@ -56,6 +58,7 @@ def new_id(prefix: str) -> str:
 
 def empty() -> dict:
     return {
+        "revision": 0,                       # sube en cada guardado: lo leido antes de otro cambio no lo pisa
         "version_esquema": SCHEMA_VERSION,
         "creado": _now(),
         # «proyecto» es la ficha de la CAMPAÑA de esta carpeta madre (su id es el identificador permanente de la
@@ -111,9 +114,28 @@ def load(data_folder: Path) -> dict:
         raise ValueError(f"No se pudo leer {p.name}: {exc}. Restaure un respaldo de {FOLDER}/{BACKUPS}.")
 
 
-def save(data_folder: Path, data: dict, change: str, author: str = "") -> dict:
-    """Guarda de forma atomica, con respaldo del archivo anterior y entrada en el historial."""
+@contextmanager
+def editing():
+    """Leer, cambiar y guardar sin que otra peticion se meta en medio. Solo para cambios breves."""
     with _lock:
+        yield
+
+
+def _revision(p: Path) -> int:
+    try:
+        return int(json.loads(p.read_text(encoding="utf-8")).get("revision") or 0) if p.exists() else 0
+    except (OSError, ValueError, AttributeError):
+        return 0                             # dañado: load ya lo dice, y restaurar un respaldo debe poder
+
+
+def save(data_folder: Path, data: dict, change: str, author: str = "") -> dict:
+    """Guarda de forma atomica, con respaldo del archivo anterior y entrada en el historial. Si `data` se leyo antes de otro cambio no guarda
+    nada: Conflict."""
+    claim(data_folder)
+    with _lock:
+        now = _revision(path_of(data_folder))
+        if int(data.get("revision") or 0) != now:
+            raise Conflict("La ficha de la campaña cambió mientras tanto. No se guardó nada: vuelva a abrirla y repita el cambio.")
         d = folder(data_folder)
         d.mkdir(parents=True, exist_ok=True)
         p = path_of(data_folder)
@@ -129,10 +151,19 @@ def save(data_folder: Path, data: dict, change: str, author: str = "") -> dict:
                 except OSError:
                     pass
         data = _migrate(data)
+        data["revision"] = now + 1
         data["historial"] = (data.get("historial") or [])[-500:] + [{"fecha": _now(), "cambio": change, "autor": author}]
         tmp = p.with_suffix(".tmp")
         tmp.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
         os.replace(tmp, p)
+        return data
+
+
+def save_found(data_folder: Path, data: dict, change: str) -> dict:
+    """Lo que crAIX completa solo al abrir (camaras nuevas, GPS). Si otra ventana edita la campaña se muestra sin guardarlo: mirar siempre se puede."""
+    try:
+        return save(data_folder, data, change, "crAIX")
+    except InUse:
         return data
 
 
@@ -146,7 +177,9 @@ def restore(data_folder: Path, name: str, author: str = "") -> dict:
     if not src.exists():
         raise ValueError("Ese respaldo no existe.")
     data = json.loads(src.read_text(encoding="utf-8"))
-    return save(data_folder, data, f"Restaurado el respaldo {src.name}", author)
+    with editing():
+        data["revision"] = _revision(path_of(data_folder))       # se reemplaza a proposito
+        return save(data_folder, data, f"Restaurado el respaldo {src.name}", author)
 
 
 # Carpetas que genera crAIX: nunca son camaras (aunque queden en la carpeta madre).

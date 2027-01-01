@@ -448,13 +448,22 @@ def backup_species(data_folder: Path) -> Path:
 
 def execute_species(plan: SpeciesPlan, log=print) -> list[tuple[Path, str]]:
     """Primero la copia: si no se puede guardar, no se toca nada. Si algo queda en uso, repetir termina lo que falta."""
-    import datetime as dt
-    import json
-    import os
     if not plan.detected or not plan.has_work:
         log(plan.summary())
         return []
     folder, store = plan.data_folder, _records()
+    from craix.storage import escritor
+    escritor.claim(folder)
+    try:
+        return _clear_species(plan, folder, store, log)
+    finally:
+        escritor.release(folder)                 # esta ventana sigue abierta y crAIX vuelve a abrirse: la campaña es suya
+
+
+def _clear_species(plan: SpeciesPlan, folder: Path, store, log) -> list[tuple[Path, str]]:
+    import datetime as dt
+    import json
+    import os
     backup = backup_species(folder)
 
     def clean(records):

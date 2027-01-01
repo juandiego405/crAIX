@@ -22,7 +22,7 @@ from ..pipeline.stage3 import SpeciesEngine, norm
 from ..species.taxonomy import Taxon, blank_of
 from ..storage import detections_json, rutas
 from ..storage.metadata import media_details
-from .service import ReviewError, ReviewService
+from .service import ReviewError, ReviewService, moving, one_at_a_time
 
 _lock = threading.Lock()
 TRACE_COLUMNS = ["fecha_hora", "revisor", "camara", "video", "animal", "recorte", "prediccion_modelo",
@@ -250,6 +250,7 @@ class SpeciesReview:
                             "cameras": len({f["camera"] for f in files})}}
 
     # ------------------------------------------------------------------ decisiones
+    @one_at_a_time
     def decide(self, data_folder: Path, crop_id: str, action: str, reviewer: str,
                label: str | None = None, origin: str = "", comment: str = "") -> dict:
         reviewer = (reviewer or "").strip()
@@ -301,6 +302,7 @@ class SpeciesReview:
         self._trace(data_folder, self._row(rec, a, model, info.get("chosen"), info.get("decision", "reabierto"), reviewer, stamp, origin, comment))
         return {"id": crop_id, "status": info.get("decision", "pendiente")}
 
+    @one_at_a_time
     def decide_file(self, data_folder: Path, crop_id: str, action: str, reviewer: str,
                     label: str | None = None, origin: str = "", comment: str = "", override: bool = False) -> dict:
         """
@@ -352,6 +354,7 @@ class SpeciesReview:
         return t.as_dict() if t else None
 
     # ------------------------------------------------------------------ individuos repetidos
+    @one_at_a_time
     def remove_animal(self, data_folder: Path, crop_id: str, reviewer: str, reason: str = "") -> dict:
         """
         Quita un individuo que el modelo conto de mas (el mismo animal seguido como dos o tres). Su recorte
@@ -384,7 +387,7 @@ class SpeciesReview:
                         dest = folder / f"{src.stem}_dup{i}{src.suffix}"
                         i += 1
                     if src.exists():
-                        src.replace(dest)
+                        move(src, dest)
                     removed = animals.pop(idx)
                     count = rec.setdefault("conteo", {})
                     before = count.get("individuos_revisado")
@@ -401,7 +404,9 @@ class SpeciesReview:
                     return True
             return False
 
-        if not detections_json.update(self._json(data_folder), fn):
+        with moving() as move:
+            found = detections_json.update(self._json(data_folder), fn)
+        if not found:
             raise ReviewError("No se encontro ese individuo en video_detections.json.")
         a, rec = info["animal"], info["rec"]
         video = Path(rec.get("video_filepath", ""))
@@ -421,6 +426,7 @@ class SpeciesReview:
                                       "decision": "individuo_agregado", "origen": "revision_humana",
                                       "comentario": (comment or "individuo no detectado por el modelo").strip()})
 
+    @one_at_a_time
     def restore_animal(self, data_folder: Path, video_id: str, animal_id: int, reviewer: str) -> dict:
         """Devuelve un individuo quitado por error: su recorte vuelve a su lugar."""
         video = norm(Path(data_folder) / video_id)
@@ -443,7 +449,7 @@ class SpeciesReview:
                     current = Path(a["roi_filepath"])
                     if current.exists() and current != original:
                         original.parent.mkdir(parents=True, exist_ok=True)
-                        current.replace(original)
+                        move(current, original)
                     a["roi_filepath"] = str(original)
                     animals = rec.setdefault("animales", [])
                     animals.append(a)
@@ -458,7 +464,9 @@ class SpeciesReview:
                     return True
             return False
 
-        if not detections_json.update(self._json(data_folder), fn):
+        with moving() as move:
+            found = detections_json.update(self._json(data_folder), fn)
+        if not found:
             raise ReviewError("No se encontro ese individuo quitado.")
         a, rec = info["animal"], info["rec"]
         v = Path(rec.get("video_filepath", ""))
@@ -468,6 +476,7 @@ class SpeciesReview:
         })
         return {"restored": a.get("animal_id", 1)}
 
+    @one_at_a_time
     def approve_many(self, data_folder: Path, ids: list[str], reviewer: str) -> dict:
         """
         Acepta de una vez la prediccion del modelo en todos los pendientes indicados, tambien los de varios
@@ -482,6 +491,7 @@ class SpeciesReview:
         """Acepta la prediccion (o asigna `label`) en todos los recortes sin decidir, con UNA sola escritura: o quedan todos o ninguno."""
         return self.decide_batches(data_folder, [{"ids": ids, "reviewer": reviewer, "label": label, "origin": origin, "comment": comment}])[0]
 
+    @one_at_a_time
     def decide_batches(self, data_folder: Path, batches: list[dict]) -> list[list[str]]:
         """
         Varias decisiones, cada una con sus recortes, especie y comentario, en una sola escritura. Devuelve lo que quedo de cada una.
@@ -527,6 +537,7 @@ class SpeciesReview:
         self._trace(data_folder, *rows)
         return done
 
+    @one_at_a_time
     def reopen_many(self, data_folder: Path, ids: list[str], reviewer: str, comment: str, check) -> None:
         """Quita la verificacion de varios recortes en una sola escritura. `check(recorte, revision)` lanza un error si alguno no
         se debe tocar, y entonces no cambia ninguno."""
@@ -571,10 +582,13 @@ class SpeciesReview:
             "origen": origin, "comentario": (comment or "").strip(),
         }
 
+    def trace_file(self, data_folder: Path) -> Path:
+        return Path(data_folder) / self.cfg.get("review_log", "revision_especies.csv")
+
     def _trace(self, data_folder: Path, *rows: dict) -> None:
         if not rows:
             return
-        path = data_folder / self.cfg.get("review_log", "revision_especies.csv")
+        path = self.trace_file(data_folder)
         with _lock:
             new = not path.exists()
             with open(path, "a", newline="", encoding="utf-8-sig") as fh:

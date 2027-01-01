@@ -12,6 +12,7 @@ from pathlib import Path
 from ..config import Settings
 from ..detection.megadetector import Detector
 from ..logging_setup import CallbackHandler, add_file_handler, get_logger, remove_handler
+from ..storage.escritor import claim
 from ..storage.folders import FolderManager
 from .resources import ResourceMonitor
 from .stage1 import Stage1Runner
@@ -128,6 +129,7 @@ class JobManager:
         selected = [c for c in selected if c.pending_videos or c.pending_images]
         if not selected:
             raise ValueError("No hay videos ni imagenes pendientes en las camaras seleccionadas.")
+        claim(folder)
 
         self._cancel = threading.Event()
         self._job = JobState(job_id=uuid.uuid4().hex[:8], data_folder=str(folder))

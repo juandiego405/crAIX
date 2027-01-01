@@ -26,6 +26,7 @@ from ..detection.tracking import Tracker, dedupe, iou
 from ..logging_setup import get_logger
 from ..review.service import ReviewService
 from ..storage import detections_json
+from ..storage.escritor import claim
 
 logger = get_logger(__name__)
 VERSION = 1
@@ -176,6 +177,7 @@ class TrackRefiner:
             raise ValueError("Ese archivo no es un video con animales.")
         if (rec.get("recorrido") or {}).get("version") == VERSION:
             return 0
+        claim(data_folder)                       # antes de calcular lo que no se podria guardar
 
         detector = self.jobs.detector()
         step = max(1, self.step_for(getattr(detector, "device_name", "CPU")))

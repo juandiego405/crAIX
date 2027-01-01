@@ -27,6 +27,7 @@ from ..species import vistas
 from ..species.classifier import SpeciesClassifier
 from ..species.taxonomy import Taxon, Taxonomy, combine, country_code, load_custom_species
 from ..storage import detections_json, rutas
+from ..storage.escritor import claim
 from ..review.service import ReviewService
 
 logger = get_logger(__name__)
@@ -196,6 +197,7 @@ class Stage3Runner:
             if any(c in ready for c in (cameras or ready)):
                 raise ValueError("Esas cámaras ya están identificadas: no hay recortes nuevos para SpeciesNet.")
             raise ValueError("Ninguna de las camaras elegidas tiene la revision completa con recortes de animales.")
+        claim(data_folder)
         threshold = min(max(float(threshold), 0.05), 0.99)
         job = self._job = Stage3Job(data_folder, chosen, country, threshold, self.views, redo)
         self._thread = threading.Thread(target=self._run, args=(job,), name="craix-etapa3", daemon=True)

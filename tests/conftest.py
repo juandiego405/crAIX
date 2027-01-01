@@ -36,6 +36,7 @@ def _isolated_config(tmp_path_factory, monkeypatch):
     monkeypatch.setattr(servicio, "_config_dir", lambda: cfg)
     from craix.api import folder_picker
     monkeypatch.setattr(folder_picker, "_STATE_FILE", cfg / "estado.json")     # ni la ultima carpeta que la persona abrio
-    from craix.storage import detections_json
+    from craix.storage import detections_json, escritor
+    monkeypatch.setattr(escritor, "FILE", cfg.parent / "edicion.lock")          # ni el bloqueo de las campañas de este equipo
     monkeypatch.setattr(detections_json, "MIRROR_S", 0)            # la copia en JSON, al instante: las pruebas la leen
     yield

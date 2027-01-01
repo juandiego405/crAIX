@@ -25,6 +25,7 @@ from fastapi import HTTPException
 from pydantic import BaseModel, ValidationError
 
 from ..ecology import store as eco_store
+from ..storage.escritor import claim
 from ..species.taxonomy import _fold
 from . import files
 from .policy import AI_PREFIX, HIDDEN, AgentError
@@ -484,7 +485,7 @@ NEVER = ("claves, cuentas e inicio de sesion; autorizar carpetas; el modo de aut
 def _delta(a: dict, b: dict) -> dict:
     """Solo lo que cambio, por registro: al deshacer no se pierde lo que se haya editado despues en otra parte."""
     out = {}
-    for k in (set(a) | set(b)) - {"historial"} if "georreferencias" in b else set(a) | set(b):
+    for k in (set(a) | set(b)) - {"historial", "revision"} if "georreferencias" in b else set(a) | set(b):
         x, y = a.get(k), b.get(k)
         if x is None and isinstance(y, (list, dict)):
             x = type(y)()                          # el archivo aun no existia
@@ -664,8 +665,10 @@ class Actions:
         if back := result.get("inverso"):
             self.execute(folder, back[0], back[1], who)
         elif (kept := result.get("antes")) and kept["cambios"]:
+            claim(folder)
             path, save = self._keeper(kept["guarda"], folder)
-            save(_revert(self._read(path), kept["cambios"]), why, who)
+            with eco_store.editing():
+                save(_revert(self._read(path), kept["cambios"]), why, who)
         else:
             raise AgentError("Esta acción no se puede deshacer sola: hágalo en la pantalla o pida la acción contraria.")
 

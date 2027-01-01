@@ -7,6 +7,7 @@ Los calculos corren en hilos del servidor (no en el de video) y no usan la GPU.
 from __future__ import annotations
 
 import datetime as dt
+import functools
 import hashlib
 import json
 import threading
@@ -28,6 +29,15 @@ from . import catalogs as C
 from . import registry as REG
 
 logger = get_logger(__name__)
+
+
+def _whole(fn):
+    """Lee la ficha, la cambia y la guarda sin que otra peticion se meta en medio (dos pestañas, o la pantalla y el agente)."""
+    @functools.wraps(fn)
+    def run(*a, **k):
+        with store.editing():
+            return fn(*a, **k)
+    return run
 
 
 def _strip(o):
@@ -308,10 +318,11 @@ class EcologyService:
         return [{**_strip(r), "tipo_registro": r["_kind"]} for r in out]
 
     # ----------------------------------------------------------------------------------- proyecto
+    @_whole
     def project(self, folder: Path) -> dict:
         data = store.load(folder)
         if store.ensure_equipment(folder, data):
-            data = store.save(folder, data, "Equipos detectados en las carpetas de cámara", "crAIX")
+            data = store.save_found(folder, data, "Equipos detectados en las carpetas de cámara")
         return {"proyecto": data, "respaldos": store.backups(folder),
                 "zonas_sugeridas": ["America/Bogota"], "esquema": store.SCHEMA_VERSION}
 
@@ -320,6 +331,7 @@ class EcologyService:
         from ..config import resolve
         return resolve("config")
 
+    @_whole
     def save_entity(self, folder: Path, kind: str, values: dict, author: str) -> dict:
         data = store.load(folder)
         if kind == "proyecto":
@@ -345,11 +357,13 @@ class EcologyService:
                 pass
         return C.all_catalogs(self.config_dir())
 
+    @_whole
     def delete_entity(self, folder: Path, kind: str, item_id: str, author: str) -> None:
         data = store.load(folder)
         store.delete(data, kind, item_id)
         store.save(folder, data, f"{kind}: {item_id} eliminado", author)
 
+    @_whole
     def save_policy(self, folder: Path, name: str, values: dict, author: str) -> dict:
         data = store.load(folder)
         pol = data["politicas"].get(name)
@@ -363,6 +377,7 @@ class EcologyService:
         return pol
 
     # ----------------------------------------------------------------------------------- georreferencias
+    @_whole
     def add_georef(self, folder: Path, station_id: str, payload: dict, author: str) -> dict:
         data = store.load(folder)
         rec = self._georef(data, station_id, payload, author)
@@ -401,6 +416,7 @@ class EcologyService:
             rec["evidencia"] = payload["evidencia"]
         return {**rec, "avisos": warns}
 
+    @_whole
     def place_camera(self, folder: Path, equipment_id: str, station_name: str, payload: dict, author: str) -> dict:
         """Ubica una camara sin estacion: crea la estacion, la asigna a su despliegue vigente sin estacion y guarda
         la coordenada. No inventa fechas: el despliegue sigue provisional hasta completar instalacion y retiro."""
@@ -421,6 +437,7 @@ class EcologyService:
         except Exception:
             return set()
 
+    @_whole
     def campaign(self, folder: Path) -> dict:
         """La campaña de una carpeta madre: se crea al seleccionarla (nombre = carpeta, id permanente) y se
         recupera al volver a abrirla. Las carpetas de resultados de crAIX no cuentan como cámaras."""
@@ -441,12 +458,12 @@ class EcologyService:
                 data["proyecto"]["id"] = store.new_id("PRY")
                 data["proyecto"]["copia_de"] = old
                 copy_note = f"Copia de la campaña {old} ({original}): se le asignó el id {data['proyecto']['id']}"
-                data = store.save(folder, data, copy_note, "crAIX")
+                data = store.save_found(folder, data, copy_note)
         changed = store.ensure_campaign(folder, data)
         changed = store.ensure_equipment(folder, data) or changed
         if changed:
-            data = store.save(folder, data, "Campaña creada a partir de la carpeta madre" if new
-                              else "Campaña: cámaras nuevas incorporadas", "crAIX")
+            data = store.save_found(folder, data, "Campaña creada a partir de la carpeta madre" if new
+                              else "Campaña: cámaras nuevas incorporadas")
         p = data["proyecto"]
         cams = store.camera_folders(folder, self._result_dirs())
         try:
@@ -537,6 +554,10 @@ class EcologyService:
         info = {cam: self.gps_sites(f) for cam, f in fixes.items()}
         if ds.fuente != "carpeta" or not (info or self._makes):
             return info
+        with store.editing():
+            return self._place_found(folder, info)
+
+    def _place_found(self, folder: Path, info: dict) -> dict:
         data = store.load(folder)
         placed = []
         # marca y modelo de cada camara, leidos de los metadatos de sus fotos (si nadie los escribio antes)
@@ -571,10 +592,10 @@ class EcologyService:
             placed.append(eq.get("nombre") or eq.get("carpeta"))
         located = placed[len(made):]
         if made:
-            store.save(folder, data, f"Marca y modelo leídos de los metadatos: {', '.join(made)}"
-                       + (f"; ubicadas con el GPS de sus archivos: {', '.join(located)}" if located else ""), "crAIX")
+            store.save_found(folder, data, f"Marca y modelo leídos de los metadatos: {', '.join(made)}"
+                       + (f"; ubicadas con el GPS de sus archivos: {', '.join(located)}" if located else ""))
         elif located:
-            store.save(folder, data, f"Ubicadas con el GPS de sus archivos: {', '.join(located)}", "crAIX")
+            store.save_found(folder, data, f"Ubicadas con el GPS de sus archivos: {', '.join(located)}")
         return info
 
     # ----------------------------------------------------------------------------------- completar ubicaciones
@@ -707,6 +728,7 @@ class EcologyService:
                 out.append(None)
         return out
 
+    @_whole
     def save_locations(self, folder: Path, rows: list[dict], crs: str = "9377", replace: bool = True,
                        author: str = "") -> dict:
         """Guarda de una vez lo que se completó en la tabla: sitio, coordenada, instalación y retiro de cada
@@ -783,6 +805,7 @@ class EcologyService:
             store.save(folder, data, f"Ubicaciones completadas en tabla: {n_ok} cámara(s)", author)
         return {"filas": results, "guardadas": n_ok}
 
+    @_whole
     def confirm_move(self, folder: Path, equipment_id: str, move_date: str, sites: list[dict], author: str) -> dict:
         """Una persona confirma un traslado: el despliegue actual termina en la fecha del traslado y empieza otro en
         el sitio nuevo. Cada sitio conserva su ubicación; los archivos anteriores siguen en el primero."""
@@ -822,6 +845,7 @@ class EcologyService:
         store.save(folder, data, f"Traslado de {eq.get('nombre')} confirmado el {move_date}", author)
         return {"anterior": a["id"], "nuevo": b["id"]}
 
+    @_whole
     def resolve_georef(self, folder: Path, geo_id: str, action: str, author: str) -> dict:
         """Una persona confirma, descarta o cierra la vigencia de una georreferencia (nada se sobrescribe solo)."""
         data = store.load(folder)
@@ -879,11 +903,12 @@ class EcologyService:
             out.append(item)
         return {"puntos": out, "archivo": name}
 
+    @_whole
     def georef_template(self, folder: Path) -> tuple[list[str], list[list]]:
         """Plantilla de coordenadas con una fila por camara (y lo que ya se sepa de cada una)."""
         data = store.load(folder)
         if store.ensure_equipment(folder, data):
-            data = store.save(folder, data, "Equipos detectados en las carpetas de cámara", "crAIX")
+            data = store.save_found(folder, data, "Equipos detectados en las carpetas de cámara")
         rows = []
         for c in self._camera_rows(data, []):
             rows.append([c["camara"], c["estacion"], str(c["lat"]).replace(".", ",") if c["lat"] is not None else "",
@@ -903,6 +928,7 @@ class EcologyService:
         _, ex, ny = cls.LOC_CRS.get(crs, cls.LOC_CRS["9377"])
         return ["Cámara", "Sitio", ex, ny, "Instalación", "Retiro", "Incertidumbre (m)"]
 
+    @_whole
     def locations_template(self, folder: Path, crs: str = "9377") -> tuple[str, bytes]:
         """Plantilla de Excel para completar ubicaciones, prellenada con todo lo que crAIX ya sabe de la campaña:
         su nombre e id, una fila por cámara, el sitio (finca o localidad; si no tiene, el nombre de la campaña),
@@ -917,7 +943,7 @@ class EcologyService:
         crs = crs if crs in self.LOC_CRS else "9377"
         data = store.load(folder)
         if store.ensure_equipment(folder, data):
-            data = store.save(folder, data, "Equipos detectados en las carpetas de cámara", "crAIX")
+            data = store.save_found(folder, data, "Equipos detectados en las carpetas de cámara")
         pr = data["proyecto"]
         camp = pr.get("nombre") or pr.get("nombre_carpeta") or folder.name
         label, ex, ny = self.LOC_CRS[crs]

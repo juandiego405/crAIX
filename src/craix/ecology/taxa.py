@@ -33,6 +33,7 @@ import xml.etree.ElementTree as ET
 import zipfile
 from pathlib import Path
 
+from ..storage.escritor import claim
 from . import store
 
 THREATENED = {"VU", "EN", "CR"}
@@ -68,6 +69,7 @@ def load(data_folder: Path) -> dict:
 
 
 def save(data_folder: Path, data: dict) -> None:
+    claim(data_folder)
     with _lock:
         p = _file(data_folder)
         p.parent.mkdir(parents=True, exist_ok=True)

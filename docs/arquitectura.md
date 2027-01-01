@@ -64,6 +64,7 @@ Prueba de equivalencia con `Muestra/OTMIN046/05250012.MOV`: frame 24, confianza 
 |---|---|---|
 | `video_detections.json` se reescribía en cada corrida | Se agregan registros y se guarda después de cada video (escritura atómica) | Si se detiene o se cae el equipo, no se pierden los recortes ya hechos |
 | Los registros solo en `video_detections.json`, reescrito entero | `_craix_datos.db` (SQLite) con el JSON como copia; todo pasa por `storage/detections_json.py` | Guardar rápido con miles de registros, resistir apagones y poder mover la campaña |
+| Leer, cambiar y guardar los registros por separado | Una sola transacción por cambio (`update`), versión en la ficha de Analítica y un solo crAIX por campaña en cada equipo (`storage/escritor.py`) | Dos ediciones a la vez ya no se pisan: se guardan las dos o se avisa. No cubre dos equipos sobre la misma carpeta de OneDrive o de red. Detalle en [integridad.md](integridad.md) |
 | Un video dañado quedaba «sin animales» | Se anota en `ilegibles` y se avisa | No perder fauna por un archivo cortado |
 | Si el ROI fallaba, el video con animal no se movía | Se mueve a `detected_videos` igual | Evita que quede pendiente para siempre |
 | Si ya existía un archivo con el mismo nombre en destino, se sobrescribía | Se agrega `_dup1` | No perder archivos |

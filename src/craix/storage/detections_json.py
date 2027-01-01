@@ -30,11 +30,13 @@ except ImportError:                                      # sin el paquete funcio
     orjson = None
 
 from ..logging_setup import get_logger
+from .escritor import Busy, Conflict, InUse, claim
 from .importacion import lost
 
 logger = get_logger(__name__)
 
 DB_NAME, BACKUPS = "_craix_datos.db", "_craix_respaldos"
+WAIT_S = 10.0                                             # lo que se espera si otro programa tiene ocupada la base
 MIRROR_S = 8.0                                            # cada cuanto, como mucho, se actualiza la copia en JSON mientras hay cambios
 HOME = b'"@craix/'                                        # una ruta dentro de la campaña
 SCHEMA = """
@@ -152,7 +154,7 @@ def database(path: str | Path) -> Path:
 def _open(path: Path) -> sqlite3.Connection:
     """Una conexion por operacion: entre una y otra el archivo queda libre para moverlo, copiarlo o sincronizarlo. Sin WAL: funciona tambien
     en OneDrive y en carpetas de red, y no deja archivos sueltos al lado."""
-    return sqlite3.connect(database(path), timeout=20, isolation_level=None)
+    return sqlite3.connect(database(path), timeout=WAIT_S, isolation_level=None)
 
 
 def _state(con, key: str, value: str | None = None) -> str:
@@ -301,8 +303,16 @@ def _begin(con, path: Path) -> None:
             _touch(con)
 
 
-def _run(path: Path, fn, write: bool = True):
-    """fn(con) dentro de una transaccion. Si la base esta dañada se aparta y se rehace con el JSON."""
+def _locked(exc: BaseException) -> bool:
+    return isinstance(exc, sqlite3.OperationalError) and ("locked" in str(exc) or "busy" in str(exc))
+
+
+_BUSY = "Otro programa tiene ocupados los datos de la campaña. No se guardó el cambio: espere un momento y vuelva a intentarlo."
+
+
+def _run(path: Path, fn, once=lambda: False):
+    """fn(con) dentro de una transaccion. Si la base esta dañada se aparta, se rehace con el JSON y se intenta otra vez; no, si `once()` dice que
+    ya se ejecuto lo que no se puede repetir (mover un recorte, decidir con lo que habia)."""
     path = Path(path)
     with _lock:
         for again in (False, True):
@@ -316,7 +326,9 @@ def _run(path: Path, fn, write: bool = True):
                     if con.in_transaction:
                         con.execute("ROLLBACK")
                     broken = isinstance(exc, sqlite3.DatabaseError) and not isinstance(exc, (sqlite3.OperationalError, sqlite3.IntegrityError, sqlite3.ProgrammingError))
-                    if again or not broken:
+                    if _locked(exc):
+                        raise Busy(_BUSY) from exc
+                    if again or not broken or once():
                         raise
                     logger.error(f"{DB_NAME} está dañada ({exc}): se aparta y se rehace con {path.name}.")
             swap(database(path), _backup(path, "craix_datos_danada").with_suffix(".db"))
@@ -407,7 +419,9 @@ def load(path: str | Path) -> list[dict]:
                         if not path.exists() or _state(con, "copia") != _state(con, "cambio"):     # se cerro antes de actualizar la copia
                             _later(path)
                         return _rows(con, path)
-            except sqlite3.OperationalError:
+            except sqlite3.OperationalError as exc:
+                if _locked(exc):
+                    raise Busy(_BUSY) from exc
                 raise
             except sqlite3.DatabaseError:
                 pass                                     # dañada: _run la rehace
@@ -415,10 +429,22 @@ def load(path: str | Path) -> list[dict]:
     return _read_json(path)[0] if path.exists() else []  # una campaña que solo se mira no se convierte
 
 
-def save(path: str | Path, records: list[dict]) -> None:
+def versioned(path: str | Path) -> tuple[list[dict], str]:
+    """Los registros y su version, leidos a la vez. Para lo que tarda entre leer y guardar: save(..., expected=version)."""
     path = Path(path)
+    claim(path.parent)
+    return _run(path, lambda con: (_rows(con, path), _state(con, "cambio")))
+
+
+def save(path: str | Path, records: list[dict], expected: str | None = None) -> None:
+    """Deja exactamente `records`. Con `expected`, solo si nadie guardo nada desde esa version; si no, Conflict y no se cambia nada.
+    Para modificar lo que hay, `update`."""
+    path = Path(path)
+    claim(path.parent)
 
     def fn(con):
+        if expected is not None and _state(con, "cambio") != expected:
+            raise Conflict("Los registros de la campaña cambiaron mientras tanto. No se guardó nada: vuelva a abrirlos y repita el cambio.")
         _write(con, path, records)
         _touch(con)
     with _lock:
@@ -435,20 +461,32 @@ def find(records: list[dict], media_path: str | Path) -> int | None:
 
 
 def update(path: Path, fn, files=(), crops=()) -> object:
-    """Aplica fn(records) -> resultado con los registros bloqueados y guarda lo que cambio, todo o nada.
+    """Aplica fn(records) -> resultado y guarda lo que cambio, todo o nada. Leer, cambiar y guardar son una sola transaccion: si otro proceso
+    edita a la vez espera su turno y parte de lo que este dejo. fn se ejecuta una sola vez, debe ser breve y no puede volver a leer ni guardar
+    registros. Los avisos (`on_save`) salen cuando ya quedo guardado, nunca si falla.
 
     `files` o `crops` (rutas) dicen que registros va a cambiar: solo se leen y escriben esos. fn recibe entonces una lista mas corta, en la
     que no puede agregar ni quitar. Si alguno no aparece, se trabaja con la campaña entera, como siempre."""
-    path = Path(path)
-    with _lock:
-        if (files or crops) and database(path).exists():
-            hit, result = _run(path, lambda con: _some(con, path, fn, files, crops))
+    path, done = Path(path), []
+    claim(path.parent)
+
+    def mine(records):
+        done.append(True)
+        return fn(records)
+
+    def both(con):
+        if files or crops:
+            hit, result = _some(con, path, mine, files, crops)
             if hit:
-                _saved(path)
                 return result
-        records = load(path)
-        result = fn(records)
-        save(path, records)
+        records = _rows(con, path)
+        result = mine(records)
+        _write(con, path, records)
+        _touch(con)
+        return result
+    with _lock:
+        result = _run(path, both, once=lambda: bool(done))
+        _saved(path)
         return result
 
 
@@ -485,6 +523,7 @@ def _some(con, path: Path, fn, files, crops) -> tuple[bool, object]:
 def add_and_move(path: Path, source: Path, target: Path, record: dict | None, move) -> None:
     """Guarda el registro y mueve el archivo como una sola cosa: si se corta en medio, `recover` lo termina."""
     folder = path.parent
+    claim(folder)
     key = _rel(folder, source)
 
     def before(con):
@@ -520,6 +559,10 @@ def _undo(con, key: str, target: str, recorded: bool) -> None:
 def recover(path: Path) -> list[str]:
     """Traslados que un apagon dejo a medias. Si el archivo no alcanzo a moverse queda pendiente, como si no se hubiera procesado."""
     if not database(path).exists():
+        return []
+    try:
+        claim(path.parent)
+    except InUse:                                        # no se corto: otro crAIX los esta moviendo ahora mismo
         return []
 
     def fn(con):

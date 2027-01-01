@@ -22,6 +22,7 @@ from ..agent.store import AgentStore, now
 from ..chat import claude_cli, consumo, revisor
 from ..chat.providers import CLAUDE_MODELS, Cancelled, ProviderError
 from ..review.service import ReviewError
+from ..storage.escritor import claim
 from . import analisis as A
 from . import motor as M
 
@@ -178,6 +179,7 @@ class Behavior:
         self._check()
         if option not in ("local", PLAN, *CLOUD):
             raise AgentError("Elija con qué analizar.")
+        claim(folder)                            # antes de gastar: al terminar ya no habria donde guardarlo
         with self._start:
             if self.running():
                 raise AgentError("Ya hay un análisis en curso.")

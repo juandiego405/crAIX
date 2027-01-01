@@ -5,8 +5,8 @@ from __future__ import annotations
 import asyncio
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException
-from fastapi.responses import HTMLResponse, FileResponse, Response, StreamingResponse
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import HTMLResponse, FileResponse, JSONResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
@@ -18,6 +18,7 @@ from ..review.service import ReviewError, ReviewService
 from ..review.species_review import SpeciesReview
 from ..pipeline.tracks import TrackRefiner
 from ..pipeline.stage3 import SpeciesEngine, Stage3Runner
+from ..storage.escritor import StoreError
 from ..storage.folders import FolderManager
 from ..storage import rutas
 from ..storage import tables
@@ -255,6 +256,10 @@ BUILD_ID = _build_id()
 
 def create_app(settings: Settings) -> FastAPI:
     app = FastAPI(title="crAIX", version=__version__, docs_url="/api/docs", redoc_url=None)
+
+    @app.exception_handler(StoreError)
+    async def not_saved(request: Request, exc: StoreError):
+        return JSONResponse({"detail": str(exc)}, status_code=409)
     jobs = JobManager(settings)
     folders = FolderManager(settings)
     review = ReviewService(settings)

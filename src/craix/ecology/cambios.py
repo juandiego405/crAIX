@@ -17,7 +17,8 @@ LABELS = {"nombre": "Nombre", "proyecto_red": "Proyecto", "institucion": "Instit
           "serie": "Serie", "equipo_id": "Cámara", "estacion_id": "Estación", "campana_id": "Subperiodo", "instalacion": "Instalación", "retiro": "Retiro",
           "offset_reloj_s": "Desfase del reloj (s)", "altura_m": "Altura (m)", "orientacion_grados": "Orientación", "cebo": "Cebo", "habitat": "Hábitat",
           "configuracion": "Configuración", "horario_activo": "Horario activo", "observaciones": "Observaciones", "despliegue_id": "Instalación",
-          "tipo": "Causa", "nota": "Nota", "umbral_min": "Tiempo entre registros (min)", "modo": "Cómo se mide", "incertidumbre_m": "Incertidumbre (m)"}
+          "tipo": "Causa", "nota": "Nota", "umbral_min": "Tiempo entre registros (min)", "modo": "Cómo se mide", "dias": "Días por ocasión",
+          "horas_minimas": "Horas mínimas por día", "incertidumbre_m": "Incertidumbre (m)"}
 REFS = {"equipo_id": "equipos", "estacion_id": "estaciones", "campana_id": "campanas", "pareada_con": "estaciones"}
 
 

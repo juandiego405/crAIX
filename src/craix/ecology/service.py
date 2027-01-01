@@ -27,6 +27,7 @@ from . import metrics as M
 from . import report as R
 from . import store
 from . import taxa as T
+from .timeutil import parse_local
 from . import catalogs as C
 from . import registry as REG
 
@@ -245,16 +246,20 @@ class EcologyService:
     @staticmethod
     def outside_dates(ds: D.Dataset, obs: list[dict]) -> list[dict]:
         """Registros que no entran a los encuentros porque la fecha del archivo no cae en ninguna instalación de su
-        cámara. Se informa por cámara con el rango de los archivos y las fechas registradas, para corregirlas."""
+        cámara, o cae en una falla. Se informa por cámara con las fechas registradas, para corregirlas."""
         p = ds.project
         media = ds.media_by_id()
-        by: dict[str, dict] = {}
+        fails = E.failures(p)
+        by: dict[tuple, dict] = {}
         for o in obs:
-            if o.get("despliegue_id") or o.get("_inicio") is None:
+            broken = E.in_failure(fails, o)
+            if (o.get("despliegue_id") and not broken) or o.get("_inicio") is None:
                 continue
             cam = o.get("camara") or ""
-            r = by.setdefault(cam, {"camara": cam, "registros": 0, "archivos": set(), "taxones": set(), "fechas": []})
+            r = by.setdefault((cam, broken), {"camara": cam, "registros": 0, "archivos": set(), "taxones": set(), "fechas": [], "horas": set()})
             r["registros"] += 1
+            if broken:
+                r["horas"].add((o["despliegue_id"], o["_inicio"].replace(tzinfo=None)))
             r["archivos"].add(o["media_id"])
             if o.get("nombre_cientifico") or o.get("taxon"):
                 r["taxones"].add(o.get("nombre_cientifico") or o.get("taxon"))
@@ -263,7 +268,7 @@ class EcologyService:
             if when:
                 r["fechas"].append(str(when)[:10])
         out = []
-        for cam, r in sorted(by.items()):
+        for (cam, broken), r in sorted(by.items()):
             eq = next((e for e in p["equipos"] if e.get("carpeta") == cam), None)
             deps = [d for d in p["despliegues"] if eq and d.get("equipo_id") == eq["id"]]
             out.append({"camara": cam, "registros": r["registros"], "archivos": len(r["archivos"]),
@@ -271,7 +276,9 @@ class EcologyService:
                         "desde": min(r["fechas"]) if r["fechas"] else None, "hasta": max(r["fechas"]) if r["fechas"] else None,
                         "instalaciones": [{"id": d["id"], "instalacion": d.get("instalacion"), "retiro": d.get("retiro")}
                                           for d in deps],
-                        "motivo": ("sin_camara" if eq is None else "sin_instalacion" if not deps else "fuera_de_fechas")})
+                        **({"fallas": [{"id": f["id"], "inicio": f.get("inicio"), "fin": f.get("fin")} for f in p["fallas"]
+                                       if any(E.in_failure(E.failures({"fallas": [f]}), {"despliegue_id": d, "_inicio": t}) for d, t in r["horas"])]} if broken else {}),
+                        "motivo": ("en_falla" if broken else "sin_camara" if eq is None else "sin_instalacion" if not deps else "fuera_de_fechas")})
         return out
 
     def analyze(self, folder: Path, filters: dict | None = None, unit: str = "camara", csv_path=None) -> dict:
@@ -393,12 +400,31 @@ class EcologyService:
         pol = data["politicas"].get(name)
         if pol is None:
             raise ValueError("Política desconocida.")
+        if name == "ocasion":
+            values = self._occasion(values)
         old, values = dict(pol), K.settle(data, pol, values, seen, "el criterio de análisis", K.last_change(data, f"Política {name} "))
         pol.update({k: v for k, v in values.items() if k in pol and k != "version"})
         if pol != old:
             pol["version"] = int(old.get("version", 1)) + 1
             store.save(folder, data, f"Política {name} v{pol['version']}: {json.dumps(values, ensure_ascii=False)}", author)
         return pol
+
+    @staticmethod
+    def _occasion(values: dict) -> dict:
+        v = dict(values)
+        for k, lo, hi, text in (("dias", 1, 365, "Días por ocasión: escriba un número entero entre 1 y 365."),
+                                ("horas_minimas", 0, 24, "Horas mínimas por día: escriba un número entre 0 y 24.")):
+            if k in v:
+                try:
+                    n = float(v[k])
+                except (TypeError, ValueError):
+                    raise ValueError(text) from None
+                if not lo <= n <= hi or (k == "dias" and n != int(n)):
+                    raise ValueError(text)
+                v[k] = int(n) if n == int(n) else n
+        if v.get("inicio") and parse_local(v["inicio"]) is None:
+            raise ValueError("Inicio de la primera ocasión: use AAAA-MM-DD.")
+        return v
 
     # ----------------------------------------------------------------------------------- georreferencias
     @_whole
@@ -1554,8 +1580,10 @@ class EcologyService:
             day = lambda t: "/".join(reversed(str(t)[:10].split("-"))) if t else "sin fecha"   # dd/mm/aaaa
             for r in out:
                 inst = "; ".join(f"{day(d['instalacion'])} a {day(d['retiro']) if d['retiro'] else 'sin retiro'}" for d in r["instalaciones"])
+                if r["motivo"] == "en_falla":
+                    inst += "".join(f", y figura sin funcionar del {day(f['inicio'])} al {day(f['fin'])}" for f in r["fallas"])
                 parts.append(f"{r['camara']}: archivos del {day(r['desde'])} al {day(r['hasta'])}" + (f", instalación registrada del {inst}" if inst else ", sin instalación registrada"))
-            return ("No se generó la plantilla: ningún registro cae dentro de las fechas de instalación y retiro de su cámara ("
+            return ("No se generó la plantilla: ningún registro cae dentro de las fechas de instalación y retiro de su cámara, o caen en una falla ("
                     + " · ".join(parts) + "). Corrija las fechas en «Datos de la campaña» → Instalaciones.")
         return "Los registros no tienen hora de captura: no se generó la plantilla."
 

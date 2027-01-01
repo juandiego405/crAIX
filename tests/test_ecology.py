@@ -225,6 +225,8 @@ def test_community_needs_comparable_units_and_uses_incidence(tmp_path):
     p["politicas"]["ocasion"]["inicio"] = "2025-05-01 00:00"
     ds = _obs(tmp_path, [("A", "Pecari tajacu", "2025-05-01T10:00:00"), ("A", "Pecari tajacu", "2025-05-01T10:01:00"),
                          ("B", "Puma concolor", "2025-05-02T10:00:00")], p)
+    assert not M.analyze(ds)["comunidad"]["calculable"]       # de un CSV de recortes no se conocen los archivos vacios
+    ds.universo_completo = True
     res = M.analyze(ds)
     c = res["comunidad"]
     assert c["calculable"] and c["T"] == 4 and c["riqueza_observada"] == 2

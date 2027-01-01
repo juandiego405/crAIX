@@ -11,6 +11,7 @@ import collections
 import datetime as dt
 import math
 
+from . import dataset as dat
 from . import effort as eff
 from . import episodes as epi
 from . import solar
@@ -34,15 +35,15 @@ FORMULAS = [
      "formula": "Encadenado: nuevo evento si inicio(siguiente) − fin(evento) ≥ umbral; fin = máximo fin observado. Anclado: si inicio(siguiente) − inicio(primero) ≥ umbral.",
      "requisitos": "Observaciones revisadas con hora y despliegue; umbral (30 min por defecto) y modo versionados.",
      "denominador": "No aplica (conteo).",
-     "limites": "Misma especie y misma estación/despliegue. Otra especie intermedia no cierra el evento. El encadenado puede dar eventos largos."},
+     "limites": "No entran los registros hechos cuando la cámara figura sin funcionar. Misma especie y misma estación/despliegue. Otra especie intermedia no cierra el evento. El encadenado puede dar eventos largos."},
     {"id": "tasa", "nombre": "Eventos por 100 días-cámara (o días-estación)",
      "formula": "100 × eventos independientes del taxón / días de esfuerzo válidos",
      "requisitos": "Esfuerzo calculable para las mismas estaciones y fechas de los eventos.",
      "denominador": "días-cámara o días-estación según la unidad elegida.",
      "limites": "Índice de abundancia relativa (IAR/RAI): no es densidad ni abundancia absoluta, y no compara especies sin considerar su detectabilidad."},
     {"id": "ocupacion_ingenua", "nombre": "Uso observado (ocupación ingenua)",
-     "formula": "estaciones con detección / estaciones con al menos una ocasión muestreada y revisada",
-     "requisitos": "Historia de detección con esfuerzo por ocasión.",
+     "formula": "estaciones con detección / estaciones con al menos una ocasión con dato (1 o 0)",
+     "requisitos": "Historia de detección. 1 = detectada; 0 = la cámara funcionó el mínimo de horas (12 por día, ajustable) y todo está revisado; NA = no se sabe.",
      "denominador": "Estaciones adecuadamente muestreadas para ese periodo.",
      "limites": "No es ocupación estimada: no corrige por detectabilidad. Un 0 no prueba ausencia biológica."},
     {"id": "grupos", "nombre": "Tamaño de grupo observado",
@@ -57,8 +58,8 @@ FORMULAS = [
      "limites": "Sin coordenadas se usan franjas declaradas (aproximación). Muestras pequeñas no permiten conclusiones."},
     {"id": "comunidad", "nombre": "Riqueza, cobertura y números de Hill (incidencia)",
      "formula": "q=0: S obs · q=1: exp(−Σ p ln p) · q=2: 1/Σ p², con p = Yᵢ/ΣY (Yᵢ = unidades con el taxón). Cobertura Ĉ = 1 − (Q₁/U)·[(T−1)Q₁/((T−1)Q₁+2Q₂)]. Rarefacción: S(t) = Σ[1 − C(T−Yᵢ,t)/C(T,t)].",
-     "requisitos": "≥ 2 unidades de muestreo comparables (estación × ocasión con esfuerzo) y taxones a rango especie.",
-     "denominador": "T unidades de muestreo con esfuerzo.",
+     "requisitos": "≥ 2 unidades de muestreo completas (estación × ocasión con las horas mínimas y todo revisado) y taxones a rango especie.",
+     "denominador": "T unidades de muestreo completas.",
      "limites": "Basado en incidencias de detección, no en abundancias de fotos. No es diversidad poblacional absoluta (Chao et al. 2014)."},
     {"id": "conservacion", "nombre": "Conservación",
      "formula": "Especies confirmadas por categoría y fuente (UICN global, lista nacional MADS, CITES por separado).",
@@ -140,14 +141,7 @@ def rates(episodes: list[dict], eff_summary: dict, unit: str = "camara") -> dict
                 "pendientes": eff_summary["pendientes"], "filas": []}
 
     def inside(e):
-        for d in e["despliegues"]:
-            ivs = act.get(d, {}).get("activo", [])
-            t = e["_inicio"]
-            if ivs and ivs[0][0].tzinfo is None:
-                t = t.replace(tzinfo=None)
-            if any(a <= t <= b for a, b in ivs):
-                return True
-        return False
+        return any(eff.working(eff_summary["_act"], d, e["_inicio"]) for d in e["despliegues"])
 
     by = collections.defaultdict(list)
     outside = 0
@@ -166,12 +160,13 @@ def rates(episodes: list[dict], eff_summary: dict, unit: str = "camara") -> dict
 
 
 def naive_occupancy(history: dict, taxa_names: dict) -> list[dict]:
-    out = []
+    out, doubt = [], {tuple(x) for x in history["por_corregir"]}
     by_taxon = collections.defaultdict(lambda: collections.defaultdict(list))
     for c in history["celdas"]:
         by_taxon[c["taxon_clave"]][c["estacion_id"]].append(c["valor"])
     for tx, stations in by_taxon.items():
-        sampled = [s for s, vals in stations.items() if any(v is not None for v in vals)]
+        # un sitio cuyo unico registro tiene fechas por corregir no cuenta ni a favor ni en contra
+        sampled = [s for s, vals in stations.items() if any(v is not None for v in vals) and (1 in vals or (s, tx) not in doubt)]
         det = [s for s, vals in stations.items() if any(v == 1 for v in vals)]
         out.append({"taxon_clave": tx, "taxon": taxa_names.get(tx, tx), "estaciones_con_deteccion": len(det),
                     "estaciones_muestreadas": len(sampled),
@@ -251,21 +246,25 @@ def _comb(n, k):
 
 def community(history: dict, taxa_ranks: dict, taxa_names: dict) -> dict:
     units = collections.defaultdict(set)
-    sampled = set()
+    # solo unidades completas: en una a medias no se sabe que otras especies hubo, y no es comparable
+    sampled = {tuple(u) for u in history["completas"]}
+    found = set()
     for c in history["celdas"]:
         key = (c["estacion_id"], c["ocasion"])
-        if c["valor"] is not None:
-            sampled.add(key)
         if c["valor"] == 1 and taxa_ranks.get(c["taxon_clave"]) in SPECIES_RANKS:
-            units[c["taxon_clave"]].add(key)
+            found.add(c["taxon_clave"])
+            if key in sampled:
+                units[c["taxon_clave"]].add(key)
     T = len(sampled)
     unresolved = sorted(taxa_names.get(k, k) for k, r in taxa_ranks.items() if r not in SPECIES_RANKS)
     in_records = sorted({taxa_names.get(k, k) for k, r in taxa_ranks.items() if r in SPECIES_RANKS})
-    if T < 2:
+    left = sorted(taxa_names.get(k, k) for k in found - set(units))
+    if T < 2 or not units:
         return {"calculable": False, "T": T, "falta": "Se necesitan al menos 2 unidades de muestreo comparables "
-                "(estación × ocasión con esfuerzo documentado y revisión completa).",
+                "(estación × ocasión con las horas mínimas y revisión completa) con alguna especie.",
+                "fuera_de_unidades": left,
                 "riqueza_observada": None, "especies_en_registros": in_records, "no_resueltos": unresolved,
-                "poblacion": "unidades de muestreo con esfuerzo (estación × ocasión)"}
+                "poblacion": "unidades de muestreo completas (estación × ocasión)"}
     Y = {k: len(v) for k, v in units.items()}
     U = sum(Y.values())
     S = len(Y)
@@ -290,8 +289,8 @@ def community(history: dict, taxa_ranks: dict, taxa_names: dict) -> dict:
     for oc in sorted({oc for _, oc in sampled}):
         seen |= by_occ.get(oc, set())
         acc.append({"ocasion": oc, "S": len(seen)})
-    return {"calculable": True, "base": "incidencia (estación × ocasión)", "T": T, "U": U,
-            "especies_en_registros": in_records, "poblacion": "unidades de muestreo con esfuerzo (estación × ocasión)",
+    return {"calculable": True, "base": "incidencia (estación × ocasión)", "T": T, "U": U, "fuera_de_unidades": left,
+            "especies_en_registros": in_records, "poblacion": "unidades de muestreo completas (estación × ocasión)",
             "riqueza_observada": S, "Q1": q1, "Q2": q2, "cobertura": round(cov, 3) if cov is not None else None,
             "hill": hill, "rarefaccion": rare, "acumulacion": acc,
             "frecuencias": {taxa_names.get(k, k): v for k, v in sorted(Y.items())},
@@ -364,7 +363,10 @@ def analyze(ds, filters: dict | None = None, unit: str = "camara", taxa_queue=No
     taxa = sorted({o["taxon_clave"] for o in obs})
     names = {o["taxon_clave"]: o["taxon"] for o in obs}
     ranks = {o["taxon_clave"]: o["rango"] for o in obs}
-    hist = eff.detection_history(project, es["_act"], obs, media, taxa)
+    scope_media, scope_obs, _ = apply_filters(ds, {**(filters or {}), "revision": None})
+    hist = eff.detection_history(project, es["_act"], scope_obs, scope_media, taxa,
+                                 unverified=dat.unverified_files(ds), complete=ds.universo_completo)
+    fails = eff.failures(project)
     coords = coords_of(project)
     events_tbl = collections.Counter((e["taxon"], e.get("estacion") or e["camaras"][0]) for e in ep["episodios"])
     result = {
@@ -380,7 +382,7 @@ def analyze(ds, filters: dict | None = None, unit: str = "camara", taxa_queue=No
         "historia": hist,
         "uso_observado": naive_occupancy(hist, names),
         "grupos": groups(ep["episodios"]),
-        "actividad": activity(project, ep["episodios"], obs, coords),
+        "actividad": activity(project, ep["episodios"], [o for o in obs if not eff.in_failure(fails, o)], coords),
         "comunidad": community(hist, ranks, names),
         "calidad": quality(ds, media, obs, taxa_queue),
         "formulas": FORMULAS,

@@ -145,6 +145,7 @@
   function outsideText(r) {
     const files = r.desde === r.hasta ? `del ${dshort(r.desde)}` : `del ${dshort(r.desde)} al ${dshort(r.hasta)}`;
     if (r.motivo === "sin_instalacion") return `<b>${esc(r.camara)}</b>: archivos ${files}, pero la cámara no tiene instalación registrada.`;
+    if (r.motivo === "en_falla") return `<b>${esc(r.camara)}</b>: archivos ${files}, pero la cámara figura sin funcionar ${r.fallas.map((f) => `${btn(`${fdate(f.inicio, true)} → ${fdate(f.fin, true)}`, `data-edit="fallas" data-id="${esc(f.id)}"`, "link")}`).join("; ")}.`;
     const inst = r.instalaciones.map((d) => `${d.instalacion ? dshort(d.instalacion) : "sin fecha"} → ${d.retiro ? dshort(d.retiro) : "sin retiro"}`).join("; ");
     return `<b>${esc(r.camara)}</b>: archivos ${files}; instalación registrada ${esc(inst)}.`;
   }
@@ -152,12 +153,12 @@
     const out = (E.a && E.a.fuera_de_fechas) || [];
     if (!out.length) return "";
     const n = out.reduce((t, r) => t + r.registros, 0);
-    const fix = out.length === 1 && out[0].instalaciones.length === 1
-      ? btn("Corregir fechas", `data-edit="despliegues" data-id="${esc(out[0].instalaciones[0].id)}"`, "dark")
+    const fix = out.every((r) => r.motivo === "en_falla") ? (out.length === 1 && out[0].fallas.length === 1 ? btn("Corregir la falla", `data-edit="fallas" data-id="${esc(out[0].fallas[0].id)}"`, "dark") : "")
+      : out.length === 1 && out[0].instalaciones.length === 1 ? btn("Corregir fechas", `data-edit="despliegues" data-id="${esc(out[0].instalaciones[0].id)}"`, "dark")
       : btn("Revisar instalaciones", 'data-task="fechas"', "dark");
-    return banner("warn", "cal", `${pl(n, "registro verificado no cuenta", "registros verificados no cuentan")} como encuentro porque su fecha queda fuera de la instalación de la cámara:
+    return banner("warn", "cal", `${pl(n, "registro verificado no cuenta", "registros verificados no cuentan")} como encuentro porque su fecha queda fuera de la instalación de la cámara o dentro de una falla:
       <ul class="eco-outl">${out.map((r) => `<li>${outsideText(r)}</li>`).join("")}</ul>
-      <small>Por eso esas especies aparecen con 0 encuentros y no salen en la plantilla del SiB. Corrija la fecha de instalación y retiro (o la hora de la cámara).</small>`, fix);
+      <small>Por eso esas especies aparecen con 0 encuentros y no salen en la plantilla del SiB. Corrija las fechas de la instalación o de la falla (o la hora de la cámara).</small>`, fix);
   }
   function tasks() {
     const a = E.a, q = a.calidad, inv = a.inventario, out = [];
@@ -174,8 +175,11 @@
     if (!a.proyecto.zona_horaria) out.push({ id: "zona", icon: "clock", t: "Definir la zona horaria", s: "Sin ella las horas son provisionales y no se calcula la actividad horaria.", b: "Configurar" });
     if (q.taxones_ambiguos.length) out.push({ id: "ambiguos", icon: "paw", t: `Resolver ${pl(q.taxones_ambiguos.length, "nombre ambiguo", "nombres ambiguos")}`, s: "Fija el nombre científico que irá al informe y a la entrega SiB.", b: "Resolver" });
     if (q.multiespecie_sin_conteo_por_taxon.length) out.push({ id: "multi", icon: "layers", t: "Conteo por especie pendiente", s: "En archivos con varias especies el conteo del archivo no se reparte entre ellas.", n: pl(q.multiespecie_sin_conteo_por_taxon.length, "observación", "observaciones"), b: "Ver registros", ids: q.multiespecie_sin_conteo_por_taxon });
+    const open = a.esfuerzo.fallas_abiertas || [];
+    if (open.length) out.push({ id: "falla", icon: "cal", t: `Completar las fechas de ${pl(open.length, "falla", "fallas")}`, s: "Sin inicio y fin no se descuenta: ese tiempo cuenta como si la cámara hubiera funcionado.", b: "Completar", dep: open[0] });
     const outd = a.fuera_de_fechas || [];
-    if (outd.length) out.unshift({ id: "fuera", icon: "warn", t: `Fechas de instalación que dejan registros por fuera (${outd.map((r) => r.camara).join(", ")})`, s: "Esos registros no cuentan como encuentros ni salen en la entrega SiB hasta corregir la instalación.", n: pl(outd.reduce((t, r) => t + r.registros, 0), "registro", "registros"), b: "Corregir", dep: outd[0].instalaciones.length === 1 && outd.length === 1 ? outd[0].instalaciones[0].id : "" });
+    if (outd.length && outd.every((r) => r.motivo === "en_falla")) out.unshift({ id: "falla", icon: "warn", t: `Registros con la cámara sin funcionar (${outd.map((r) => r.camara).join(", ")})`, s: "No entran en los cálculos hasta corregir las fechas de la falla.", n: pl(outd.reduce((t, r) => t + r.registros, 0), "registro", "registros"), b: "Corregir", dep: outd[0].fallas[0].id });
+    else if (outd.length) out.unshift({ id: "fuera", icon: "warn", t: `Fechas que dejan registros por fuera (${outd.map((r) => r.camara).join(", ")})`, s: "Esos registros no cuentan como encuentros ni salen en la entrega SiB hasta corregir la instalación o la falla.", n: pl(outd.reduce((t, r) => t + r.registros, 0), "registro", "registros"), b: "Corregir", dep: outd[0].instalaciones.length === 1 && outd.length === 1 ? outd[0].instalaciones[0].id : "" });
     else if (q.fuera_de_despliegue.length && !cov.esfuerzo.faltan.length) out.push({ id: "fueraarch", icon: "cal", t: "Archivos fuera de una instalación", s: "Su fecha no cae en ningún periodo operativo: revise las fechas o corrija la hora de la cámara.", n: pl(q.fuera_de_despliegue.length, "archivo", "archivos"), b: "Ver registros", ids: q.fuera_de_despliegue });
     if (q.fechas_estimadas.length) out.push({ id: "fechasest", icon: "cal", t: "Fechas estimadas", s: "Sin fecha en los metadatos: se usó la fecha de modificación del archivo.", n: pl(q.fechas_estimadas.length, "archivo", "archivos"), b: "Ver registros", ids: q.fechas_estimadas });
     return out;
@@ -183,6 +187,7 @@
   async function doTask(id, ids, dep) {
     if (id === "fuera") return dep ? editEntity("despliegues", dep) : locFill("fechas");
     if (id === "zona") return go("config");
+    if (id === "falla") return editEntity("fallas", dep);
     if (id === "despliegues" || id === "fechas" || id === "ubicar") return locFill(id === "ubicar" ? "ubicar" : "fechas");
     if (id === "procesar") return showView("viewProcess", true);
     if (id === "revisar") return showView("viewReview", true);
@@ -679,7 +684,7 @@
     const same = sens.every(([, n]) => n === sens[0][1]);
     const miss = (k) => es.pendientes.filter((p) => p.faltan.includes(k)).length;
     const rates = rt.calculable && E.encMode === "tasas";
-    const excl = ep.excluidas.sin_hora + ep.excluidas.sin_despliegue;
+    const excl = ep.excluidas.sin_hora + ep.excluidas.sin_despliegue + ep.excluidas.en_falla;
     body().innerHTML = `
       ${outsideBanner()}
       ${banner("info plain", "layers", `<b>Agrupación:</b> ${esc(criterion())}`, `${btn("Cambiar criterio", 'data-policy="1"', "outline")}<button type="button" class="eco-link" data-method="episodios">${ic("info")}Cómo se calcula</button>`)}
@@ -701,7 +706,7 @@
       </div>
       ${details(`Comparar criterios de agrupación · ${sens.map(([t]) => t).join(" / ")} min`, table(["Taxón", ...sens.map(([t]) => `${t} min`)], ep.sensibilidad.map((r) => [`<i>${esc(r.taxon)}</i>`, ...sens.map(([t]) => nf(r[String(t)] || 0))])),
         same ? `En los datos actuales, los ${sens.length} umbrales producen ${nf(sens[0][1])} encuentros.` : sens.map(([t, n]) => `${t} min: ${n}`).join(" · "))}
-      ${details("Detalle de esfuerzo y exclusiones", effortDetailHTML(), `${nf(excl)} registro${excl === 1 ? "" : "s"} excluido${excl === 1 ? "" : "s"} por hora o despliegue`)}
+      ${details("Detalle de esfuerzo y exclusiones", effortDetailHTML(), `${nf(excl)} registro${excl === 1 ? "" : "s"} excluido${excl === 1 ? "" : "s"} por hora, despliegue o falla`)}
       ${details("Historia de detección y uso observado", historyHTML(), a.historia.ocasiones.length ? `${new Set(a.historia.celdas.map((c) => c.estacion_id)).size} estaciones × ${a.historia.ocasiones.length} ocasiones` : "Requiere despliegues completos")}
       ${details("Tamaño de grupo observado", table(["Taxón", "Encuentros", "Con conteo", "Máximo", "Distribución (tamaño: encuentros)"], a.grupos.map((g2) => [`<i>${esc(g2.taxon)}</i>`, drillBtn(g2.ids, g2.taxon), nf(g2.eventos_con_conteo), g2.maximo ?? "—", Object.entries(g2.distribucion).map(([k, v]) => `${k}: ${v}`).join(" · ") || "—"])) +
         `<p class="eco-note">${ic("info")}Máximo de animales vistos a la vez, por especie, en cada encuentro. No es tamaño poblacional.</p>`)}`;
@@ -711,16 +716,19 @@
     const a = E.a, es = a.esfuerzo, ep = a.episodios, rt = a.tasas;
     return `${table(["Despliegue", "Horas activas válidas", "Días"], Object.entries(es.horas_despliegue).map(([k, v]) => [esc(k), nf(v, 1), nf(v / 24, 2)]))}
       ${es.pendientes.length ? `<h4>Despliegues sin datos suficientes</h4>${table(["Despliegue", "Falta", ""], es.pendientes.map((p) => [`<code>${esc(p.despliegue_id)}</code>`, esc(p.faltan.join(", ")), btn("Completar", `data-edit="despliegues" data-id="${esc(p.despliegue_id)}"`, "link")]))}` : ""}
-      <dl class="eco-dl"><dt>Sin hora</dt><dd>${nf(ep.excluidas.sin_hora)}</dd><dt>Fuera de un despliegue</dt><dd>${nf(ep.excluidas.sin_despliegue)}</dd>${rt.calculable ? `<dt>Fuera de periodos con esfuerzo</dt><dd>${nf(rt.eventos_fuera_de_esfuerzo)}</dd>` : ""}</dl>`;
+      <dl class="eco-dl"><dt>Sin hora</dt><dd>${nf(ep.excluidas.sin_hora)}</dd><dt>Fuera de un despliegue</dt><dd>${nf(ep.excluidas.sin_despliegue)}</dd><dt>Con la cámara sin funcionar</dt><dd>${nf(ep.excluidas.en_falla)}</dd>${rt.calculable ? `<dt>Fuera de periodos con esfuerzo</dt><dd>${nf(rt.eventos_fuera_de_esfuerzo)}</dd>` : ""}</dl>`;
   }
   function historyHTML() {
     const h = E.a.historia;
     if (!h.ocasiones.length) return `<p class="muted">Sin ocasiones: completa instalación, retiro y estación de los despliegues.</p>`;
     const names = Object.fromEntries(E.a.opciones.taxones), taxa = [...new Set(h.celdas.map((c) => c.taxon_clave))], sts = [...new Set(h.celdas.map((c) => c.estacion_id))];
     const stName = (id) => (E.a.opciones.estaciones.find((s) => s.id === id) || {}).nombre || id;
-    return `<div class="eco-hscroll"><table class="eco-t eco-hist"><thead><tr><th scope="col">Especie</th><th scope="col">Estación</th>${h.ocasiones.map((o) => `<th scope="col" title="${esc(fdate(o.inicio))}">${o.n}</th>`).join("")}</tr></thead><tbody>
-      ${taxa.flatMap((t) => sts.map((s) => `<tr><td><i>${esc(names[t] || t)}</i></td><td>${esc(stName(s))}</td>${h.ocasiones.map((o) => { const c = h.celdas.find((x) => x.taxon_clave === t && x.estacion_id === s && x.ocasion === o.n); return c ? `<td class="h-${c.valor === null ? "na" : c.valor}" title="${c.valor === null ? "NA: " + esc(c.motivo_na) : c.valor} · ${nf(c.horas_esfuerzo, 1)} h">${c.valor === null ? "NA" : c.valor}</td>` : "<td></td>"; }).join("")}</tr>`)).join("")}</tbody></table></div>
-      <p class="eco-note">${ic("info")}1 = detectado · 0 = estación operativa y revisada sin detección (no prueba ausencia) · NA = sin esfuerzo conocido, falla o revisión pendiente.</p>
+    const at = new Map(h.celdas.map((c) => [`${c.taxon_clave}|${c.estacion_id}|${c.ocasion}`, c])), cr = h.criterio;
+    return `${banner("info plain", "cal", `<b>«No apareció» exige</b> al menos ${nf(cr.horas_minimas, 1)} h de cámara por día y todo revisado. Cada columna: ${pl(cr.dias, "día", "días")}.`, btn("Cambiar criterio", 'data-policy="ocasion"', "outline"))}
+      <div class="eco-hscroll"><table class="eco-t eco-hist"><thead><tr><th scope="col">Especie</th><th scope="col">Estación</th>${h.ocasiones.map((o) => `<th scope="col" title="${esc(fdate(o.inicio))}">${o.n}</th>`).join("")}</tr></thead><tbody>
+      ${taxa.flatMap((t) => sts.map((s) => `<tr><td><i>${esc(names[t] || t)}</i></td><td>${esc(stName(s))}</td>${h.ocasiones.map((o) => { const c = at.get(`${t}|${s}|${o.n}`); return c ? `<td class="h-${c.valor === null ? "na" : c.valor}" title="${c.valor === null ? "NA: " + esc(c.motivo_na) : c.valor} · ${nf(c.horas_esfuerzo, 1)} h">${c.valor === null ? "NA" : c.valor}</td>` : "<td></td>"; }).join("")}</tr>`)).join("")}</tbody></table></div>
+      <p class="eco-note">${ic("info")}1 = detectado · 0 = la cámara funcionó, todo está revisado y no apareció (no prueba ausencia) · NA = no se sabe; pase el cursor para ver por qué.</p>
+      ${h.pendientes_sin_ubicar ? `<p class="eco-note">${ic("warn")}${pl(h.pendientes_sin_ubicar, "archivo sin revisar no tiene", "archivos sin revisar no tienen")} fecha o sitio: no se sabe a qué día corresponden y podrían cambiar algún 0.</p>` : ""}
       ${table(["Especie", "Estaciones con detección", "Muestreadas", "Uso observado"], E.a.uso_observado.map((u) => [`<i>${esc(u.taxon)}</i>`, nf(u.estaciones_con_deteccion), nf(u.estaciones_muestreadas), u.uso_observado === null ? "No calculable" : nf(u.uso_observado, 2)]))}
       <p class="eco-note">${ic("info")}Uso observado (ocupación ingenua): no corrige por detectabilidad.</p>`;
   }
@@ -767,10 +775,11 @@
           <div class="eco-kpi"><b>${c.hill.q0} · ${nf(c.hill.q1, 2)} · ${nf(c.hill.q2, 2)}</b><span>Números de Hill (q = 0, 1, 2)</span><small>especies efectivas por incidencia</small></div></div>
           <div class="eco-grid-1-1">${curve(c.rarefaccion, "t", "S", "Rarefacción por unidades")}${curve(c.acumulacion, "ocasion", "S", "Acumulación por ocasión")}</div>
           ${c.Q2 === 0 && c.Q1 === c.riqueza_observada ? `<p class="eco-note">${ic("info")}Todas las especies aparecen en una sola unidad: la cobertura estimada es 0 y faltan unidades para que se estabilice.</p>` : ""}
+          ${c.fuera_de_unidades.length ? `<p class="eco-note">${ic("info")}No suman aquí, porque solo salieron en días incompletos: <i>${esc(c.fuera_de_unidades.join(", "))}</i>.</p>` : ""}
           <p class="eco-note">${ic("info")}${esc(c.aviso)}</p>`)}${details("Método", `<p>${esc((a.formulas.find((f) => f.id === "comunidad") || {}).formula || "")}</p>`)}`
         : card("Comunidad", `<div class="eco-state">${ic("people", "xl")}<div><b>No calculable con los datos actuales</b>
-            <p>Hay ${nf((c.especies_en_registros || []).length)} especies confirmadas en los registros, pero la riqueza por unidades de muestreo, la cobertura y los números de Hill necesitan unidades comparables con esfuerzo documentado.</p>
-            <ul class="eco-ul"><li>Al menos 2 unidades de muestreo (estación × ocasión)</li><li>Despliegues con estación, instalación y retiro</li><li>Archivos de esas unidades revisados</li></ul>
+            <p>Hay ${nf((c.especies_en_registros || []).length)} especies confirmadas en los registros, pero la riqueza por unidades de muestreo, la cobertura y los números de Hill necesitan unidades comparables y completas.</p>
+            <ul class="eco-ul"><li>Al menos 2 unidades de muestreo (estación × ocasión)</li><li>Despliegues con estación, instalación y retiro</li><li>Cámara funcionando las horas mínimas, y archivos y especies de esas unidades revisados</li></ul>
             ${btn("Completar despliegues", 'data-task="despliegues"', "outline")}</div></div>`);
     }
     body().innerHTML = head + inner;
@@ -1382,7 +1391,7 @@
         </div>
         ${details("Periodo observado por cámara", table(["Cámara", "Primera captura", "Última captura", "Archivos", ""], per.observado.por_camara.map((c) => [esc(c.camara), esc(fdate(c.inicio, true)), esc(fdate(c.fin, true)), nf(c.archivos), c.estimado ? chip("Fecha estimada", "warn") : c.fechas_estimadas ? chip(`${c.fechas_estimadas} estimadas`, "soft") : ""])) + `<p class="eco-note">${ic("info")}Una fecha estimada sale de la fecha de modificación del archivo, no de los metadatos de la cámara.</p>`)}
         <h4>Periodo operativo por cámara</h4>
-        ${table(["Cámara", "Sitio", "Instalación", "Retiro", "Corrección de hora", "Fallas", ""], per.operativo.flatMap((o) => (o.instalaciones.length ? o.instalaciones : [{}]).map((d, i) => [i ? "" : `<b>${esc(o.camara)}</b>`, esc(d.estacion || "—"), d.instalacion ? esc(fdate(d.instalacion, true)) : chip("Falta", "warn"), d.retiro ? esc(fdate(d.retiro, true)) : chip("Falta", "warn"), esc(offsetTxt(d.desfase_s)), nf(d.fallas || 0),
+        ${table(["Cámara", "Sitio", "Instalación", "Retiro", "Corrección de hora", "Fallas", ""], per.operativo.flatMap((o) => (o.instalaciones.length ? o.instalaciones : [{}]).map((d, i) => [i ? "" : `<b>${esc(o.camara)}</b>`, esc(d.estacion || "—"), d.instalacion ? esc(fdate(d.instalacion, true)) : chip("Falta", "warn"), d.retiro ? esc(fdate(d.retiro, true)) : chip("Falta", "warn"), esc(offsetTxt(d.desfase_s)), p.fallas.filter((f) => f.despliegue_id === d.despliegue_id).map((f) => btn(`${f.inicio ? fdate(f.inicio) : "sin inicio"} → ${f.fin ? fdate(f.fin) : "sin fin"}`, `data-edit="fallas" data-id="${esc(f.id)}"`, "link")).join("<br>") || "0",
             d.despliegue_id ? `${btn(d.instalacion && d.retiro ? "Editar" : "Completar", `data-edit="despliegues" data-id="${esc(d.despliegue_id)}"`, "link")} ${btn("+ Falla", `data-edit="fallas" data-dep="${esc(d.despliegue_id)}"`, "link")}` : ""])))}
         <div class="eco-row">${btn("Completar fechas en tabla", 'data-locfill="fechas"', "outline", "cal")}</div>
         <p class="eco-note">${ic("info")}Una cámara puede estar operativa varios días antes de su primera foto: por eso crAIX no deduce estas fechas de los archivos. Si el reloj de una cámara estaba atrasado, corríjalo una vez en «Editar»: se conserva la hora original y los análisis usan la corregida.</p>`) : ""}
@@ -1535,6 +1544,21 @@
     $("ecoEditForm").onsubmit = async (ev) => {
       ev.preventDefault(); const f = ev.target.elements;
       try { await post("/api/eco/policy", { nombre: "episodio", seen: pol, valores: { umbral_min: Number(f.umbral_min.value), modo: f.modo.value, integrar_pareadas: f.integrar_pareadas.checked } }); $("ecoEditDlg").close(); toast("Criterio guardado como nueva versión."); E.a = null; load(); }
+      catch (e) { toast(e.message, true); }
+    };
+    $("ecoEditDlg").showModal();
+  }
+  function occasionDialog() {
+    const cr = E.a.historia.criterio;
+    $("ecoEditTitle").textContent = "Cuándo cuenta como «no apareció»";
+    $("ecoEditForm").innerHTML = `
+      <label>Horas mínimas de cámara por día<input type="number" name="horas_minimas" min="0" max="24" step="0.5" required value="${cr.horas_minimas}"></label>
+      <label>Días por ocasión<input type="number" name="dias" min="1" max="365" step="1" required value="${cr.dias}"></label>
+      <p class="eco-note wide">${ic("info")}Si la cámara funcionó menos tiempo, el día queda sin dato (NA). Con ocasiones de varios días se exige el total: 7 días × 12 h = 84 h.</p>
+      <div class="eco-row end wide">${btn("Cancelar", "data-close")}<button type="submit" class="eb primary">Guardar criterio</button></div>`;
+    $("ecoEditForm").onsubmit = async (ev) => {
+      ev.preventDefault(); const f = ev.target.elements;
+      try { await post("/api/eco/policy", { nombre: "ocasion", seen: cr, valores: { horas_minimas: Number(f.horas_minimas.value), dias: Number(f.dias.value) } }); $("ecoEditDlg").close(); toast("Criterio guardado como nueva versión."); E.a = null; load(); }
       catch (e) { toast(e.message, true); }
     };
     $("ecoEditDlg").showModal();
@@ -2192,7 +2216,7 @@
     if (d.sources) return sourcesDialog();
     if (d.refresh) { if ($("ecoRecDlg").open) $("ecoRecDlg").close(); return refreshSources(); }
     if (d.method) { if ($("ecoRecDlg").open) $("ecoRecDlg").close(); E.methodFocus = d.method; return go("metodos"); }
-    if (d.policy) return policyDialog();
+    if (d.policy) return d.policy === "ocasion" ? occasionDialog() : policyDialog();
     if (d.enc) { E.encMode = d.enc; return encuentros(); }
     if (d.sub) { E.sub.actividad = d.sub; return actividad(); }
     if (d.rsub) { E.sub.reportes = d.rsub; return reportes(); }

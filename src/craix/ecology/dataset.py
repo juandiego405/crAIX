@@ -337,6 +337,13 @@ def build(data_folder: Path, settings, crop_rows: list[dict], review_items=None,
     return ds
 
 
+def unverified_files(ds: Dataset) -> set[str]:
+    """Archivos con animales cuya especie falta por verificar, aunque la deteccion ya este aprobada."""
+    known = {c["media_id"] for c in ds.crops}
+    return ({c["media_id"] for c in ds.crops if not c["verificado"]} |
+            {m["id"] for m in ds.media if m.get("estado_carpeta") == "con_animales" and m["id"] not in known and not m.get("persona")})
+
+
 def _max_overlap(intervals: list[tuple[int, int]]) -> int | None:
     pts = []
     for a, b in intervals:
@@ -352,7 +359,8 @@ def _max_overlap(intervals: list[tuple[int, int]]) -> int | None:
 
 def observations(ds: Dataset) -> list[dict]:
     """Un registro por archivo y taxon, solo con recortes verificados. Si el archivo tiene recortes pendientes
-    la observacion queda marcada «revision_incompleta» (no se usa como deteccion confirmada ni como cero)."""
+    la observacion queda marcada «revision_incompleta» (la especie confirmada cuenta;
+    de las demas no se concluye nada)."""
     media = ds.media_by_id()
     by_file: dict[str, list[dict]] = {}
     for c in ds.crops:

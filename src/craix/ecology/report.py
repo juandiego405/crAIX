@@ -65,6 +65,13 @@ def render(a: dict, snap: dict, diff: dict | None, map_svg: str) -> str:
         lim.append(f"{len(q['estaciones_sin_georreferencia'])} estación(es) sin georreferencia confirmada.")
     if q["recortes_pendientes"]:
         lim.append(f"{len(q['recortes_pendientes'])} recorte(s) sin verificar: no cuentan como detecciones.")
+    out = ep["excluidas"].get("en_falla", 0)
+    if out:
+        lim.append(f"{out} registro(s) verificados en momentos en que la cámara figura sin funcionar: están en el inventario, "
+                   "pero no en los cálculos hasta corregir las fechas.")
+    crit = a["historia"]["criterio"]
+    lim.append(f"Historia de detección por ocasiones de {crit['dias']} día(s): una especie solo cuenta como no detectada si la "
+               f"cámara funcionó al menos {crit['horas_minimas']:g} h por día y todo estaba revisado. Lo demás queda sin dato (NA).")
     lim.append("Los eventos por 100 días son un índice relativo: no son densidad ni abundancia absoluta y no "
                "comparan especies sin considerar su detectabilidad. El uso observado no es ocupación estimada.")
     summary = (f"Se revisaron {inv['archivos']} archivos originales ({', '.join(f'{v} {k}' for k, v in inv['archivos_por_tipo'].items())}); "

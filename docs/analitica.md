@@ -104,9 +104,16 @@ Identificadores estables:
   * Las cámaras pareadas solo se integran si la estación lo indica.
 * **Grupo**: máximo del conteo revisado por taxón entre los archivos del episodio. Nunca se suman máximos.
 * **Ocasión**: N días (por defecto 1). Valores de la historia de detección:
-  * 1 = detectado.
-  * 0 = estación operativa y todo revisado sin detección (no prueba ausencia).
-  * NA = sin esfuerzo, falla o revisión pendiente.
+  * 1 = especie verificada mientras la cámara figura funcionando, aunque en ese archivo falten otras por verificar.
+  * 0 = la cámara funcionó al menos 12 h por día (ajustable en Encuentros → Historia de detección) y todos los archivos y
+    especies de ese periodo están revisados, sin la especie. No prueba ausencia.
+  * NA = no se sabe: menos horas, algo sin revisar, o un registro en un momento en que la cámara figura sin funcionar.
+  * En ocasiones de varios días se exige el total: 7 días × 12 h = 84 h.
+  * El filtro de revisión no cambia la historia: ocultar lo pendiente no lo da por revisado.
+  * Con un CSV importado nunca hay ceros, porque no se conocen los archivos vacíos.
+* **Registros en una falla**: siguen en el inventario, con aviso, pero no entran en encuentros, tasas, grupos, actividad,
+  historia ni entrega SiB hasta corregir las fechas. Una falla sin inicio o sin fin no se descuenta.
+* **Riqueza y números de Hill**: solo usan unidades completas (horas mínimas y todo revisado).
 * **Actividad**: por eventos (por defecto) o por archivos.
   * Fase diurna, crepuscular o nocturna según la altura del sol (algoritmo NOAA).
   * Límite crepuscular de −6° (configurable).

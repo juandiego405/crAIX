@@ -10,14 +10,17 @@ se lista como dato pendiente: el resultado es «No calculable», nunca cero.
 
 Ocasiones (para la historia de deteccion): intervalos repetidos de N dias desde el inicio configurado (o desde la
 primera instalacion). Celda estacion x ocasion x taxon:
-  1  hay al menos una observacion revisada del taxon en la estacion durante la ocasion;
-  0  la estacion estuvo operativa en la ocasion (esfuerzo documentado > 0) y todos sus archivos de ese periodo
+  1  hay una observacion verificada del taxon mientras la camara figura funcionando, aunque falten otras por revisar;
+  0  la estacion funciono el minimo de horas (12 por dia, ajustable) y todos los archivos y especies de ese periodo
      estan revisados, sin el taxon. No significa ausencia biologica;
-  NA sin esfuerzo conocido, falla que cubre toda la ocasion, archivos pendientes de revision o datos incompletos.
+  NA menos horas que el minimo, revision pendiente, o un registro del taxon en un momento en que la camara figura
+     sin funcionar (fechas por corregir).
+La revision pendiente se busca en todos los archivos del alcance, sin el filtro de revision: ocultarla no la termina.
 """
 
 from __future__ import annotations
 
+import bisect
 import datetime as dt
 
 from .timeutil import localize, parse_local
@@ -116,6 +119,33 @@ def active_intervals(project: dict, desde=None, hasta=None, stations=None, campa
     return {"despliegues": out, "pendientes": pending, "sin_zona_horaria": naive_mode}
 
 
+def failures(project: dict) -> dict[str, list[tuple]]:
+    """Fallas con inicio y fin, por despliegue, en la hora local del despliegue."""
+    out: dict[str, list[tuple]] = {}
+    for f in project.get("fallas", []):
+        a, b = parse_local(f.get("inicio")), parse_local(f.get("fin"))
+        if a and b:
+            out.setdefault(f.get("despliegue_id"), []).append((a, b))
+    return out
+
+
+def in_failure(fails: dict, o: dict) -> bool:
+    """La camara figura sin funcionar en ese momento. El instante exacto del corte cuenta como funcionando."""
+    t = o.get("_inicio")
+    return t is not None and any(a < t.replace(tzinfo=None) < b for a, b in fails.get(o.get("despliegue_id"), ()))
+
+
+def _contains(intervals, t) -> bool:
+    if intervals and intervals[0][0].tzinfo is None:
+        t = t.replace(tzinfo=None)
+    return any(a <= t <= b for a, b in intervals)
+
+
+def working(act: dict, deployment: str, t) -> bool:
+    """El despliegue tiene esfuerzo documentado en ese momento."""
+    return _contains((act["despliegues"].get(deployment) or {}).get("activo", []), t)
+
+
 def summary(project: dict, **filt) -> dict:
     act = active_intervals(project, **filt)
     per_dep = {k: round(_hours(v["activo"]), 2) for k, v in act["despliegues"].items()}
@@ -130,6 +160,7 @@ def summary(project: dict, **filt) -> dict:
         "dias_estacion": round(sum(per_station.values()) / 24, 3) if per_station else None,
         "calculable": calculable, "parcial": bool(per_dep) and bool(act["pendientes"]),
         "pendientes": act["pendientes"], "sin_zona_horaria": act["sin_zona_horaria"],
+        "fallas_abiertas": [f["id"] for f in project.get("fallas", []) if not (parse_local(f.get("inicio")) and parse_local(f.get("fin")))],
         "_act": act,
     }
 
@@ -161,40 +192,81 @@ def occasions(project: dict, act: dict, days: int | None = None, start=None) -> 
     return out
 
 
-def detection_history(project: dict, act: dict, observations: list[dict], media: list[dict],
-                      taxa: list[str], days: int | None = None) -> dict:
+def detection_history(project: dict, act: dict, observations: list[dict], media: list[dict], taxa: list[str],
+                      days: int | None = None, unverified=(), complete: bool = True) -> dict:
+    """observations y media: todo el alcance (fechas, camaras...), sin filtrar por revision. unverified: ids de archivos con
+    animales sin verificar. complete=False: no se conocen todos los archivos, asi que nunca hay ceros."""
+    pol = project["politicas"]["ocasion"]
     occ = occasions(project, act, days)
+    span = int(days or pol.get("dias") or 1)
+    per_day = float(pol["horas_minimas"] if pol.get("horas_minimas") is not None else 12)
+    need = per_day * span
     by_station: dict[str, list] = {}
     for v in act["despliegues"].values():
         by_station.setdefault(v["estacion_id"], []).extend(v["activo"])
+    by_station = {st: _union(ivs) for st, ivs in by_station.items()}
     naive_mode = act["sin_zona_horaria"]
+    starts = [a for _, a, _ in occ]
 
-    def t(d):
-        return _norm(d, naive_mode)
+    def cell(x):
+        """(estacion, ocasion) del archivo u observacion; None si no cae en ninguna."""
+        t, st = x.get("_inicio"), x.get("estacion_id")
+        if t is None or st not in by_station or not occ:
+            return None
+        t = _norm(t, naive_mode)
+        if t.tzinfo is None and starts[0].tzinfo is not None:
+            t = t.replace(tzinfo=starts[0].tzinfo)
+        i = bisect.bisect_right(starts, t) - 1
+        return (st, occ[i][0]) if i >= 0 and t < occ[i][2] else None
 
-    pend_media = [m for m in media if m.get("estacion_id") and m.get("_inicio") is not None and
-                  m.get("revision") in ("pendiente", "sin_procesar")]
-    pend_obs = [o for o in observations if o.get("revision_incompleta") and o.get("_inicio") is not None]
-    rows = []
+    unverified = set(unverified)
+    files, species, unplaced = set(), set(), 0
+    for m in media:
+        raw, crops = m.get("revision") in ("pendiente", "sin_procesar"), m.get("id") in unverified
+        if raw or crops:
+            c = cell(m)
+            if c:
+                (files if raw else species).add(c)
+            elif m.get("_inicio") is None or not m.get("estacion_id"):
+                unplaced += 1
+    species |= {cell(o) for o in observations if o.get("revision_incompleta")}
+    hits, stray = set(), set()
+    for o in observations:
+        c = cell(o)
+        if c:
+            on = (working(act, o["despliegue_id"], o["_inicio"]) if o.get("despliegue_id")
+                  else _contains(by_station[c[0]], o["_inicio"]))
+            (hits if on else stray).add(c + (o["taxon_clave"],))
+
+    rows, whole = [], []
     for st, ivs in sorted(by_station.items()):
-        ivs = _union(ivs)
         for n, a, b in occ:
             eff = _hours(_clip(ivs, a, b))
-            pending = any(m["estacion_id"] == st and a <= t(m["_inicio"]) < b for m in pend_media) or \
-                any(o.get("estacion_id") == st and a <= t(o["_inicio"]) < b for o in pend_obs)
+            key = (st, n)
+            if eff <= 0:
+                lack = "sin esfuerzo operativo documentado"
+            elif eff + 1e-6 < need:
+                lack = f"funcionó {eff:.1f} h de las {need:g} h mínimas"
+            elif key in files:
+                lack = "archivos pendientes de revisión"
+            elif key in species:
+                lack = "especies sin verificar"
+            elif not complete:
+                lack = "no se conocen todos los archivos de la cámara"
+            else:
+                lack = ""
+                whole.append([st, n])
             for tx in taxa:
-                hit = any(o.get("estacion_id") == st and o["taxon_clave"] == tx and o.get("_inicio") is not None and
-                          a <= t(o["_inicio"]) < b for o in observations)
-                if hit:
+                if key + (tx,) in hits:
                     val, why = 1, ""
-                elif eff <= 0:
-                    val, why = None, "sin esfuerzo operativo documentado"
-                elif pending:
-                    val, why = None, "archivos pendientes de revisión"
+                elif key + (tx,) in stray:
+                    val, why = None, "hay un registro cuando la cámara figura sin funcionar: corrija las fechas"
                 else:
-                    val, why = 0, ""
+                    val, why = (None, lack) if lack else (0, "")
                 rows.append({"estacion_id": st, "ocasion": n, "inicio": a.isoformat(timespec="seconds"),
                              "fin": b.isoformat(timespec="seconds"), "taxon_clave": tx, "valor": val,
                              "motivo_na": why, "horas_esfuerzo": round(eff, 2)})
     return {"ocasiones": [{"n": n, "inicio": a.isoformat(timespec="seconds"), "fin": b.isoformat(timespec="seconds")}
-                          for n, a, b in occ], "celdas": rows}
+                          for n, a, b in occ], "celdas": rows, "completas": whole,
+            "por_corregir": sorted({(st, tx) for st, _, tx in stray}), "pendientes_sin_ubicar": unplaced,
+            "criterio": {"dias": span, "horas_minimas": per_day, "inicio": pol.get("inicio"), "version": pol.get("version", 1)}}

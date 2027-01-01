@@ -12,7 +12,7 @@ Politica (versionada en proyecto.json -> politicas.episodio):
   * modo «anclado»: empieza uno nuevo cuando inicio(siguiente) - inicio(primera del episodio) >= umbral
     (10:00, 10:20, 10:40 con 30 min son DOS episodios).
   * Una falla confirmada del despliegue entre dos observaciones corta el episodio.
-  * Observaciones sin hora o fuera de un despliegue no entran (se informan).
+  * Observaciones sin hora, fuera de un despliegue o dentro de una falla no entran (se informan).
 No se suman maximos de varios archivos como animales unicos: el grupo de un episodio es el MAXIMO del conteo
 revisado por taxon entre sus archivos (medida conservadora del grupo observado, no tamaño de poblacion).
 """
@@ -23,20 +23,11 @@ import datetime as dt
 import hashlib
 import json
 
-from .timeutil import parse_local
+from .effort import failures, in_failure
 
 
 def policy_hash(policy: dict) -> str:
     return hashlib.sha1(json.dumps(policy, sort_keys=True).encode()).hexdigest()[:8]
-
-
-def _failures(project: dict) -> dict[str, list[tuple]]:
-    out: dict[str, list[tuple]] = {}
-    for f in project.get("fallas", []):
-        a, b = parse_local(f.get("inicio")), parse_local(f.get("fin"))
-        if a and b:
-            out.setdefault(f.get("despliegue_id"), []).append((a, b))
-    return out
 
 
 def _naive(d):
@@ -53,15 +44,18 @@ def build(observations: list[dict], project: dict, threshold_min: float | None =
     thr = dt.timedelta(minutes=float(pol["umbral_min"]))
     anchored = pol["modo"] == "anclado"
     stations = {s["id"]: s for s in project.get("estaciones", [])}
-    fails = _failures(project)
+    fails = failures(project)
     groups: dict[tuple, list[dict]] = {}
-    excluded = {"sin_hora": 0, "sin_despliegue": 0}
+    excluded = {"sin_hora": 0, "sin_despliegue": 0, "en_falla": 0}
     for o in observations:
         if o.get("_inicio") is None:
             excluded["sin_hora"] += 1
             continue
         if not o.get("despliegue_id"):
             excluded["sin_despliegue"] += 1
+            continue
+        if in_failure(fails, o):
+            excluded["en_falla"] += 1
             continue
         st = stations.get(o.get("estacion_id")) or {}
         pair = bool(o.get("estacion_id")) and (st.get("integrar_pareadas") or pol.get("integrar_pareadas"))

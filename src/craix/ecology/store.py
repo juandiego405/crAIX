@@ -40,7 +40,7 @@ EPISODE_DEFAULT = {"version": 1, "umbral_min": 30, "modo": "encadenado", "sensib
                    "integrar_pareadas": False}
 POLICY_DEFAULT = {
     "episodio": EPISODE_DEFAULT,
-    "ocasion": {"version": 1, "dias": 1, "inicio": None},
+    "ocasion": {"version": 1, "dias": 1, "inicio": None, "horas_minimas": 12},
     "actividad": {"version": 1, "seleccion": "episodios", "crepusculo_grados": -6.0, "usar_franjas": False,
                   "franjas_declaradas": {"diurno": [6, 18], "crepuscular": [[5, 6], [18, 19]]}},
     "revision": {"version": 1, "exigir_especies_verificadas": True},

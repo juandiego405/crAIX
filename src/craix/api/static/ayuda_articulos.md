@@ -359,7 +359,11 @@ busca: ocupacion ingenua uso observado estaciones deteccion historia presencia a
 vista: viewEco
 ver: sesgos, esfuerzo, referencias
 
-`estaciones donde se detectó ÷ estaciones muestreadas y revisadas`
+`estaciones donde se detectó ÷ estaciones con dato`
+
+- **1:** la especie se confirmó ese día.
+- **0, «no apareció»:** la cámara funcionó al menos 12 horas y todo lo de ese día está revisado. El mínimo se cambia en **Encuentros → Historia de detección**.
+- **NA, «sin dato»:** la cámara funcionó menos, falta algo por revisar o las fechas no cuadran.
 
 Se llama ingenua porque no corrige el hecho de que un animal puede estar y no ser detectado. Un modelo de ocupación sí lo hace, pero crAIX no lo calcula: exige más estaciones, campañas y covariables.
 

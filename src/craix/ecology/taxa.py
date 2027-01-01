@@ -33,6 +33,7 @@ import xml.etree.ElementTree as ET
 import zipfile
 from pathlib import Path
 
+from ..storage.detections_json import swap
 from ..storage.escritor import claim
 from . import store
 
@@ -75,7 +76,7 @@ def save(data_folder: Path, data: dict) -> None:
         p.parent.mkdir(parents=True, exist_ok=True)
         tmp = p.with_suffix(".tmp")
         tmp.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
-        os.replace(tmp, p)
+        swap(tmp, p)
 
 
 def _get_json(url: str, headers: dict | None = None):

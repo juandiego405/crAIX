@@ -18,7 +18,7 @@ from ..review.service import ReviewError, ReviewService
 from ..review.species_review import SpeciesReview
 from ..pipeline.tracks import TrackRefiner
 from ..pipeline.stage3 import SpeciesEngine, Stage3Runner
-from ..storage.escritor import StoreError
+from ..storage.escritor import Stale, StoreError
 from ..storage.folders import FolderManager
 from ..storage import rutas
 from ..storage import tables
@@ -53,6 +53,7 @@ class ReviewDecision(BaseModel):
     crop_jpeg: str | None = None             # recorte tomado en el navegador (JPEG en base64)
     count: int | None = None                 # individuos confirmados por la persona
     crops: list[dict] | None = None          # varios recuadros dibujados: [{bbox, crop_jpeg}, ...]
+    seen: str | None = None                  # version que mostraba la pantalla: 409 si otra persona ya lo cambio
 
 
 class ReviewerRequest(BaseModel):
@@ -85,6 +86,7 @@ class SpeciesDecision(BaseModel):
     all_in_file: bool = False        # aplica la misma especie a todos los individuos del archivo
     override: bool = False           # con all_in_file: tambien cambia los ya verificados con otra especie
     suggested: list[str] | None = None   # «Se parece a…»: lo que estaba a la vista al decidir
+    seen: dict[str, str] | None = None   # recorte -> version que mostraba la pantalla
 
 
 class SimilarRequest(BaseModel):
@@ -110,6 +112,7 @@ class RemoveAnimal(BaseModel):
     id: str                          # recorte del individuo
     reviewer: str
     reason: str = ""
+    seen: dict[str, str] | None = None
 
 
 class RestoreAnimal(BaseModel):
@@ -259,7 +262,7 @@ def create_app(settings: Settings) -> FastAPI:
 
     @app.exception_handler(StoreError)
     async def not_saved(request: Request, exc: StoreError):
-        return JSONResponse({"detail": str(exc)}, status_code=409)
+        return JSONResponse({"detail": str(exc), **({"conflicto": exc.info} if isinstance(exc, Stale) else {})}, status_code=409)
     jobs = JobManager(settings)
     folders = FolderManager(settings)
     review = ReviewService(settings)
@@ -442,6 +445,7 @@ def create_app(settings: Settings) -> FastAPI:
     def scan(req: FolderRequest):
         try:
             detections_json.recover(_folder(req.data_folder) / settings.output["detections_json"])      # si se fue la luz
+            review.recover(_folder(req.data_folder))
         except Exception as exc:                         # noqa: BLE001 - se vuelve a intentar al procesar
             get_logger(__name__).warning(f"No se pudo revisar si algo quedó a medias: {exc}")
         try:
@@ -559,7 +563,7 @@ def create_app(settings: Settings) -> FastAPI:
         folder = _folder(req.data_folder)
         try:
             return review.decide(folder, req.id, req.action, req.reviewer, req.comment, req.video_second,
-                                 req.bbox, req.crop_jpeg, req.count, req.crops)
+                                 req.bbox, req.crop_jpeg, req.count, req.crops, req.seen)
         except ReviewError as exc:
             raise HTTPException(400, str(exc))
 
@@ -972,9 +976,9 @@ def create_app(settings: Settings) -> FastAPI:
         try:
             folder = _folder(req.data_folder)
             if req.all_in_file and req.action != "reabrir":
-                out = species_review.decide_file(folder, req.id, req.action, req.reviewer, req.label, req.origin, req.comment, req.override)
+                out = species_review.decide_file(folder, req.id, req.action, req.reviewer, req.label, req.origin, req.comment, req.override, req.seen)
             else:
-                out = species_review.decide(folder, req.id, req.action, req.reviewer, req.label, req.origin, req.comment)
+                out = species_review.decide(folder, req.id, req.action, req.reviewer, req.label, req.origin, req.comment, req.seen)
         except ReviewError as exc:
             raise HTTPException(400, str(exc))
         # Solo lo que una persona identifico a mano: ahi no se vio ninguna sugerencia ni se busco la especie.
@@ -1013,7 +1017,7 @@ def create_app(settings: Settings) -> FastAPI:
     @app.post("/api/species/remove-animal")
     def species_remove_animal(req: RemoveAnimal):
         try:
-            return species_review.remove_animal(_folder(req.data_folder), req.id, req.reviewer, req.reason)
+            return species_review.remove_animal(_folder(req.data_folder), req.id, req.reviewer, req.reason, req.seen)
         except ReviewError as exc:
             raise HTTPException(400, str(exc))
 
@@ -1024,13 +1028,14 @@ def create_app(settings: Settings) -> FastAPI:
         refiner.release()
         try:
             crops = {i["id"] for i in species_review.list_items(folder)["items"] if i["video_id"] == req.id}
-            res = review.discard(folder, req.id, req.reviewer, req.reason)
+            res = species_review.unless_changed(folder, req.seen, "sacarlo: sin animales",
+                                                lambda: review.discard(folder, req.id, req.reviewer, req.reason))
         except ReviewError as exc:
             raise HTTPException(400, str(exc))
         try:
             app.state.agent.props.dropped(folder, crops)
         except Exception as exc:                             # el video ya salio: esto solo limpia la bandeja
-            logger.warning(f"No se pudieron cerrar las propuestas de {req.id}: {exc}")
+            get_logger(__name__).warning(f"No se pudieron cerrar las propuestas de {req.id}: {exc}")
         return res
 
     @app.post("/api/species/restore-file")

@@ -22,7 +22,9 @@ from ..pipeline.stage3 import SpeciesEngine, norm
 from ..species.taxonomy import Taxon, blank_of
 from ..storage import detections_json, rutas
 from ..storage.metadata import media_details
-from .service import ReviewError, ReviewService, moving, one_at_a_time
+from ..storage.escritor import Stale
+from ..storage.operaciones import operation
+from .service import ReviewError, ReviewService, one_at_a_time, version_of
 
 _lock = threading.Lock()
 TRACE_COLUMNS = ["fecha_hora", "revisor", "camara", "video", "animal", "recorte", "prediccion_modelo",
@@ -143,6 +145,7 @@ class SpeciesReview:
                     "threshold": model.get("umbral"),
                     "top5": top5,
                     "blank": blank_of(model["top5"]),
+                    "version": version_of(ident),
                     "status": "pendiente" if not rev else ("aceptado" if rev.get("decision") == "aceptado"
                                                            else "corregido"),
                     "final": final,
@@ -197,6 +200,7 @@ class SpeciesReview:
                     "top5": top5,
                     "country": pais,
                     "species": taxon,
+                    "version": version_of(ident),
                     "status": "sin_identificar" if not model.get("etiqueta") else
                               "pendiente" if not rev else ("aceptado" if rev.get("decision") == "aceptado" else "corregido"),
                     "score": model.get("puntaje"),
@@ -250,9 +254,45 @@ class SpeciesReview:
                             "cameras": len({f["camera"] for f in files})}}
 
     # ------------------------------------------------------------------ decisiones
+    def _json_path(self, data_folder: Path) -> Path:
+        return self._json(data_folder)
+
+    def _same(self, data_folder: Path, records: list[dict], seen: dict[str, str] | None, mine: str, label: str | None = None) -> None:
+        """Stale si alguno de los recortes que la pantalla mostraba (`seen`: recorte -> version) tiene ya otra decision. Coincidir en la especie
+        no es un conflicto."""
+        if not seen:
+            return
+        tax, now = self.engine.taxonomy(), {}
+        for rec in records:
+            for a in ReviewService.animals_of(rec):
+                now[norm(a.get("roi_filepath", ""))] = (a, Path(rec.get("video_filepath", "")).name)
+        changes, versions, name = [], {}, ""
+        for crop, version in seen.items():
+            a, video = now.get(norm(Path(data_folder) / crop), (None, ""))
+            if a is None:
+                raise ReviewError("Uno de estos individuos ya no está: otra ventana lo quitó o sacó el archivo. Actualice la lista.")
+            ident = a.get("identificacion") or {}
+            rev, versions[crop], name = ident.get("revision") or {}, version_of(ident), video
+            if versions[crop] == version or (label and rev.get("etiqueta") == label):
+                continue
+            t = tax.taxon(rev.get("etiqueta") or (ident.get("modelo") or {}).get("etiqueta") or "")
+            who = f"{t.nombre_comun} ({t.nombre_cientifico})" if t else "sin identificar"
+            changes.append({"actual": who if rev else f"pendiente; el modelo propone {who}", "individuo": a.get("animal_id", 1),
+                            "quien": rev.get("revisor") or "", "cuando": rev.get("fecha") or ""})
+        if changes:
+            t = tax.taxon(label) if label else None
+            raise Stale({"archivo": name, "cambios": changes, "suya": f"{t.nombre_comun} ({t.nombre_cientifico})" if t else mine, "version": versions})
+
+    @one_at_a_time
+    def unless_changed(self, data_folder: Path, seen: dict[str, str] | None, mine: str, then):
+        """then() si nada de lo que mostraba la pantalla cambio."""
+        if seen:
+            self._same(data_folder, detections_json.load(self._json(data_folder)), seen, mine)
+        return then()
+
     @one_at_a_time
     def decide(self, data_folder: Path, crop_id: str, action: str, reviewer: str,
-               label: str | None = None, origin: str = "", comment: str = "") -> dict:
+               label: str | None = None, origin: str = "", comment: str = "", seen: dict[str, str] | None = None) -> dict:
         reviewer = (reviewer or "").strip()
         if not reviewer:
             raise ReviewError("Escriba su nombre para registrar la revision.")
@@ -269,13 +309,15 @@ class SpeciesReview:
         info: dict = {}
 
         def fn(records):
+            own = {k: v for k, v in (seen or {}).items() if norm(Path(data_folder) / k) == crop_path}
+            self._same(data_folder, records, own, "dejarlo pendiente" if action == "reabrir" else "aceptar lo que propone el modelo",
+                       final_taxon.label if final_taxon else (tax.taxon(label).label if action == "aceptar" and label and tax.taxon(label) else None))
             for rec in records:
                 for a in ReviewService.animals_of(rec):
                     if norm(a.get("roi_filepath", "")) != crop_path:
                         continue
                     ident = a.setdefault("identificacion", {})
                     model = ident.get("modelo") or {}
-                    info.update(rec=rec, animal=a, model=model)
                     if action == "reabrir":
                         ident.pop("revision", None)
                     else:
@@ -292,19 +334,20 @@ class SpeciesReview:
                         info["decision"], info["chosen"] = decision, chosen
                     if rec.get("animales") and rec.get("roi_detection") and rec["animales"][0] is a:
                         rec["roi_detection"]["identificacion"] = ident
+                    info["row"] = self._row(rec, a, model, info.get("chosen"), info.get("decision", "reabierto"), reviewer, stamp, origin, comment)
+                    op.note(self.trace_file(data_folder), info["row"])
                     return True
-            return False
-
-        if not detections_json.update(self._json(data_folder), fn, crops=[Path(data_folder) / crop_id]):
             raise ReviewError("No se encontro ese recorte en video_detections.json.")
 
-        rec, a, model = info["rec"], info["animal"], info["model"]
-        self._trace(data_folder, self._row(rec, a, model, info.get("chosen"), info.get("decision", "reabierto"), reviewer, stamp, origin, comment))
+        with operation(self._json(data_folder)) as op:
+            op.update(fn, crops=[Path(data_folder) / crop_id])
+            self._trace(data_folder, info["row"])
         return {"id": crop_id, "status": info.get("decision", "pendiente")}
 
     @one_at_a_time
     def decide_file(self, data_folder: Path, crop_id: str, action: str, reviewer: str,
-                    label: str | None = None, origin: str = "", comment: str = "", override: bool = False) -> dict:
+                    label: str | None = None, origin: str = "", comment: str = "", override: bool = False,
+                    seen: dict[str, str] | None = None) -> dict:
         """
         La especie elegida para un recorte se aplica a todos los individuos del mismo video o foto (manadas de
         pecaries, grupos de agutis...). Los individuos que ya estaban verificados con otra especie se respetan,
@@ -326,6 +369,7 @@ class SpeciesReview:
             chosen = t.label if t else None
         if not chosen:
             raise ReviewError("Elija una especie de la lista o de las sugerencias.")
+        self._same(data_folder, records, seen, "", chosen)
         result = self.decide(data_folder, crop_id, action, reviewer, label, origin, comment)
         applied, kept = 1, 0
         for a in ReviewService.animals_of(rec):
@@ -355,7 +399,7 @@ class SpeciesReview:
 
     # ------------------------------------------------------------------ individuos repetidos
     @one_at_a_time
-    def remove_animal(self, data_folder: Path, crop_id: str, reviewer: str, reason: str = "") -> dict:
+    def remove_animal(self, data_folder: Path, crop_id: str, reviewer: str, reason: str = "", seen: dict[str, str] | None = None) -> dict:
         """
         Quita un individuo que el modelo conto de mas (el mismo animal seguido como dos o tres). Su recorte
         se aparta en la carpeta de recortes descartados de la camara y el individuo queda en
@@ -370,6 +414,7 @@ class SpeciesReview:
         info: dict = {}
 
         def fn(records):
+            self._same(data_folder, records, seen, "quitar este individuo")
             for rec in records:
                 animals = rec.get("animales") or []
                 for idx, a in enumerate(animals):
@@ -387,7 +432,7 @@ class SpeciesReview:
                         dest = folder / f"{src.stem}_dup{i}{src.suffix}"
                         i += 1
                     if src.exists():
-                        move(src, dest)
+                        op.move(src, dest)
                     removed = animals.pop(idx)
                     count = rec.setdefault("conteo", {})
                     before = count.get("individuos_revisado")
@@ -400,22 +445,23 @@ class SpeciesReview:
                     shown = before or count.get("individuos_modelo") or 1
                     if shown > len(animals):
                         count["individuos_revisado"] = len(animals)
-                    info.update(rec=rec, animal=removed, left=len(animals))
-                    return True
-            return False
-
-        with moving() as move:
-            found = detections_json.update(self._json(data_folder), fn)
-        if not found:
+                    video = Path(rec.get("video_filepath", ""))
+                    info.update(left=len(animals), row=self._whole_row({
+                        "fecha_hora": stamp, "revisor": reviewer, "camara": video.parent.parent.name, "video": video.name,
+                        "animal": removed.get("animal_id", 1), "recorte": dest.name, "decision": "individuo_quitado",
+                        "comentario": (reason or "").strip()}))
+                    op.note(self.trace_file(data_folder), info["row"])
+                    return
             raise ReviewError("No se encontro ese individuo en video_detections.json.")
-        a, rec = info["animal"], info["rec"]
-        video = Path(rec.get("video_filepath", ""))
-        self._trace(data_folder, {
-            "fecha_hora": stamp, "revisor": reviewer, "camara": video.parent.parent.name, "video": video.name,
-            "animal": a.get("animal_id", 1), "recorte": Path(a["roi_filepath"]).name, "decision": "individuo_quitado",
-            "comentario": (reason or "").strip(),
-        })
-        return {"removed": a.get("animal_id", 1), "left": info["left"]}
+
+        with operation(self._json(data_folder)) as op:
+            op.update(fn)
+            self._trace(data_folder, info["row"])
+        return {"removed": info["row"]["animal"], "left": info["left"]}
+
+    @staticmethod
+    def _whole_row(row: dict) -> dict:
+        return {c: row.get(c, "") for c in TRACE_COLUMNS}
 
     def trace_added(self, data_folder: Path, added: dict, reviewer: str, comment: str = "") -> None:
         """Trazabilidad de los individuos que agrego ReviewService.add_animals (misma que quitar / restaurar)."""
@@ -449,7 +495,7 @@ class SpeciesReview:
                     current = Path(a["roi_filepath"])
                     if current.exists() and current != original:
                         original.parent.mkdir(parents=True, exist_ok=True)
-                        move(current, original)
+                        op.move(current, original)
                     a["roi_filepath"] = str(original)
                     animals = rec.setdefault("animales", [])
                     animals.append(a)
@@ -460,21 +506,18 @@ class SpeciesReview:
                         count.pop("individuos_revisado", None)
                     elif meta.get("conteo_revisado_antes") is not None:
                         count["individuos_revisado"] = meta["conteo_revisado_antes"]
-                    info.update(rec=rec, animal=a)
-                    return True
-            return False
-
-        with moving() as move:
-            found = detections_json.update(self._json(data_folder), fn)
-        if not found:
+                    v = Path(rec.get("video_filepath", ""))
+                    info["row"] = self._whole_row({
+                        "fecha_hora": stamp, "revisor": (reviewer or "").strip(), "camara": v.parent.parent.name, "video": v.name,
+                        "animal": a.get("animal_id", 1), "recorte": original.name, "decision": "individuo_restaurado"})
+                    op.note(self.trace_file(data_folder), info["row"])
+                    return
             raise ReviewError("No se encontro ese individuo quitado.")
-        a, rec = info["animal"], info["rec"]
-        v = Path(rec.get("video_filepath", ""))
-        self._trace(data_folder, {
-            "fecha_hora": stamp, "revisor": (reviewer or "").strip(), "camara": v.parent.parent.name, "video": v.name,
-            "animal": a.get("animal_id", 1), "recorte": Path(a["roi_filepath"]).name, "decision": "individuo_restaurado",
-        })
-        return {"restored": a.get("animal_id", 1)}
+
+        with operation(self._json(data_folder)) as op:
+            op.update(fn)
+            self._trace(data_folder, info["row"])
+        return {"restored": info["row"]["animal"]}
 
     @one_at_a_time
     def approve_many(self, data_folder: Path, ids: list[str], reviewer: str) -> dict:
@@ -531,10 +574,12 @@ class SpeciesReview:
                     seen.add(crop)
                     done[n].append(crop)
                     rows.append(self._row(rec, a, model, final, decision, b["reviewer"], stamp, origin, comment))
+            op.note(self.trace_file(data_folder), *rows)
 
         crops = [Path(data_folder) / i for i, _ in want.values()]
-        detections_json.update(self._json(data_folder), fn, crops=crops if len(crops) <= 20 else ())
-        self._trace(data_folder, *rows)
+        with operation(self._json(data_folder)) as op:
+            op.update(fn, crops=crops if len(crops) <= 20 else ())
+            self._trace(data_folder, *rows)
         return done
 
     @one_at_a_time
@@ -562,10 +607,12 @@ class SpeciesReview:
                     rows.append(self._row(rec, a, ident.get("modelo") or {}, None, "reabierto", reviewer, stamp, "", comment))
             if len(found) < len(want):
                 raise ReviewError("Ese recorte no corresponde a un individuo vigente.")
+            op.note(self.trace_file(data_folder), *rows)
 
         if want:
-            detections_json.update(self._json(data_folder), fn)
-            self._trace(data_folder, *rows)
+            with operation(self._json(data_folder)) as op:
+                op.update(fn)
+                self._trace(data_folder, *rows)
 
     def _row(self, rec: dict, a: dict, model: dict, chosen: str | None, decision: str, reviewer: str, stamp: str, origin: str, comment: str) -> dict:
         tax = self.engine.taxonomy()

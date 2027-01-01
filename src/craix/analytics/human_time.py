@@ -22,7 +22,8 @@ import time
 import uuid
 from pathlib import Path
 
-from ..storage.escritor import InUse, claim
+from ..storage.detections_json import swap
+from ..storage.escritor import CannotEdit, claim
 
 FILE = "tiempos_craix.json"
 ACTIVITIES = {
@@ -58,7 +59,7 @@ def save(folder: Path, data: dict) -> None:
     p = _path(folder)
     tmp = p.with_suffix(".tmp")
     tmp.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
-    tmp.replace(p)
+    swap(tmp, p)
 
 
 def _find(data: dict, sid: str) -> dict:
@@ -218,7 +219,7 @@ def _save_found(folder: Path, data: dict) -> None:
     """Lo que se completa solo al mirar: si otro crAIX edita la campaña, lo guarda ese."""
     try:
         save(folder, data)
-    except InUse:
+    except CannotEdit:
         pass
 
 

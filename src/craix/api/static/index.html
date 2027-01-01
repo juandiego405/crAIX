@@ -829,6 +829,21 @@
   </div>
 </dialog>
 
+<dialog class="detail confirm" id="conflictDlg" aria-labelledby="conflictTitle">
+  <div class="detail-head"><h2 id="conflictTitle">Este registro cambió</h2></div>
+  <form class="detail-body" method="dialog">
+    <p class="bulk-lead">Alguien cambió <b id="conflictFile"></b> mientras usted lo miraba.</p>
+    <p class="muted small-note">Lo que hay ahora</p>
+    <ul class="bulk-list" id="conflictNow"></ul>
+    <p class="muted small-note">Lo que usted eligió</p>
+    <p><b id="conflictMine"></b></p>
+    <div class="bulk-actions">
+      <button class="btn ghost" value="mia">Aplicar la mía</button>
+      <button class="btn approve" value="" id="conflictKeep">Conservar lo que hay</button>
+    </div>
+  </form>
+</dialog>
+
 <dialog class="detail confirm" id="bulkDialog">
   <div class="detail-head">
     <h2>Aprobar pendientes</h2>

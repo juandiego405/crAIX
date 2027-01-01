@@ -824,7 +824,7 @@
       : { id: it.id, action: "reabrir", origin: "confirmacion_rapida" };
     try {
       const before = snapshot([it.id]);
-      await api("/api/species/decision", { method: "POST", body: { data_folder: folder(), ...request, reviewer: who } });
+      await api("/api/species/decision", { method: "POST", body: { data_folder: folder(), ...request, reviewer: who, seen: seenOf([it]) } });
       pushHistory({ type: "decide", request, before, label: `${yes ? "confirmar" : "reabrir"} ${taxName(it.final)} en ${it.video}` });
       quick.changed = true; quick.at++; drawConfirm();
     } catch (e) { toast(e.message, true); }
@@ -872,6 +872,7 @@
   }
 
   // ------------------------------------------------------------ decisiones
+  const seenOf = (items) => Object.fromEntries(items.map((i) => [i.id, i.version]));       // lo que esta pantalla muestra: si ya cambió, crAIX pregunta
   function reviewer() {
     const r = $("spReviewer").value.trim();
     if (!r) { $("spReviewer").classList.add("need"); $("spReviewer").focus(); toast("Escriba su nombre de revisor para registrar la verificación.", true); }
@@ -902,7 +903,8 @@
         suggested: it.status === "pendiente" ? sp.like.map((t) => t.etiqueta) : null };
       const touched = all ? sp.items.filter((i) => i.video_id === it.video_id && (i.id === it.id || i.status === "pendiente")).map((i) => i.id) : [it.id];
       const before = snapshot(touched);
-      const r = await api("/api/species/decision", { method: "POST", body: { data_folder: folder(), ...request, reviewer: who } });
+      const r = await api("/api/species/decision", { method: "POST", body: { data_folder: folder(), ...request, reviewer: who,
+        seen: seenOf(all ? sp.items.filter((i) => i.video_id === it.video_id) : [it]) } });
       pushHistory({ type: "decide", request, before, label: `${taxName(sp.chosen)} en ${all ? `${touched.length} individuos de ` : ""}${it.video}` });
       if (all) {
         toast(`${taxName(sp.chosen)} en ${r.applied} ${r.applied === 1 ? "individuo" : "individuos"} de ${it.video}`
@@ -925,7 +927,7 @@
     const idx = sp.filtered.findIndex((i) => i.id === it.id);
     const next = (same.find((i) => i.animal > it.animal) || same[0] || sp.filtered[idx + 1] || sp.filtered[idx - 1] || {}).id;
     try {
-      await api("/api/species/remove-animal", { method: "POST", body: { data_folder: folder(), id: it.id, reviewer: who, reason: "repetido o no es un animal" } });
+      await api("/api/species/remove-animal", { method: "POST", body: { data_folder: folder(), id: it.id, reviewer: who, reason: "repetido o no es un animal", seen: seenOf([it]) } });
       pushHistory({ type: "remove", id: it.id, video_id: it.video_id, animal: it.animal, label: `quitar individuo ${it.animal} de ${it.video}` });
       toast(`Individuo ${it.animal} quitado de ${it.video} · Ctrl+Z para deshacer`);
       await loadStatus();
@@ -955,7 +957,8 @@
     } catch (e) { toast(e.message, true); showMedia(it); }
     finally { $("spDiscard").disabled = false; sp.saving = false; }
   }
-  const fileOut = (id, who, reason = "") => api("/api/species/discard-file", { method: "POST", body: { data_folder: folder(), id, reviewer: who, reason } });
+  const fileOut = (id, who, reason = "") => api("/api/species/discard-file", { method: "POST", body: { data_folder: folder(), id, reviewer: who, reason,
+    seen: seenOf(sp.items.filter((i) => i.video_id === id)) } });
   // Windows no deja mover un video que se está reproduciendo.
   function freeMedia() {
     const v = $("spMedia").querySelector("video");
@@ -982,12 +985,13 @@
     });
   }
   async function decideRaw(body) {
-    return api("/api/species/decision", { method: "POST", body: { data_folder: folder(), ...body } });
+    return api("/api/species/decision", { method: "POST", body: { data_folder: folder(), ...body,
+      seen: seenOf(sp.items.filter((i) => i.id === body.id || (body.all_in_file && i.video_id === (sp.items.find((x) => x.id === body.id) || {}).video_id))) } });
   }
   async function applyOp(op, forward) {
     const who = reviewer(); if (!who) throw new Error("Escriba su nombre de revisor.");
     if (op.type === "remove") {
-      if (forward) await api("/api/species/remove-animal", { method: "POST", body: { data_folder: folder(), id: op.id, reviewer: who, reason: "repetido o no es un animal" } });
+      if (forward) await api("/api/species/remove-animal", { method: "POST", body: { data_folder: folder(), id: op.id, reviewer: who, reason: "repetido o no es un animal", seen: seenOf(sp.items.filter((i) => i.id === op.id)) } });
       else await api("/api/species/restore-animal", { method: "POST", body: { data_folder: folder(), video_id: op.video_id, animal: op.animal, reviewer: who } });
       return forward ? null : op.id;
     }
@@ -1041,7 +1045,7 @@
     const it = current(); if (!it || it.status === "pendiente") return;
     const who = reviewer(); if (!who) return;
     try {
-      await api("/api/species/decision", { method: "POST", body: { data_folder: folder(), id: it.id, action: "reabrir", reviewer: who } });
+      await api("/api/species/decision", { method: "POST", body: { data_folder: folder(), id: it.id, action: "reabrir", reviewer: who, seen: seenOf([it]) } });
       toast("Quedó pendiente otra vez");
       await loadItems(true, it.id);
     } catch (e) { toast(e.message, true); }

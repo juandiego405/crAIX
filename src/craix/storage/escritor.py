@@ -11,6 +11,7 @@ entre usuarios de Windows: una carpeta de OneDrive o de red no comparte bloqueos
 
 from __future__ import annotations
 
+import errno
 import hashlib
 import os
 import threading
@@ -29,8 +30,16 @@ class StoreError(ValueError):
     """No se guardo nada y la persona debe saberlo."""
 
 
-class InUse(StoreError):
-    """Otro crAIX de este equipo esta editando la campaña."""
+class CannotEdit(StoreError):
+    """Aqui no se puede editar la campaña; mirarla si."""
+
+
+class InUse(CannotEdit):
+    """Otro crAIX de este equipo la esta editando."""
+
+
+class LockUnavailable(CannotEdit):
+    """No se pudo comprobar si otro crAIX la edita (permisos, disco lleno): sin esa certeza no se escribe. Se vuelve a comprobar en cada intento."""
 
 
 class Busy(StoreError):
@@ -39,6 +48,14 @@ class Busy(StoreError):
 
 class Conflict(StoreError):
     """Lo que se iba a guardar parte de una version que ya cambio."""
+
+
+class Stale(Conflict):
+    """La pantalla mostraba una decision que otra persona (u otra pestaña, o la IA) ya cambio. `info` es lo que la pantalla necesita para preguntar."""
+
+    def __init__(self, info: dict):
+        super().__init__("Este registro cambió mientras lo miraba. No se guardó nada.")
+        self.info = info
 
 
 def _lock(fd: int, at: int, on: bool) -> None:
@@ -72,12 +89,12 @@ def claim(folder: str | Path) -> None:
                 if _fd is None:
                     FILE.parent.mkdir(parents=True, exist_ok=True)
                     _fd = os.open(FILE, os.O_RDWR | os.O_CREAT | getattr(os, "O_NOINHERIT", 0))
-            except OSError as exc:                       # sin donde anotarlo se trabaja como siempre
-                logger.warning(f"No se pudo comprobar si otro crAIX edita la campaña: {exc}")
-                return
-            try:
                 _lock(_fd, at, True)
-            except OSError:
+            except OSError as exc:
+                if _fd is None or exc.errno not in (errno.EACCES, errno.EAGAIN, errno.EDEADLK):
+                    logger.error(f"No se pudo comprobar si otro crAIX edita la campaña: {exc}")
+                    raise LockUnavailable("crAIX no puede comprobar si otra ventana está editando esta campaña, así que no cambió nada. Puede seguir "
+                                          f"mirándola. Revise que su usuario pueda escribir en {FILE.parent} y vuelva a intentarlo.") from exc
                 raise InUse(f"Otra ventana de crAIX en este equipo está editando «{Path(folder).name}». Ciérrela y vuelva a intentarlo; aquí no se cambió nada.") from None
         _mine[str(folder)] = at
 

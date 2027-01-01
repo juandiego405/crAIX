@@ -35,8 +35,27 @@ async function api(path, opts = {}) {
     throw new Error("crAIX está cerrado.");
   }
   const data = await res.json().catch(() => ({}));
+  if (res.status === 409 && data.conflicto && opts.body) {          // otra ventana decidió lo mismo mientras esta lo mostraba
+    if (await askConflict(data.conflicto)) return api(path, { ...opts, body: { ...opts.body, seen: data.conflicto.version } });
+    setTimeout(() => window.dispatchEvent(new Event("craix:conflicto")));          // la lista se actualiza con lo que ya estaba
+    throw new Error("Se conservó la decisión que ya estaba.");
+  }
   if (!res.ok) throw new Error(data.detail || `Error ${res.status}`);
   return data;
+}
+
+// Cerrar sin elegir conserva lo que ya estaba.
+function askConflict(c) {
+  const esc = (t) => String(t ?? "").replace(/[&<>]/g, (k) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[k]));
+  const d = $("conflictDlg");
+  const when = (x) => [x.quien && `por <b>${esc(x.quien)}</b>`, x.cuando && esc(x.cuando.slice(0, 16))].filter(Boolean).join(" · ");
+  $("conflictFile").textContent = c.archivo;
+  $("conflictNow").innerHTML = c.cambios.map((x) => `<li>${c.cambios.length > 1 ? `Individuo ${esc(x.individuo)}: ` : ""}<b>${esc(x.actual)}</b>${when(x) ? ` <small class="muted">${when(x)}</small>` : ""}</li>`).join("");
+  $("conflictMine").textContent = c.suya;
+  d.returnValue = "";
+  d.showModal();
+  $("conflictKeep").focus();
+  return new Promise((ok) => d.addEventListener("close", () => ok(d.returnValue === "mia"), { once: true }));
 }
 
 // ---- crAIX cerrado mientras la página sigue abierta: se avisa y la página se recarga sola cuando vuelve
@@ -1001,6 +1020,11 @@ function autoRefresh() {
   else loadReview(true);
 }
 window.addEventListener("focus", autoRefresh);
+window.addEventListener("craix:conflicto", () => {
+  if (currentView === "viewSpecies") window.speciesView.refresh();
+  else if (currentView === "viewSummary") window.summaryView.refresh();
+  else loadReview(true);
+});
 document.addEventListener("visibilitychange", autoRefresh);
 
 // =============================================================== revision humana
@@ -1366,7 +1390,7 @@ async function decide(action, extra = null) {
     video_second: v ? (extra && extra.second !== undefined ? extra.second : v.currentTime) : null,
     bbox: extra ? extra.bbox : null,
     crop_jpeg: extra ? extra.crop_jpeg : null,
-    count: countForDecision(item, action, extra),
+    count: countForDecision(item, action, extra), seen: item.version,
     crops: extra && extra.crops ? extra.crops : null,
   };
   $("approveBtn").disabled = $("moveBtn").disabled = true;
@@ -1522,7 +1546,7 @@ async function removeReviewAnimal(item, a) {
   if (!reviewer) { $("reviewerInput").classList.add("need"); $("reviewerInput").focus(); toast("Escriba su nombre de revisor para registrar el cambio.", true); return; }
   try {
     await api("/api/species/remove-animal", { method: "POST",
-      body: { data_folder: reviewFolder(), id: a.roi, reviewer, reason: "repetido (quitado en Revisar)" } });
+      body: { data_folder: reviewFolder(), id: a.roi, reviewer, reason: "repetido (quitado en Revisar)", seen: a.version ? { [a.roi]: a.version } : null } });
     rv.removals.push({ itemId: item.id, animal: a.id });
     toast(`a${a.id} quitado · Ctrl+Z lo restaura`);
     await refreshReviewAnimals(item.id);

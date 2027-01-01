@@ -14,10 +14,42 @@ from craix.storage import detections_json as D
 
 from test_stage1 import FakeDetector, data_folder  # noqa: F401
 
+CREW: list[subprocess.Popen] = []
+_popen = subprocess.Popen
+
+
+def start(*a, **k):
+    CREW.append(_popen(*a, **k))
+    return CREW[-1]
+
+
+@pytest.fixture(autouse=True)
+def _nobody_left():
+    """Si una prueba falla, sus procesos no quedan corriendo."""
+    yield
+    for p in CREW:
+        if p.poll() is None:
+            p.kill()
+        p.wait(10)
+        for pipe in (p.stdin, p.stdout, p.stderr):
+            if pipe:
+                pipe.close()
+    CREW.clear()
+
+
+# Toda espera entre procesos tiene limite, y quien se cansa lo dice.
+UNTIL = """
+import sys, time
+def until(*files):
+    end = time.time() + 40
+    while not any(f.exists() for f in files):
+        if time.time() > end:
+            sys.exit(f"se agotó la espera de {files[0].name}")
+        time.sleep(0.005)
+"""
 TIMES = 50                          # por proceso: 100 ediciones en total en cada ruta
 # La barrera va ANTES de empezar: dentro de la edicion, con las transacciones en fila, el segundo nunca llegaria a ella.
-WORKER = """
-import sys, time
+WORKER = UNTIL + """
 from pathlib import Path
 from craix.storage import detections_json as D
 
@@ -35,8 +67,7 @@ def fn(records):
 kw = {"todo": {}, "files": {"files": [mine]}, "crops": {"crops": [path.parent / "CAM1" / "ROI_animal_images" / f"v{me}.jpg"]},
       "ausente": {"files": [path.parent / "no_esta.mp4"]}}[how]
 (path.parent / f"listo{me}").touch()
-while not (path.parent / "ya").exists():
-    time.sleep(0.005)
+until(path.parent / "ya")
 for _ in range(times):
     D.update(path, fn, **kw)
 """
@@ -57,7 +88,7 @@ def camp(tmp_path):
 
 @pytest.mark.parametrize("how", ["todo", "files", "crops", "ausente"])
 def test_two_processes_keep_every_edit(camp, how):
-    crew = [subprocess.Popen([sys.executable, "-c", WORKER, str(camp), str(k), how, str(TIMES)], stderr=subprocess.PIPE, text=True) for k in (0, 1)]
+    crew = [start([sys.executable, "-c", WORKER, str(camp), str(k), how, str(TIMES)], stderr=subprocess.PIPE, text=True) for k in (0, 1)]
     end = time.time() + 60
     while not all((camp.parent / f"listo{k}").exists() for k in (0, 1)) and time.time() < end:
         time.sleep(0.01)
@@ -127,7 +158,7 @@ def test_a_second_craix_is_told_before_it_changes_anything(camp, tmp_path):
             "e.claim(sys.argv[2]); print('mia', flush=True); sys.stdin.readline()")
     escritor.release(camp.parent)                        # la fixture ya la edito
     escritor_file = escritor.FILE
-    p = subprocess.Popen([sys.executable, "-c", hold, str(escritor_file), str(camp.parent)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+    p = start([sys.executable, "-c", hold, str(escritor_file), str(camp.parent)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
     try:
         assert p.stdout.readline().strip() == "mia"
         ran = []
@@ -212,19 +243,21 @@ def test_an_old_copy_of_the_project_does_not_replace_the_new_one(tmp_path):
 
 
 def test_a_crop_returns_if_its_record_was_not_saved(tmp_path):
-    from craix.review.service import moving
-    a, b = tmp_path / "a.jpg", tmp_path / "b.jpg"
+    from craix.storage.operaciones import FILE, operation
+    a, b, c = (tmp_path / n for n in ("a.jpg", "b.jpg", "c.jpg"))
     a.write_bytes(b"x")
     with pytest.raises(OSError):
-        with moving() as move:
-            move(a, b)
+        with operation(tmp_path / "video_detections.json") as op:
+            op.move(a, b)
+            c.write_bytes(b"y")
+            op.made(c)
             raise OSError("disco lleno")
-    assert a.exists() and not b.exists()
+    assert a.exists() and not b.exists() and not c.exists() and not (tmp_path / FILE).exists()
 
 
 # ------------------------------------------------------------------ campañas de antes, versiones y cortes, entre procesos
 def go(code, *args):
-    return subprocess.Popen([sys.executable, "-c", code, *map(str, args)], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    return start([sys.executable, "-c", code, *map(str, args)], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
 
 
 def together(folder, crew):
@@ -247,16 +280,14 @@ def test_an_old_campaign_with_only_json_is_converted_once(tmp_path):
 
 
 def test_two_decisions_on_the_same_version_never_both_win(camp):
-    code = """
-import sys, time
+    code = UNTIL + """
 from pathlib import Path
 from craix.storage import detections_json as D
 D.claim = lambda f: None
 D.MIRROR_S = 999
 path, me = Path(sys.argv[1]), sys.argv[2]
 (path.parent / f"listo{me}").touch()
-while not (path.parent / "ya").exists():
-    time.sleep(0.005)
+until(path.parent / "ya")
 won = lost = 0
 for _ in range(50):
     got, seen = D.versioned(path)
@@ -323,31 +354,58 @@ D.add_and_move(path, src, dest, {"video_filepath": str(dest), "n": 5}, go)
 
 def test_two_programs_on_the_project_one_saves_and_the_other_is_told(tmp_path):
     from craix.storage import escritor
-    code = """
-import sys, time
+    code = UNTIL + """
 from pathlib import Path
 from craix.storage import escritor
 escritor.FILE = Path(sys.argv[3])
 from craix.ecology.service import EcologyService
 folder, me, eco, n = Path(sys.argv[1]), sys.argv[2], EcologyService.__new__(EcologyService), 0
 (folder / f"listo{me}").touch()
-while not (folder / "ya").exists():
-    time.sleep(0.005)
-for i in range(20):
-    try:
-        eco.save_entity(folder, "estaciones", {"nombre": f"E{me}-{i}"}, "Ana")
-        n += 1
-    except escritor.InUse:
-        pass
+until(folder / "ya")
+try:
+    for i in range(20):
+        try:
+            eco.save_entity(folder, "estaciones", {"nombre": f"E{me}-{i}"}, "Ana")
+            n += 1
+        except escritor.InUse:
+            pass
+finally:
+    (folder / f"fin{me}").touch()                        # aunque falle: el otro no se queda esperando
 print(n)
-(folder / f"fin{me}").touch()
-while not (folder / f"fin{1 - int(me)}").exists():       # quien la tiene no se cierra hasta que el otro termine
-    time.sleep(0.005)
+until(folder / f"fin{1 - int(me)}")                      # quien la tiene no se cierra hasta que el otro termine
 """
     got = together(tmp_path, [go(code, tmp_path, k, escritor.FILE) for k in (0, 1)])
     assert all(rc == 0 for _, rc in got), got
     assert sorted(int(out) for (out, _), _ in got) == [0, 20]
     assert len(store.load(tmp_path)["estaciones"]) == 20
+
+
+def test_reading_the_project_does_not_stop_another_window_from_saving(tmp_path):
+    """Windows no deja reemplazar un archivo que alguien lee en ese instante: se reintenta. Antes el guardado fallaba."""
+    store.save(tmp_path, store.empty(), "uno")
+    code = UNTIL + """
+from pathlib import Path
+from craix.ecology import store
+folder = Path(sys.argv[1])
+(folder / f"listo{sys.argv[2]}").touch()
+until(folder / "ya")
+while not (folder / "basta").exists():
+    store.load(folder)
+"""
+    crew = [go(code, tmp_path, k) for k in (0, 1)]
+    end = time.time() + 40
+    while not all((tmp_path / f"listo{k}").exists() for k in (0, 1)) and time.time() < end:
+        time.sleep(0.01)
+    (tmp_path / "ya").touch()
+    try:
+        for _ in range(60):
+            store.save(tmp_path, store.load(tmp_path), "otro")
+    finally:
+        (tmp_path / "basta").touch()
+    for p in crew:
+        _, err = p.communicate(timeout=30)
+        assert p.returncode == 0, err
+    assert store.load(tmp_path)["revision"] == 61
 
 
 # ------------------------------------------------------------------ la revision de la persona

@@ -14,8 +14,8 @@ from craix.ecology import episodes as P
 from craix.ecology import metrics as M
 from craix.ecology import store
 
-# CSV real de referencia (solo lectura). Defina CRAIX_REF_CSV para probar con otra entrega.
-REF = Path(os.environ.get("CRAIX_REF_CSV", "/home/claude/ref/identificacion_especies.csv"))
+# CSV ficticio con el formato de una entrega. Defina CRAIX_REF_CSV para probar con una de verdad (solo lectura).
+REF = Path(os.environ.get("CRAIX_REF_CSV", Path(__file__).parent / "datos" / "identificacion_especies.csv"))
 
 
 def _row(cam, video, animal, sci, when, count, estado="aceptado", nivel="especie", dur="10", tipo="video",
@@ -49,7 +49,6 @@ def _ds(tmp_path, rows, project):
 
 
 # ------------------------------------------------------------------------------------- 1. CSV real
-@pytest.mark.skipif(not REF.exists(), reason="CSV de referencia no disponible")
 def test_reference_csv_counts_are_computed_not_hardcoded(tmp_path):
     before = REF.read_bytes()
     rows = D.read_crops_csv(REF)
@@ -63,6 +62,8 @@ def test_reference_csv_counts_are_computed_not_hardcoded(tmp_path):
     assert inv["n_especies"] == len(species)
     assert inv["recortes"] == len(rows) and inv["archivos_con_animales"] == len(videos)
     assert not ds.universo_completo
+    if "CRAIX_REF_CSV" not in os.environ:
+        assert (inv["n_especies"], inv["recortes"], inv["archivos_con_animales"]) == (4, 10, 6)      # el Roedor sin especie no suma
 
 
 # ------------------------------------------------------------------------------------- 2-3. conteos

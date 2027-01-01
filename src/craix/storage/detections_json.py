@@ -30,7 +30,7 @@ except ImportError:                                      # sin el paquete funcio
     orjson = None
 
 from ..logging_setup import get_logger
-from .escritor import Busy, Conflict, InUse, claim
+from .escritor import Busy, CannotEdit, Conflict, claim
 from .importacion import lost
 
 logger = get_logger(__name__)
@@ -126,6 +126,16 @@ def swap(tmp: Path, path: Path) -> None:
         except PermissionError:
             time.sleep(wait)
     tmp.replace(path)
+
+
+def read_steady(path: Path) -> str:
+    """Lee un archivo que otro crAIX puede estar cambiando con `swap` en ese instante."""
+    for wait in (0.01, 0.02, 0.05, 0.1, 0.2, 0.4):
+        try:
+            return path.read_text(encoding="utf-8")
+        except PermissionError:
+            time.sleep(wait)
+    return path.read_text(encoding="utf-8")
 
 
 def _read_json(path: Path) -> tuple[list[dict], bytes]:
@@ -253,6 +263,11 @@ def notices(path: Path) -> list[dict]:
             return json.loads(_state(con, "avisos") or "[]")
     except sqlite3.DatabaseError:
         return []
+
+
+def add_notice(path: Path, text: str) -> None:
+    if database(path).exists():
+        _run(path, lambda con: _notice(con, text))
 
 
 def clear_notices(path: Path, seen: list[dict]) -> list[dict]:
@@ -460,7 +475,12 @@ def find(records: list[dict], media_path: str | Path) -> int | None:
     return None
 
 
-def update(path: Path, fn, files=(), crops=()) -> object:
+def last_operation(path: Path) -> str:
+    """La ultima decision guardada con su diario (ver operaciones)."""
+    return _run(path, lambda con: _state(con, "operacion")) if database(path).exists() else ""
+
+
+def update(path: Path, fn, files=(), crops=(), operation: str = "") -> object:
     """Aplica fn(records) -> resultado y guarda lo que cambio, todo o nada. Leer, cambiar y guardar son una sola transaccion: si otro proceso
     edita a la vez espera su turno y parte de lo que este dejo. fn se ejecuta una sola vez, debe ser breve y no puede volver a leer ni guardar
     registros. Los avisos (`on_save`) salen cuando ya quedo guardado, nunca si falla.
@@ -475,6 +495,8 @@ def update(path: Path, fn, files=(), crops=()) -> object:
         return fn(records)
 
     def both(con):
+        if operation:
+            _state(con, "operacion", operation)          # se guarda con el cambio, o ninguno de los dos
         if files or crops:
             hit, result = _some(con, path, mine, files, crops)
             if hit:
@@ -562,7 +584,7 @@ def recover(path: Path) -> list[str]:
         return []
     try:
         claim(path.parent)
-    except InUse:                                        # no se corto: otro crAIX los esta moviendo ahora mismo
+    except CannotEdit:                                   # no se corto: otro crAIX los puede estar moviendo ahora mismo
         return []
 
     def fn(con):

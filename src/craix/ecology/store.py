@@ -20,14 +20,14 @@ from __future__ import annotations
 import copy
 import datetime as dt
 import json
-import os
 import shutil
 import threading
 import uuid
 from contextlib import contextmanager
 from pathlib import Path
 
-from ..storage.escritor import Conflict, InUse, claim
+from ..storage.detections_json import read_steady, swap
+from ..storage.escritor import CannotEdit, Conflict, claim
 from . import SCHEMA_VERSION
 
 FOLDER = "_craix_analitica"
@@ -109,7 +109,7 @@ def load(data_folder: Path) -> dict:
     if not p.exists():
         return empty()
     try:
-        return _migrate(json.loads(p.read_text(encoding="utf-8")))
+        return _migrate(json.loads(read_steady(p)))
     except (OSError, ValueError) as exc:
         raise ValueError(f"No se pudo leer {p.name}: {exc}. Restaure un respaldo de {FOLDER}/{BACKUPS}.")
 
@@ -123,8 +123,8 @@ def editing():
 
 def _revision(p: Path) -> int:
     try:
-        return int(json.loads(p.read_text(encoding="utf-8")).get("revision") or 0) if p.exists() else 0
-    except (OSError, ValueError, AttributeError):
+        return int(json.loads(read_steady(p)).get("revision") or 0) if p.exists() else 0
+    except (ValueError, AttributeError):
         return 0                             # dañado: load ya lo dice, y restaurar un respaldo debe poder
 
 
@@ -155,7 +155,7 @@ def save(data_folder: Path, data: dict, change: str, author: str = "") -> dict:
         data["historial"] = (data.get("historial") or [])[-500:] + [{"fecha": _now(), "cambio": change, "autor": author}]
         tmp = p.with_suffix(".tmp")
         tmp.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
-        os.replace(tmp, p)
+        swap(tmp, p)
         return data
 
 
@@ -163,7 +163,7 @@ def save_found(data_folder: Path, data: dict, change: str) -> dict:
     """Lo que crAIX completa solo al abrir (camaras nuevas, GPS). Si otra ventana edita la campaña se muestra sin guardarlo: mirar siempre se puede."""
     try:
         return save(data_folder, data, change, "crAIX")
-    except InUse:
+    except CannotEdit:
         return data
 
 

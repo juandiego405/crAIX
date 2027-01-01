@@ -16,13 +16,14 @@ from __future__ import annotations
 import base64
 import binascii
 import functools
+import hashlib
 import json
 import os
 import shutil
 import threading
 import time
 import uuid
-from contextlib import contextmanager
+from dataclasses import asdict
 from pathlib import Path
 
 import cv2
@@ -31,7 +32,8 @@ import numpy as np
 from ..config import Settings
 from ..logging_setup import get_logger
 from ..storage import detections_json, rutas
-from ..storage.escritor import claim
+from ..storage.escritor import CannotEdit, Stale, StoreError, claim
+from ..storage.operaciones import Operation, operation, pending, settle
 from ..storage.metadata import capture_timestamp
 from ..storage.roi import read_image, save_roi
 from .trace import ReviewEntry, ReviewLog
@@ -66,29 +68,36 @@ def one_at_a_time(fn):
             except OSError as exc:
                 raise ReviewError(f"No se puede anotar la decisión: «{trace.name}» está abierto en otro programa (¿Excel?). Ciérrelo y vuelva a "
                                   "intentarlo; no se cambió nada.") from exc
+            if pending(data_folder):
+                try:
+                    settle(self._json_path(Path(data_folder)))
+                except OSError as exc:
+                    raise ReviewError("Una corrección anterior se cortó y no se puede terminar porque un archivo está en uso. Cierre el programa que "
+                                      f"lo tenga abierto y vuelva a intentarlo ({exc}).") from exc
             return fn(self, data_folder, *a, **k)
     return run
 
 
-@contextmanager
-def moving():
-    """Mueve recortes mientras se guarda su registro (el mismo disco: es instantaneo). Si el registro no se guarda vuelven a su sitio.
-    move(None, archivo) anota uno recien creado, para borrarlo en ese caso."""
-    done: list[tuple[Path | None, Path]] = []
+def version_of(ident: dict | None) -> str:
+    """Huella de lo que la pantalla muestra de un individuo: la especie decidida, por quien y cuando, y la que propone el modelo."""
+    rev, model = (ident or {}).get("revision") or {}, (ident or {}).get("modelo") or {}
+    seen = [rev.get("etiqueta"), rev.get("revisor"), rev.get("fecha"), rev.get("decision"), model.get("etiqueta")]
+    return hashlib.sha1(json.dumps(seen).encode()).hexdigest()[:12]
 
-    def move(src: Path | None, dest: Path) -> None:
-        if src is not None:
-            src.replace(dest)
-        done.append((src, dest))
-    try:
-        yield move
-    except BaseException:
-        for src, dest in reversed(done):
-            try:
-                dest.unlink(missing_ok=True) if src is None else dest.replace(src)
-            except OSError as exc:                       # que uno no vuelva no deja a los demas sin volver
-                logger.error(f"No se pudo devolver {dest} a su sitio: {exc}")
-        raise
+
+def _row_version(row: dict | None) -> str:
+    return hashlib.sha1("|".join((row or {}).get(k) or "" for k in ("fecha_hora", "revisor", "decision")).encode()).hexdigest()[:12]
+
+
+class Step:
+    """La fila de trazabilidad de una decision, anotada en el diario antes de guardar el registro."""
+
+    def __init__(self, op: Operation, trace: Path, build):
+        self.op, self.trace, self.build, self.entry = op, trace, build, None
+
+    def __call__(self, *a, **k) -> None:
+        self.entry = self.build(*a, **k)
+        self.op.note(self.trace, asdict(self.entry))
 
 
 def move_media(src: Path, dest: Path, wait: float = 4.0) -> None:
@@ -129,6 +138,19 @@ class ReviewService:
     # ------------------------------------------------------------------ rutas
     def trace_file(self, data_folder: Path) -> Path:
         return Path(data_folder) / self.settings.output["review_log"]
+
+    def recover(self, data_folder: Path) -> None:
+        """Al abrir la campaña: la decision que un corte dejo a medias. Si otro crAIX la edita no esta a medias, la esta haciendo."""
+        if pending(data_folder):
+            try:
+                claim(data_folder)
+            except CannotEdit:
+                return
+            with _turn:
+                try:
+                    settle(self._json_path(data_folder))
+                except (OSError, StoreError) as exc:     # mirar no se impide: se termina antes de la proxima decision
+                    logger.warning(f"Una corrección cortada sigue sin terminar: {exc}")
 
     def _log(self, data_folder: Path) -> ReviewLog:
         return ReviewLog(self.trace_file(data_folder))
@@ -194,6 +216,7 @@ class ReviewService:
                         "category": category,
                         "persona": dir_name in self.people_dirs,
                         "status": STATUS_OF.get((last or {}).get("decision"), "pendiente"),
+                        "version": _row_version(last),
                         "last_decision": (last or {}).get("decision"),
                         "reviewer": (last or {}).get("revisor"),
                         "reviewed_at": (last or {}).get("fecha_hora"),
@@ -229,7 +252,8 @@ class ReviewService:
             if p.name and here(p) and (crop := rutas.rel(data_folder, p)):
                 out.append({"id": a.get("animal_id", len(out) + 1), "roi": crop,
                             "confidence": a.get("megadetector_confidence"),
-                            "frame_number": a.get("frame_number"), "bbox": a.get("megadetector_bbox")})
+                            "frame_number": a.get("frame_number"), "bbox": a.get("megadetector_bbox"),
+                            "version": version_of(a.get("identificacion"))})
         return out
 
     def _removed_list(self, data_folder: Path, rec: dict | None, here=None) -> list[dict]:
@@ -278,8 +302,9 @@ class ReviewService:
     def decide(self, data_folder: Path, item_id: str, action: str, reviewer: str,
                comment: str = "", video_second: float | None = None,
                bbox: list[float] | None = None, crop_jpeg: str | None = None,
-               count: int | None = None, crops: list[dict] | None = None) -> dict:
+               count: int | None = None, crops: list[dict] | None = None, seen: str | None = None) -> dict:
         """
+        seen: la version que mostraba la pantalla; si otra persona ya decidio este archivo, Stale y no se guarda nada.
         bbox: recuadro dibujado por la persona [x, y, ancho, alto] relativo (0-1), como MegaDetector.
         crop_jpeg: el recorte tomado en el navegador del mismo cuadro que la persona estaba viendo (base64).
         count: individuos que la persona confirma (solo para archivos que quedan "con animales").
@@ -291,11 +316,17 @@ class ReviewService:
         if action not in ("aprobar", "mover", "reabrir"):
             raise ReviewError("Accion no valida.")
 
-        path = self.resolve(data_folder, item_id)
+        try:
+            path = self.resolve(data_folder, item_id)
+        except ReviewError:
+            if seen is None or data_folder.resolve() not in (data_folder / item_id).resolve().parents:
+                raise
+            raise ReviewError("Este archivo ya no está donde lo muestra la pantalla: otra ventana lo corrigió. Actualice la lista.")
         if path.parent.name not in self.category_dirs:
             raise ReviewError("El archivo no esta en una carpeta de resultados de crAIX.")
         kind, category = self.category_dirs[path.parent.name]
         camera = path.parent.parent
+        self._same(data_folder, camera, path, category, action, seen, count)
 
         if crops:
             if len(crops) > 100:
@@ -306,48 +337,60 @@ class ReviewService:
             marks = [(self._valid_bbox(bbox), self._decode_crop(crop_jpeg) if crop_jpeg else None)]
         bbox = marks[0][0]
         count = self._valid_count(count)
-        new_path, roi_text, second_text = path, "", ""
-        count_model, count_final = "", ""
-        if action == "aprobar":
-            decision, final = "aprobado", category
-            roi_text = self._current_roi(data_folder, path)
-            if category == WITH:
-                count_model, count_final = self._set_count(data_folder, path, count, reviewer)
-        elif action == "reabrir":
-            # Deshace la aprobacion: vuelve a "pendiente" sin mover nada (queda registrado).
-            decision, final = "reabierto", category
-            roi_text = self._current_roi(data_folder, path)
-        else:
-            decision = "corregido"
+        decision = {"aprobar": "aprobado", "reabrir": "reabierto", "mover": "corregido"}[action]
+        final, new_path, count_final = category, path, ""
+        if action == "mover":
             final = WITHOUT if category == WITH else WITH
             dest_dir = camera / self.dir_for[(kind, final)]
             dest_dir.mkdir(parents=True, exist_ok=True)
             new_path = self._unique(dest_dir / path.name)
-            move_media(path, new_path)
-            try:
-                if final == WITHOUT:
-                    roi_text = self._discard_record(data_folder, path, camera)
-                else:
-                    roi_text, second = self._add_record(data_folder, path, new_path, camera, kind,
-                                                        video_second, reviewer, marks, count or len(marks))
-                    second_text = f"{second:.2f}" if second is not None else ""
-                    count_final = str(count or len(marks))
-            except Exception:
-                move_media(new_path, path)  # deshace el movimiento si falla el registro
-                raise
+            if final == WITH:
+                count_final = str(count or len(marks))
 
-        self._log(data_folder).append(ReviewEntry.now(
-            revisor=reviewer, camara=camera.name, archivo=new_path.name, tipo=kind,
-            clasificacion_modelo=category, decision=decision, clasificacion_final=final,
-            ruta_anterior=str(path), ruta_nueva=str(new_path), recorte_roi=roi_text,
-            segundo_video=second_text, comentario=(comment or "").strip(),
-            recuadro_roi=" | ".join("cuadro_completo" if b is None else ",".join(f"{v:.4f}" for v in b)
-                                   for b, _ in marks) if (action == "mover" and final == WITH) else "",
-            conteo_modelo=count_model, conteo_final=count_final,
-        ))
+        def entry(roi_text: str, second: float | None = None, counts: tuple[str, str] = ("", count_final)) -> ReviewEntry:
+            return ReviewEntry.now(
+                revisor=reviewer, camara=camera.name, archivo=new_path.name, tipo=kind,
+                clasificacion_modelo=category, decision=decision, clasificacion_final=final,
+                ruta_anterior=str(path), ruta_nueva=str(new_path), recorte_roi=roi_text,
+                segundo_video="" if second is None else f"{second:.2f}", comentario=(comment or "").strip(),
+                recuadro_roi=" | ".join("cuadro_completo" if b is None else ",".join(f"{v:.4f}" for v in b)
+                                       for b, _ in marks) if (action == "mover" and final == WITH) else "",
+                conteo_modelo=counts[0], conteo_final=counts[1])
+
+        with operation(self._json_path(data_folder)) as op:
+            step = Step(op, self.trace_file(data_folder), entry)
+            if action == "mover":
+                step("")
+                op.move(path, new_path, move_media)
+                if final == WITHOUT:
+                    self._discard_record(step, path, camera)
+                else:
+                    self._add_record(step, path, new_path, camera, kind, video_second, reviewer, marks, count or len(marks))
+            else:                                        # «reabrir» vuelve a dejarlo pendiente sin mover nada
+                roi = self._current_roi(data_folder, path)
+                step(roi)
+                if action == "aprobar" and category == WITH:
+                    self._set_count(step, roi, path, count, reviewer)
+                else:
+                    op.commit()
+            self._log(data_folder).append(step.entry)
+        count_final = step.entry.conteo_final
         logger.info(f"Revision [{reviewer}] {camera.name}/{path.name}: {decision} -> {final}"
                     + (f" ({count_final} individuo(s))" if count_final else ""))
         return {"id": self._rel(data_folder, new_path), "status": decision, "category": final}
+
+    def _same(self, data_folder: Path, camera: Path, path: Path, category: str, action: str, seen: str | None, count) -> None:
+        last = self._log(data_folder).latest_by_file().get((camera.name, path.name)) if seen is not None else None
+        now = STATUS_OF.get((last or {}).get("decision"), "pendiente")
+        n = (last or {}).get("conteo_final") or ""
+        same = now == "pendiente" if action == "reabrir" else action == "aprobar" and now == "aprobado" and str(count or n) == n
+        if seen is None or seen == _row_version(last) or same:
+            return
+        has = {WITH: "con animales", WITHOUT: "sin animales"}
+        mine = {"aprobar": f"aprobarlo {has[category]}" + (f" ({count})" if count else ""), "reabrir": "dejarlo pendiente", "mover": f"pasarlo a {has[WITHOUT if category == WITH else WITH]}"}
+        raise Stale({"archivo": path.name, "cambios": [{"actual": f"{now}, {has[category]}" + (f" ({n})" if n else ""), "quien": (last or {}).get("revisor") or "",
+                                                       "cuando": (last or {}).get("fecha_hora") or ""}],
+                     "suya": mine[action], "version": _row_version(last)})
 
     @one_at_a_time
     def add_animals(self, data_folder: Path, item_id: str, reviewer: str, crops: list[dict],
@@ -396,14 +439,14 @@ class ReviewService:
         next_id = max(used or [0]) + 1
         stamp = base.get("timestamp") or ""
         tag_ts = stamp.replace("-", "").replace(":", "").replace("T", "_")[:15] or "sin_fecha"
-        new, saved = [], []
-        try:
+        new = []
+        with operation(self._json_path(data_folder)) as op:
             for k, (bbox, crop) in enumerate(marks):
                 aid = next_id + k
                 roi_path = save_roi(crop, roi_dir, f"{path.stem}_f{frame_number}_revision_a{aid}_{tag_ts}.jpg")
                 if roi_path is None:
                     raise ReviewError("No se pudo guardar el recorte.")
-                saved.append(roi_path)
+                op.made(roi_path)
                 new.append({"root_folder": camera.name, "roi_filepath": str(roi_path),
                             "original_media_path": base.get("original_media_path") or str(path),
                             "timestamp": base.get("timestamp"), "timestamp_source": base.get("timestamp_source"),
@@ -424,11 +467,7 @@ class ReviewService:
                 final = max(int(count or 0), shown, len(rec["animales"]))
                 c["individuos_revisado"], c["revisor"] = final, reviewer
                 return final
-            final = detections_json.update(self._json_path(data_folder), fn)
-        except Exception:
-            for p in saved:          # sin registro a medias
-                p.unlink(missing_ok=True)
-            raise
+            final = op.update(fn)
         logger.info(f"Revision [{reviewer}] {camera.name}/{path.name}: {len(new)} individuo(s) agregado(s) "
                     f"a mano (no detectados); conteo {final}")
         return {"added": [a["animal_id"] for a in new], "count": final, "camera": camera.name, "name": path.name,
@@ -469,17 +508,20 @@ class ReviewService:
                 ruta_anterior=str(path), ruta_nueva=str(path), recorte_roi=roi, segundo_video="",
                 comentario=(comment or "aprobacion en bloque").strip(), lote=batch,
             ))
-        self._log(data_folder).append_many(entries)
         counted = {detections_json._norm(e.ruta_nueva) for e in entries if e.conteo_final}
-        if counted:
-            def fn(records):
-                for r in records:
-                    if detections_json._norm(r.get("video_filepath", "")) in counted:
-                        c = r.setdefault("conteo", {})
-                        if c.get("individuos_revisado") is None and c.get("individuos_modelo") is not None:
-                            c["individuos_revisado"] = c["individuos_modelo"]
-                            c["revisor"] = reviewer
-            detections_json.update(self._json_path(data_folder), fn)
+
+        def fn(records):
+            for r in records:
+                if detections_json._norm(r.get("video_filepath", "")) in counted:
+                    c = r.setdefault("conteo", {})
+                    if c.get("individuos_revisado") is None and c.get("individuos_modelo") is not None:
+                        c["individuos_revisado"] = c["individuos_modelo"]
+                        c["revisor"] = reviewer
+        if entries:
+            with operation(self._json_path(data_folder)) as op:
+                op.note(self.trace_file(data_folder), *map(asdict, entries))
+                op.update(fn) if counted else op.commit()
+                self._log(data_folder).append_many(entries)
         logger.info(f"Revision [{reviewer}]: {len(entries)} archivos aprobados en bloque ({skipped} omitidos).")
         return {"approved": len(entries), "skipped": skipped}
 
@@ -533,42 +575,46 @@ class ReviewService:
             raise ReviewError("No hay decisiones suyas para deshacer en esta carpeta.")
         latest = log.latest_by_file()
         entries, restored = [], None
-
-        for index, row in group:
+        if len(group) > 1 and any(row["decision"] == "corregido" for _, row in group):
+            raise ReviewError("Deshaga las correcciones de a una.")             # un bloque solo tiene aprobaciones
+        for _, row in group:
             # No se deshace si despues alguien tomo otra decision sobre el mismo archivo.
             current = latest.get((row["camara"], row["archivo"]))
             if current is not row and current != row:
                 raise ReviewError(f"{row['archivo']} tiene una decisión posterior; deshaga esa primero.")
-            before, after = Path(row["ruta_anterior"]), Path(row["ruta_nueva"])
-            back, roi_text = before, row.get("recorte_roi", "")
 
-            if row["decision"] == "corregido":
-                if not after.exists():
-                    raise ReviewError(f"{row['archivo']} ya no está en {after.parent.name}; no se puede deshacer.")
-                back = before if not before.exists() else self._unique(before)
-                back.parent.mkdir(parents=True, exist_ok=True)
-                move_media(after, back)
-                try:
-                    if row["clasificacion_final"] == WITHOUT:
-                        roi_text = self._restore_record(data_folder, back, row)
-                    else:
-                        roi_text = self._remove_added_record(data_folder, after, row, back.parent.parent)
-                except Exception:
-                    move_media(back, after)   # si falla, el archivo vuelve a donde estaba
-                    raise
-
-            entries.append(ReviewEntry.now(
+        def entry(index: int, row: dict, back: Path, roi_text: str) -> ReviewEntry:
+            return ReviewEntry.now(
                 revisor=reviewer, camara=row["camara"], archivo=back.name, tipo=row["tipo"],
                 conteo_modelo=row.get("conteo_modelo", ""), conteo_final="",
                 clasificacion_modelo=row["clasificacion_final"], decision="deshecho",
-                clasificacion_final=row["clasificacion_modelo"], ruta_anterior=str(after),
+                clasificacion_final=row["clasificacion_modelo"], ruta_anterior=row["ruta_nueva"],
                 ruta_nueva=str(back), recorte_roi=roi_text, segundo_video="",
                 comentario=f"deshace: {self._describe(row)} ({row['fecha_hora']})",
-                lote=row.get("lote", ""), deshace=str(index),
-            ))
-            restored = back
+                lote=row.get("lote", ""), deshace=str(index))
 
-        log.append_many(entries)
+        with operation(self._json_path(data_folder)) as op:
+            index, row = group[0]
+            if row["decision"] == "corregido":
+                before, after = Path(row["ruta_anterior"]), Path(row["ruta_nueva"])
+                if not after.exists():
+                    raise ReviewError(f"{row['archivo']} ya no está en {after.parent.name}; no se puede deshacer.")
+                restored = before if not before.exists() else self._unique(before)
+                restored.parent.mkdir(parents=True, exist_ok=True)
+                step = Step(op, self.trace_file(data_folder), lambda roi: entry(index, row, restored, roi))
+                step(row.get("recorte_roi", "") if row["clasificacion_final"] != WITHOUT else "")
+                op.move(after, restored, move_media)
+                if row["clasificacion_final"] == WITHOUT:
+                    self._restore_record(step, restored, row)
+                else:
+                    self._remove_added_record(step, after, row, restored.parent.parent)
+                entries = [step.entry]
+            else:
+                entries = [entry(i, r, Path(r["ruta_anterior"]), r.get("recorte_roi", "")) for i, r in group]
+                restored = Path(group[-1][1]["ruta_anterior"])
+                op.note(self.trace_file(data_folder), *map(asdict, entries))
+                op.commit()
+            log.append_many(entries)
         for _, row in group:
             if row["decision"] == "aprobado" and row.get("conteo_final"):
                 self._recount_after_undo(data_folder, Path(row["ruta_nueva"]), row["camara"], log)
@@ -655,12 +701,12 @@ class ReviewService:
         logger.info(f"Revision [{reviewer}]: se rehicieron {done} decision(es).")
         return {"redone": done, "id": last_id}
 
-    def _restore_record(self, data_folder: Path, media: Path, row: dict) -> str:
+    def _restore_record(self, step: Step, media: Path, row: dict) -> None:
         """Deshace "con -> sin animales": los recortes vuelven a ROI_animal_images y el registro al JSON."""
         discarded = Path(row.get("recorte_roi") or "")
         if not discarded.name or not discarded.exists():
             logger.warning(f"Deshacer {media.name}: no habia recorte guardado; solo se devuelve el archivo.")
-            return ""
+            return step.op.commit()
         camera = media.parent.parent
         roi_dir = camera / self.settings.output["roi_images"]
         roi_dir.mkdir(parents=True, exist_ok=True)
@@ -671,18 +717,15 @@ class ReviewService:
                 record = json.load(fh)
         moved = (record or {}).pop("_recortes_descartados", None) or {"": str(discarded)}
         back: dict[str, str] = {}   # ruta original -> ruta restaurada
-        with moving() as move:
-            for original, now in moved.items():
-                now_p = Path(now)
-                if now_p.exists():
-                    dest = self._unique(roi_dir / now_p.name)
-                    move(now_p, dest)
-                    back[original] = str(dest)
-            return self._put_back(data_folder, media, record, back, sidecar)
-
-    def _put_back(self, data_folder: Path, media: Path, record: dict | None, back: dict[str, str], sidecar: Path) -> str:
+        for original, now in moved.items():
+            now_p = Path(now)
+            if now_p.exists():
+                dest = self._unique(roi_dir / now_p.name)
+                step.op.move(now_p, dest)
+                back[original] = str(dest)
         main_back = back.get((record or {}).get("roi_detection", {}).get("roi_filepath", "")) \
             or back.get("") or next(iter(back.values()), "")
+        step(main_back)
         if record:
             record["video_filepath"] = str(media)
             for a in self.animals_of(record):
@@ -690,16 +733,16 @@ class ReviewService:
                     a["roi_filepath"] = back[a["roi_filepath"]]
             rd = record.setdefault("roi_detection", {})
             rd["roi_filepath"] = back.get(rd.get("roi_filepath", ""), main_back)
-            detections_json.update(self._json_path(data_folder), lambda records: records.append(record))
+            step.op.update(lambda records: records.append(record))
             try:
                 sidecar.unlink()
             except OSError:                              # ya quedo restaurado: la copia sobrante no estorba
                 logger.warning(f"No se pudo borrar {sidecar}.")
         else:
             logger.warning(f"Deshacer {media.name}: no se encontro la copia del registro; revise video_detections.json.")
-        return main_back
+            step.op.commit()
 
-    def _remove_added_record(self, data_folder: Path, media_after: Path, row: dict, camera: Path) -> str:
+    def _remove_added_record(self, step: Step, media_after: Path, row: dict, camera: Path) -> None:
         """Deshace "sin -> con animales": quita el registro agregado y aparta los recortes dibujados."""
         rejected = camera / self.settings.output["rejected_roi"]
 
@@ -714,12 +757,11 @@ class ReviewService:
                 if Path(f).exists():
                     rejected.mkdir(parents=True, exist_ok=True)
                     dest = self._unique(rejected / Path(f).name)
-                    move(Path(f), dest)
+                    step.op.move(Path(f), dest)
                     first = first or str(dest)
-            return first
+            step(first)
 
-        with moving() as move:
-            return detections_json.update(self._json_path(data_folder), fn)
+        step.op.update(fn)
 
     @staticmethod
     def _valid_count(count) -> int | None:
@@ -733,28 +775,24 @@ class ReviewService:
             raise ReviewError("El conteo de individuos debe estar entre 1 y 500.")
         return value
 
-    def _set_count(self, data_folder: Path, media: Path, count: int | None, reviewer: str) -> tuple[str, str]:
+    def _set_count(self, step: Step, roi: str, media: Path, count: int | None, reviewer: str) -> None:
         """
         Guarda en el registro el conteo confirmado por la persona. Si no envia conteo, se confirma el del
-        modelo. Devuelve (conteo del modelo, conteo final) para la trazabilidad.
+        modelo. Los dos conteos quedan en la trazabilidad.
         """
         def fn(records):
             idx = detections_json.find(records, media)
             if idx is None:
-                return None
+                return
             c = records[idx].setdefault("conteo", {})
             model = c.get("individuos_modelo")
             final = count if count is not None else (c.get("individuos_revisado") or model)
             if final is not None:
                 c["individuos_revisado"] = int(final)
                 c["revisor"] = reviewer
-            return model, final
+            step(roi, counts=("" if model is None else str(model), "" if final is None else str(final)))
 
-        res = detections_json.update(self._json_path(data_folder), fn, files=[media])
-        if not res:
-            return "", ""
-        model, final = res
-        return ("" if model is None else str(model)), ("" if final is None else str(final))
+        step.op.update(fn, files=[media])
 
     def _recount_after_undo(self, data_folder: Path, media: Path, camera: str, log: ReviewLog) -> None:
         """Tras deshacer, el conteo revisado vuelve al de la ultima decision vigente (o se borra)."""
@@ -808,43 +846,42 @@ class ReviewService:
         idx = detections_json.find(records, media)
         return ((records[idx].get("roi_detection") or {}).get("roi_filepath", "")) if idx is not None else ""
 
-    def _discard_record(self, data_folder: Path, old_media: Path, camera: Path) -> str:
+    def _discard_record(self, step: Step, old_media: Path, camera: Path) -> None:
         """Con animales -> sin animales: quita el registro del JSON y aparta los recortes de todos los animales."""
         rejected = camera / self.settings.output["rejected_roi"]
 
         def fn(records):
             idx = detections_json.find(records, old_media)
             if idx is None:
-                return ""
+                return
             removed, moved = records.pop(idx), {}
             for a in self.animals_of(removed) + [removed.get("roi_detection") or {}]:
                 src = a.get("roi_filepath") or ""
                 if src and src not in moved and Path(src).exists():
                     rejected.mkdir(parents=True, exist_ok=True)
                     dest = self._unique(rejected / Path(src).name)
-                    move(Path(src), dest)
+                    step.op.move(Path(src), dest)
                     moved[src] = str(dest)
             if not moved:
-                return ""
+                return
             main = moved.get((removed.get("roi_detection") or {}).get("roi_filepath", "")) or next(iter(moved.values()))
             # Copia exacta del registro (y de donde quedo cada recorte) para poder deshacer la correccion.
             copy = self._sidecar(Path(main))
-            move(None, copy)
+            step.op.made(copy)
             with open(copy, "w", encoding="utf-8") as fh:
                 json.dump({**removed, "_recortes_descartados": moved}, fh, indent=2, ensure_ascii=False)
-            return main
+            step(main)
 
-        with moving() as move:                           # registro, recortes y copia: todo o nada
-            return detections_json.update(self._json_path(data_folder), fn)
+        step.op.update(fn)
 
     @staticmethod
     def _sidecar(roi_path: Path) -> Path:
         return roi_path.with_name(roi_path.stem + ".registro.json")
 
-    def _add_record(self, data_folder: Path, old_media: Path, new_media: Path, camera: Path,
+    def _add_record(self, step: Step, old_media: Path, new_media: Path, camera: Path,
                     kind: str, video_second: float | None, reviewer: str,
                     marks: list[tuple[list[float] | None, np.ndarray | None]], count: int = 1
-                    ) -> tuple[str, float | None]:
+                    ) -> None:
         """
         Sin animales -> con animales: guarda un recorte por cada recuadro que dibujo la persona en
         ROI_animal_images y agrega el registro a video_detections.json para la Etapa 2.
@@ -877,38 +914,34 @@ class ReviewService:
         ts, ts_source = capture_timestamp(new_media, "video" if kind == "video" else "image")
         roi_dir = camera / self.settings.output["roi_images"]
         animals, saved = [], []
-        try:
-            for i, (bbox, crop) in enumerate(marks, start=1):
-                if crop is None:
-                    crop = frame
-                    if bbox is not None:
-                        h, w = frame.shape[:2]
-                        x, y, bw, bh = bbox
-                        crop = frame[int(y * h):int((y + bh) * h), int(x * w):int((x + bw) * w)]
-                tag = "revision" if len(marks) == 1 else f"revision{i}"
-                name = f"{new_media.stem}_f{frame_number}_{tag}_{ts.strftime('%Y%m%d_%H%M%S')}.jpg"
-                roi_path = save_roi(crop, roi_dir, name)
-                if roi_path is None:
-                    raise ReviewError("No se pudo guardar el recorte.")
-                saved.append(roi_path)
-                animals.append({
-                    "root_folder": camera.name,
-                    "roi_filepath": str(roi_path),
-                    "original_media_path": str(old_media),
-                    "timestamp": ts.isoformat(),
-                    "timestamp_source": ts_source,
-                    "frame_number": frame_number,
-                    "megadetector_confidence": None,   # lo marco una persona, no el modelo
-                    "megadetector_bbox": bbox,          # recuadro dibujado por la persona (None = cuadro completo)
-                    "origen": "revision_humana",
-                    "recorte": "seleccion_manual" if bbox is not None else "cuadro_completo",
-                    "revisor": reviewer,
-                    "animal_id": i,
-                })
-        except Exception:
-            for p in saved:          # sin registro a medias: se borran los recortes ya guardados
-                p.unlink(missing_ok=True)
-            raise
+        for i, (bbox, crop) in enumerate(marks, start=1):
+            if crop is None:
+                crop = frame
+                if bbox is not None:
+                    h, w = frame.shape[:2]
+                    x, y, bw, bh = bbox
+                    crop = frame[int(y * h):int((y + bh) * h), int(x * w):int((x + bw) * w)]
+            tag = "revision" if len(marks) == 1 else f"revision{i}"
+            name = f"{new_media.stem}_f{frame_number}_{tag}_{ts.strftime('%Y%m%d_%H%M%S')}.jpg"
+            roi_path = save_roi(crop, roi_dir, name)
+            if roi_path is None:
+                raise ReviewError("No se pudo guardar el recorte.")
+            step.op.made(roi_path)
+            saved.append(roi_path)
+            animals.append({
+                "root_folder": camera.name,
+                "roi_filepath": str(roi_path),
+                "original_media_path": str(old_media),
+                "timestamp": ts.isoformat(),
+                "timestamp_source": ts_source,
+                "frame_number": frame_number,
+                "megadetector_confidence": None,   # lo marco una persona, no el modelo
+                "megadetector_bbox": bbox,          # recuadro dibujado por la persona (None = cuadro completo)
+                "origen": "revision_humana",
+                "recorte": "seleccion_manual" if bbox is not None else "cuadro_completo",
+                "revisor": reviewer,
+                "animal_id": i,
+            })
 
         record = {
             "media_type": "video" if kind == "video" else "image",
@@ -919,8 +952,6 @@ class ReviewService:
             "conteo": {"individuos_modelo": None, "individuos_revisado": int(count),
                        "revisor": reviewer, "metodo": "revision_humana", "recortes": len(animals)},
         }
-        with moving() as move:
-            for p in saved:
-                move(None, Path(p))                      # sin registro no quedan recortes sueltos
-            detections_json.update(self._json_path(data_folder), lambda records: records.append(record))
-        return str(saved[0]), second
+        step(str(saved[0]), second)
+        step.op.update(lambda records: records.append(record))
+

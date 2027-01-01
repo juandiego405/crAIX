@@ -429,7 +429,7 @@
       + "Úselo cuando el modelo contó el mismo animal más de una vez. El recorte se aparta y puede restaurarlo.")) return;
     const who = reviewerName(); if (!who) return;
     try {
-      await api("/api/species/remove-animal", { method: "POST", body: { data_folder: folder(), id: a.id, reviewer: who, reason: "individuo repetido" } });
+      await api("/api/species/remove-animal", { method: "POST", body: { data_folder: folder(), id: a.id, reviewer: who, reason: "individuo repetido", seen: { [a.id]: a.version } } });
       toast(`Individuo ${n} quitado de ${f.name}`);
       sm.focus = null;
       await load(true);
@@ -533,7 +533,8 @@
     try {
       const r = await api("/api/species/decision", { method: "POST", body: { data_folder: folder(), id: a.id,
         action: isModel ? "aceptar" : "corregir", reviewer: who, label: chosen.etiqueta,
-        origin: isModel ? "modelo" : (ed.origin || "resumen"), comment: "", all_in_file: all, override: all } });
+        origin: isModel ? "modelo" : (ed.origin || "resumen"), comment: "", all_in_file: all, override: all,
+        seen: Object.fromEntries((all ? f.animals : [a]).map((x) => [x.id, x.version])) } });
       $("smEditDlg").close();
       toast(all ? `${spName(chosen)} en ${r.applied} ${r.applied === 1 ? "individuo" : "individuos"} de ${f.name}`
         + (r.kept ? ` · ${r.kept} con otra especie verificada se dejó igual` : "")

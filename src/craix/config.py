@@ -107,6 +107,7 @@ DEFAULTS: dict[str, Any] = {
         "ollama_url": "http://127.0.0.1:11434",
         "ollama_contexto": 16384,
         "claude_resumir_desde": 200000,
+        "revision_aparte": True,        # Claude Code: los mosaicos los miran subagentes y no llenan la conversacion
         "voz_modelo": "",               # dictado: turbo | small; vacio: turbo con tarjeta grafica, small sin ella
     },
     # Modulo de Analitica: mapas y fuentes externas. Nada se consulta sin que la persona lo pida.

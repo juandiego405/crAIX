@@ -32,7 +32,7 @@ from .campaign import Orchestrator
 from .evidence import FORMATS, Evidence, encode, mosaic, to_relative
 from . import cards
 from .audit import Audit
-from .mosaics import Mosaics
+from .mosaics import IN_A_ROW, Mosaics
 from .policy import AI_PREFIX, AgentError, Policy
 from .proposals import BULK, Proposals
 from .store import AgentStore, now
@@ -672,18 +672,25 @@ class AgentOps:
     def plan_review(self, folder, fase="especies", camaras=None):
         return self.s.mosaics.plan(folder, self._phase(fase), camaras)
 
-    def get_review_mosaic(self, folder, fase="especies", camaras=None, solo_pedido=False, modelo=""):
-        meta, jpeg = self.s.mosaics.sheet(folder, self._phase(fase), camaras, solo_pedido, modelo)
+    def get_review_mosaic(self, folder, fase="especies", camaras=None, solo_pedido=False, modelo="", reservar=False):
+        meta, jpeg = self.s.mosaics.sheet(folder, self._phase(fase), camaras, solo_pedido, modelo, int(reservar))
         return {"datos": meta, "imagenes": [_img("mosaico", jpeg)] if jpeg else []}
 
     def resolve_review_mosaic(self, folder, mosaico, respuestas, rasgos=None, confianza=None, agente=None, siguiente=False):
-        """`siguiente`: la respuesta trae de una vez el mosaico que sigue. Cada viaje a la IA reenvia todo el contexto."""
+        """`siguiente`: la respuesta trae de una vez el mosaico que sigue. Cada viaje a la IA reenvia todo el contexto.
+        Un revisor (mosaico reservado) recibe unos pocos y termina: asi su contexto tampoco crece."""
+        turn = self.s.mosaics.reserved(folder, mosaico)
         out = self.s.mosaics.resolve(folder, mosaico, respuestas, agente or {}, rasgos, confianza)
         if not siguiente:
             return out
+        if turn >= IN_A_ROW:
+            return {**out, "siguiente": {"mosaico": None, "nota": "Hasta aquí llega usted: conteste «siga»."}}
         m = AgentStore(folder).table("mosaicos")[mosaico]
-        meta, jpeg = self.s.mosaics.sheet(folder, "conteo" if m.get("conteo") else m["fase"], m.get("camaras"), model=(agente or {}).get("modelo") or "")
+        meta, jpeg = self.s.mosaics.sheet(folder, "conteo" if m.get("conteo") else m["fase"], m.get("camaras"), model=(agente or {}).get("modelo") or "", reserve=turn + 1 if turn else 0)
         return {"datos": {**out, "siguiente": meta}, "imagenes": [_img("mosaico", jpeg)] if jpeg else []}
+
+    def get_review_index(self, folder, mosaico="", busca="", limite=30):
+        return self.s.mosaics.index(folder, mosaico.strip(), busca, limite)
 
     # ------------------------------------------------------------------ auditoria (audit.py)
     def start_audit(self, folder, muestra=None, ayudas="", agente=None):
@@ -755,6 +762,15 @@ class AgentOps:
 
     def get_behavior_results(self, folder, especie=""):
         return self.s.behavior.brief(folder, especie)
+
+    def get_behavior_videos(self, folder):
+        self.s.policy.require("propuesta", "Analizar comportamiento")
+        meta, shots = self.s.behavior.batch(folder)
+        return {"datos": meta, "imagenes": [{**_img(k, b""), "b64": b} for k, b in zip(meta["videos"], shots)]}
+
+    def save_behavior(self, folder, respuestas, agente=None):
+        self.s.policy.require("propuesta", "Analizar comportamiento")
+        return self.s.behavior.save(folder, respuestas, (agente or {}).get("modelo") or "")
 
     def create_document(self, folder, titulo, partes, formato="xlsx", agente=None):
         self.s.policy.require("propuesta", "Crear archivos")

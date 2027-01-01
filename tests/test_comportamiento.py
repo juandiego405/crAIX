@@ -46,6 +46,7 @@ def ready(env, monkeypatch):  # noqa: F811
     b = env.svc.behavior
     env.asked = []
     monkeypatch.setattr(b.files, "ready", lambda: True)
+    monkeypatch.setattr(b, "account", lambda: {"listo": False, "plan": ""})          # nunca se consulta el Claude Code de este equipo
     monkeypatch.setattr(b.engine, "alive", lambda: True)
 
     def ask(text, images, schema, halt=lambda: False):
@@ -289,3 +290,73 @@ def test_the_model_on_the_card_needs_little_ram(monkeypatch):
         assert M.limits() == (M.RAM_START, M.RAM_STOP)
         with pytest.raises(M.EngineError, match="1,6 GB; hacen falta 5\\)"):
             M.Engine(Ready()).start()
+
+
+# ------------------------------------------------------------------ con el plan de Claude
+@pytest.fixture()
+def plan(ready, monkeypatch):
+    from types import SimpleNamespace
+    term = SimpleNamespace(alive=False, session="", sent=[], stopped=0, status=lambda: {})
+
+    def open_(mode, folder, text="", apart=False):
+        term.alive, term.session = True, f"s{len(term.sent)}"
+        term.sent.append(text)
+        return {"sesion": term.session, "enviado": True}
+    term.open, term.interrupt = open_, lambda: setattr(term, "stopped", term.stopped + 1)
+    monkeypatch.setattr(ready.svc.chat, "terminal", term)
+    monkeypatch.setattr(ready.svc.behavior, "account", lambda: {"listo": True, "plan": "max"})
+    confirm(ready)
+    ready.term = term
+    return ready
+
+
+def test_the_plan_starts_alone_and_saves_suggestions(plan):
+    o = next(x for x in web(plan, "opciones")["opciones"] if x["id"] == "claude_plan")
+    assert o["listo"] and o["plan"] == "max" and o["video"]["s"] > 0
+    web(plan, "iniciar", opcion="claude_plan")
+    assert "revisor-comportamiento 1 veces" in plan.term.sent[0] and plan.svc.behavior.running()
+    got = plan.op("get_behavior_videos")
+    assert list(got["videos"]) == ["V1"] and "cabeza_al_suelo" in got["como"]
+    assert plan.op("get_behavior_videos")["videos"] == {}      # otro agente no recibe el mismo
+    assert "no existen" in plan.op("save_behavior", ok=False, respuestas={"V1": {"que_se_ve": "Camina.", "si": ["baila"]}})
+    assert "no están reservados" in plan.op("save_behavior", ok=False, respuestas={"V9": {"que_se_ve": "Camina."}})
+    assert "terminado" in plan.op("save_behavior", respuestas={"V1": {"que_se_ve": "El venado huele el suelo.", "si": ["cabeza_al_suelo"]}})["nota"]
+    run = web(plan, "avance")
+    assert run["corrida"]["estado"] == "terminado" and run["corrida"]["hechos"] == 1 and not run["corriendo"]
+    (r,) = web(plan, "resultados")["videos"].values()
+    assert r["estado"] == "sugerido" and r["proveedor"] == "claude_plan" and "cabeza_al_suelo" in r["conductas"]
+
+
+def test_the_plan_does_not_close_a_conversation_without_asking(plan):
+    plan.term.alive, plan.term.session = True, "de la persona"
+    assert "CONVERSACION_ABIERTA" in web(plan, "iniciar", ok=False, opcion="claude_plan")
+    assert not plan.term.sent and not plan.svc.behavior.running()
+    web(plan, "iniciar", opcion="claude_plan", cerrar=True)
+    assert len(plan.term.sent) == 1
+    web(plan, "detener")
+    assert plan.term.stopped == 1 and web(plan, "avance")["corrida"]["estado"] == "detenido"
+    assert plan.op("get_behavior_videos")["videos"] == {}
+    web(plan, "iniciar", opcion="claude_plan")                                       # la que abrio el analisis si se reemplaza sola
+
+
+def test_the_plan_notices_when_claude_closes_or_goes_quiet(plan, monkeypatch):
+    from craix.comportamiento import servicio
+    b, at = plan.svc.behavior, [1000.0]
+    monkeypatch.setattr(servicio.time, "monotonic", lambda: at[0])
+    web(plan, "iniciar", opcion="claude_plan")
+    at[0] += 80
+    assert "aún no empieza" in web(plan, "avance")["corrida"]["titulo"]
+    plan.op("get_behavior_videos")
+    at[0] += servicio.LEASE_S + 1
+    assert list(plan.op("get_behavior_videos")["videos"]) == ["V2"]                    # el agente anterior fallo: vuelve a repartirse
+    at[0] += servicio.QUIET_S + 1
+    assert web(plan, "avance")["corrida"]["estado"] == "error" and not b.running()
+    web(plan, "iniciar", opcion="claude_plan")
+    at[0] += 11
+    plan.term.alive = False
+    assert web(plan, "avance")["corrida"]["estado"] == "detenido"
+
+
+def test_the_plan_needs_an_account(plan, monkeypatch):
+    monkeypatch.setattr(plan.svc.behavior, "account", lambda: {"listo": False, "plan": ""})
+    assert "conecte su cuenta" in web(plan, "iniciar", ok=False, opcion="claude_plan") and not plan.term.sent

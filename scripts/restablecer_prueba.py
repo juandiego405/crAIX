@@ -16,9 +16,14 @@ Deja una carpeta madre como si nunca se hubiera procesado, para repetir pruebas 
 
 Los videos e imagenes originales NUNCA se borran: solo vuelven a la raiz de su camara.
 
+Tambien se puede restablecer SOLO LAS ESPECIES, para repetir pruebas desde «Identificar especies» sin volver a detectar: se quitan las
+predicciones de SpeciesNet, las especies confirmadas o corregidas, las propuestas y mosaicos de especies del agente y el analisis de
+comportamiento. Se conserva todo lo anterior: la deteccion, los recortes, la revision de detecciones, los individuos agregados o quitados
+y la Analitica. Antes se guarda una copia comprimida en crAIX/respaldos_restablecer/.
+
 Uso:
   doble clic en restablecer_prueba.bat           (ventana para elegir la carpeta)
-  python restablecer_prueba.py "C:\\ruta\\carpeta madre" [--solo-ver]
+  python restablecer_prueba.py "C:\\ruta\\carpeta madre" [--especies] [--solo-ver]
 """
 
 from __future__ import annotations
@@ -344,6 +349,144 @@ def execute(plan: Plan, log=print) -> list[tuple[Path, str]]:
     return failed
 
 
+# ---------------------------------------------------------------------------- solo las especies
+RECORDS, AGENT = "video_detections.json", "_craix_agente"
+SPECIES_FILES = ["revision_especies.csv", "identificacion_especies.csv", "timelapse_reconocimiento_crAIX.json"]
+# Del agente: lo que solo habla de especies se borra; en lo compartido con las detecciones se quitan esas filas.
+SPECIES_AGENT = ["acercar.json", "descartadas.json", "comportamiento.json", "auditorias.json"]
+SPECIES_PROPOSALS = {"especie", "especie_lote", "aceptar_especies", "especie_nueva", "no_es_animal"}
+
+
+def _records():
+    """Los registros se leen y guardan con el mismo modulo de crAIX (base de datos y copia en JSON)."""
+    src = str(Path(__file__).resolve().parents[1] / "src")
+    if src not in sys.path:
+        sys.path.insert(0, src)
+    from craix.storage import detections_json
+    return detections_json
+
+
+def _agent_rows(data_folder: Path) -> dict[str, tuple[dict, int]]:
+    """{archivo del agente: (lo que queda, cuantas filas de especies se quitan)}"""
+    import json
+    keep = {"propuestas.json": lambda k, v: v.get("tipo") not in SPECIES_PROPOSALS, "mosaicos.json": lambda k, v: v.get("fase") != "especies",
+            "revisados.json": lambda k, v: not k.startswith("especies|")}
+    out = {}
+    for name, fn in keep.items():
+        path = data_folder / AGENT / name
+        if path.is_file():
+            rows = json.loads(path.read_text(encoding="utf-8"))
+            left = {k: v for k, v in rows.items() if fn(k, v or {})}
+            if len(left) < len(rows):
+                out[name] = left, len(rows) - len(left)
+    return out
+
+
+@dataclass
+class SpeciesPlan:
+    data_folder: Path
+    predicted: int = 0                  # recortes con prediccion de SpeciesNet
+    confirmed: int = 0                  # de esos, con una especie decidida
+    rows: dict[str, int] = field(default_factory=dict)
+    to_delete: list[Path] = field(default_factory=list)
+    detected: bool = False
+
+    @property
+    def has_work(self) -> bool:
+        return bool(self.predicted or self.confirmed or self.rows or self.to_delete)
+
+    def summary(self) -> str:
+        lines = [f"Carpeta: {self.data_folder}", ""]
+        if not self.detected:
+            return "\n".join([*lines, "Esta carpeta todavia no tiene detecciones de crAIX: no hay especies que restablecer."])
+        if not self.has_work:
+            return "\n".join([*lines, "No hay nada de especies que borrar: ya esta lista para «Identificar especies»."])
+        names = {"propuestas.json": "propuestas de especies del agente", "mosaicos.json": "mosaicos de especies", "revisados.json": "marcas de «ya mirado» por la IA"}
+        lines += ["Se borra (solo especies):", f"  - {self.predicted} recortes con prediccion de SpeciesNet",
+                  f"  - {self.confirmed} especies confirmadas o corregidas"]
+        lines += [f"  - {n} {names[k]}" for k, n in self.rows.items()]
+        lines += [f"  - {p.relative_to(self.data_folder)}" for p in self.to_delete]
+        return "\n".join([*lines, "", "Se conserva: videos e imagenes en su sitio, deteccion, recortes, revision de detecciones, individuos",
+                          "agregados o quitados, zona, Analitica y reportes ya creados.", "", f"Antes se guarda una copia comprimida en {BACKUP_DIR}"])
+
+
+def build_species_plan(data_folder: Path) -> SpeciesPlan:
+    if not data_folder.is_dir():
+        raise FileNotFoundError(f"La carpeta no existe: {data_folder}")
+    plan, store = SpeciesPlan(data_folder), _records()
+    path = data_folder / RECORDS
+    plan.detected = path.exists() or store.database(path).exists()
+    if not plan.detected:
+        return plan
+    for rec in store.load(path):
+        for a in rec.get("animales") or [rec.get("roi_detection") or {}]:
+            ident = a.get("identificacion") or {}
+            plan.predicted += bool(ident.get("modelo"))
+            plan.confirmed += bool(ident.get("revision"))
+    plan.rows = {k: n for k, (_, n) in _agent_rows(data_folder).items()}
+    plan.to_delete = [p for p in [*(data_folder / n for n in SPECIES_FILES), *(data_folder / AGENT / n for n in SPECIES_AGENT)] if p.is_file()]
+    return plan
+
+
+def backup_species(data_folder: Path) -> Path:
+    """Registros, trazabilidad y datos del agente tal como estaban (sin videos ni recortes)."""
+    import datetime as dt
+    import zipfile
+    store = _records()
+    store.flush()
+    BACKUP_DIR.mkdir(exist_ok=True)
+    out = BACKUP_DIR / f"{data_folder.name}_especies_{dt.datetime.now():%Y%m%d_%H%M%S}.zip"
+    files = [data_folder / RECORDS, store.database(data_folder / RECORDS), data_folder / "revision_humana.csv", *(data_folder / n for n in SPECIES_FILES)]
+    if (data_folder / AGENT).is_dir():
+        files += [p for p in (data_folder / AGENT).iterdir() if p.suffix in (".json", ".jsonl")]
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
+        for p in files:
+            if p.is_file():
+                z.write(p, p.relative_to(data_folder).as_posix())
+    return out
+
+
+def execute_species(plan: SpeciesPlan, log=print) -> list[tuple[Path, str]]:
+    """Primero la copia: si no se puede guardar, no se toca nada. Si algo queda en uso, repetir termina lo que falta."""
+    import datetime as dt
+    import json
+    import os
+    if not plan.detected or not plan.has_work:
+        log(plan.summary())
+        return []
+    folder, store = plan.data_folder, _records()
+    backup = backup_species(folder)
+
+    def clean(records):
+        for rec in records:
+            for a in [*(rec.get("animales") or []), *(rec.get("animales_eliminados") or []), rec.get("roi_detection") or {}]:
+                a.pop("identificacion", None)
+        return True
+    store.update(folder / RECORDS, clean)
+    store.flush()
+    failed: list[tuple[Path, str]] = []
+    for name, (left, _) in _agent_rows(folder).items():
+        path = folder / AGENT / name
+        tmp = path.with_name(name + ".tmp")
+        try:
+            tmp.write_text(json.dumps(left, ensure_ascii=False, indent=1), encoding="utf-8")
+            _retry(lambda: os.replace(tmp, path))
+        except OSError as exc:
+            failed.append((path, getattr(exc, "strerror", None) or str(exc)))
+    for p in plan.to_delete:
+        try:
+            _retry(lambda: p.unlink(missing_ok=True))
+        except OSError as exc:
+            failed.append((p, getattr(exc, "strerror", None) or str(exc)))
+    if (folder / AGENT).is_dir():
+        with open(folder / AGENT / "bitacora.jsonl", "a", encoding="utf-8") as fh:
+            fh.write(json.dumps({"fecha": f"{dt.datetime.now():%Y-%m-%d %H:%M:%S}", "evento": "especies_restablecidas", "quien": "restablecer_prueba",
+                                 "recortes": plan.predicted, "confirmadas": plan.confirmed, "copia": str(backup)}, ensure_ascii=False) + "\n")
+    log(f"Listo: {plan.predicted} recortes quedaron sin especie. La deteccion y su revision se conservan.\nCopia: {backup}"
+        + ("\n\nNo se pudieron cambiar (en uso): " + ", ".join(p.name for p, _ in failed) + ". Cierrelos y repita." if failed else ""))
+    return failed
+
+
 # ---------------------------------------------------------------------------- ventana
 def reopen_craix(page_open: bool) -> bool:
     """
@@ -377,8 +520,9 @@ def run_gui() -> None:
 
     root = tk.Tk()
     root.title("crAIX - Restablecer carpeta de prueba")
-    root.geometry("640x480")
+    root.geometry("720x560")
     state = {"folder": None}
+    what = tk.StringVar(value="todo")
 
     def log(msg: str) -> None:
         box.configure(state="normal")
@@ -390,9 +534,10 @@ def run_gui() -> None:
         if not state["folder"]:
             return None
         try:
-            plan = build_plan(state["folder"])
+            plan = (build_species_plan if what.get() == "especies" else build_plan)(state["folder"])
         except Exception as exc:
             log(f"Error: {exc}")
+            run_btn.configure(state="disabled")
             return None
         log(plan.summary())
         run_btn.configure(state="normal" if plan.has_work else "disabled")
@@ -412,8 +557,13 @@ def run_gui() -> None:
         # crAIX abierto (aunque sea sin ventana, en segundo plano) puede tener videos en uso: se reinicia solo
         # (se cierra, se restablece y vuelve a abrirse; la pestaña que estaba abierta se recarga sola).
         port = craix_running()
+        species = isinstance(plan, SpeciesPlan)
         if not messagebox.askyesno(
             "Confirmar",
+            f"Se borran las especies de {plan.predicted} recortes ({plan.confirmed} ya confirmadas o corregidas) y lo que el agente hizo con ellas.\n\n"
+            "Se conservan la detección, los recortes y la revisión de detecciones. Queda una copia comprimida en crAIX\\respaldos_restablecer.\n"
+            + ("\ncrAIX está abierto: se reiniciará solo (unos segundos) y su página se actualizará sola.\n" if port is not None else "")
+            + "\n¿Continuar?" if species else
             f"Se devolveran {len(plan.moves_to_root)} archivos a la raiz de cada camara.\n"
             f"Se borraran {len(plan.to_delete)} elementos generados por crAIX "
             "(recortes, resultados, logs y respaldos viejos).\n"
@@ -435,7 +585,7 @@ def run_gui() -> None:
             closed = True
         failed, error = [], None
         try:
-            failed = execute(plan, log=lambda m: None)
+            failed = (execute_species if species else execute)(plan, log=lambda m: None)
         except Exception as exc:
             error = str(exc)
         reopened = closed and reopen_craix(page_open)      # antes del aviso: crAIX vuelve mientras se lee
@@ -444,14 +594,15 @@ def run_gui() -> None:
         if error:
             messagebox.showerror("Error", error + back)
         elif failed:
-            messagebox.showwarning("crAIX", "Algunos archivos están en uso por otro programa y no se movieron:\n"
+            messagebox.showwarning("crAIX", "Algunos archivos están en uso por otro programa y no se cambiaron:\n"
                                    + "\n".join(f"  - {p.name}" for p, _ in failed[:12])
                                    + ("\n  ..." if len(failed) > 12 else "")
                                    + "\n\nLo demás ya quedó. Cierre el programa que los tenga abiertos "
                                      "(un reproductor, el Explorador con vista previa) o espere a que OneDrive "
                                      "termine de sincronizar, y vuelva a pulsar Restablecer." + back)
         else:
-            messagebox.showinfo("crAIX", "Listo: la carpeta quedó como antes de procesarla "
+            messagebox.showinfo("crAIX", "Listo: la carpeta quedó como antes de «Identificar especies». Puede volver a empezar desde ahí." + back if species else
+                                "Listo: la carpeta quedó como antes de procesarla "
                                 "(solo las carpetas de cámara con sus videos e imágenes)." + back)
         preview()
 
@@ -461,14 +612,19 @@ def run_gui() -> None:
     folder_lbl = tk.Label(top, text="(ninguna)", anchor="w", fg="#555")
     folder_lbl.pack(side="left", padx=10, fill="x", expand=True)
 
+    pick = tk.LabelFrame(root, text="¿Qué quiere restablecer?", padx=12, pady=6)
+    pick.pack(fill="x", padx=12)
+    for value, text in (("todo", "Todo el proceso: la carpeta queda como recién llegada de campo"),
+                        ("especies", "Solo las especies: conserva la detección y su revisión, y repite desde «Identificar especies»")):
+        tk.Radiobutton(pick, text=text, value=value, variable=what, command=preview, anchor="w").pack(fill="x")
 
     box = scrolledtext.ScrolledText(root, height=18, state="disabled", font=("Consolas", 10))
-    box.pack(fill="both", expand=True, padx=12, pady=8)
 
     run_btn = tk.Button(root, text="Restablecer", state="disabled", command=run,
                         bg="#2b7254", fg="white", padx=16, pady=6)
-    run_btn.pack(pady=(0, 12))
-    log("Elija la carpeta madre. Vera un resumen antes de mover cualquier archivo.")
+    run_btn.pack(side="bottom", pady=(0, 12))           # primero el boton: nunca queda fuera de la ventana
+    box.pack(fill="both", expand=True, padx=12, pady=8)
+    log("Elija la carpeta madre. Vera un resumen antes de cambiar cualquier archivo.")
     root.mainloop()
 
 
@@ -476,12 +632,13 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("carpeta", nargs="?", help="Carpeta madre (sin esto abre la ventana)")
     parser.add_argument("--solo-ver", action="store_true", help="Muestra lo que haria, sin mover nada")
+    parser.add_argument("--especies", action="store_true", help="Solo las especies: conserva la deteccion y su revision")
     args = parser.parse_args()
 
     if not args.carpeta:
         run_gui()
         return
-    plan = build_plan(Path(args.carpeta))
+    plan = (build_species_plan if args.especies else build_plan)(Path(args.carpeta))
     print(plan.summary())
     if not args.solo_ver:
         port = craix_running()
@@ -493,7 +650,7 @@ def main() -> None:
                 print(f"crAIX está abierto y no se pudo reiniciar ({problem}).")
                 return 1
             closed = True
-        failed = execute(plan)
+        failed = (execute_species if args.especies else execute)(plan)
         if closed:
             print("crAIX se volvió a abrir." if reopen_craix(page_open)
                   else "No se pudo volver a abrir crAIX: ábralo con su acceso directo.")

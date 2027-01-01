@@ -849,7 +849,7 @@ def install(app, svc, local_hosts: set[str]) -> Chat:
         def do():
             folder = str(svc.policy.folder(o.carpeta)) if o.carpeta and o.modo in ("claude", "continuar") else ""
             return chat.terminal.open(o.modo, folder, o.modelo, o.sin_mcp, o.columnas, o.filas, o.texto, o.sesion,
-                                      compact=int(chat.cfg.get("claude_resumir_desde") or 0))
+                                      compact=int(chat.cfg.get("claude_resumir_desde") or 0), apart=bool(chat.cfg.get("revision_aparte", True)))
         return run(do)
 
     @router.post("/terminal/mensaje")

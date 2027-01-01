@@ -15,6 +15,8 @@ from __future__ import annotations
 
 import datetime as dt
 import math
+import threading
+import time
 from pathlib import Path
 
 import cv2
@@ -61,6 +63,8 @@ def look(aid: str, base: str = LOOK) -> str:
     return base if aid == "ninguna" else base.replace(GUIDE, aids.text() + " ") + (" " + aids.PICK if aid == "opciones" else "")
 
 
+LEASE_S = 360                                              # un revisor que no contesta en este tiempo devuelve sus casillas
+IN_A_ROW = 4                                               # mosaicos que mira un revisor: mas, y volveria a cargar con lo anterior
 YES, NO, DOUBT = {"animal", "si", "sí"}, {"vacio", "vacío", "no", "nada"}, {"?", "duda", "dudoso", ""}
 
 
@@ -132,16 +136,23 @@ class Mosaics:
     def __init__(self, svc):
         self.s = svc
         self.flying: dict[str, set[str]] = {}               # «fase|id» que una IA esta mirando ahora: no se le envia a otra
+        self._leases: dict[tuple[str, str], tuple[float, set[str], int]] = {}      # (carpeta, mosaico) -> (hasta cuando, «fase|id», cuantos lleva): varios revisores a la vez
+        self._turn = threading.RLock()                       # armar y resolver, de a uno: el numero del mosaico y lo pendiente no se cruzan
 
     @property
     def cfg(self) -> dict:
         return self.s.policy.cfg
 
     # ------------------------------------------------------------------ que hay por mirar
+    @staticmethod
+    def _next(st: AgentStore) -> str:
+        """No se cuenta cuantos hay: al restablecer solo las especies se quitan unos y quedan otros."""
+        return f"M-{max([int(k[2:]) for k in st.table('mosaicos')] or [0]) + 1:04d}"
+
     def _busy(self, st: AgentStore, phase: str) -> set[str]:
         live = [p for p in st.proposals().values() if p["estado"] in ("pendiente", "aprobada")]
         out = {k.split("|", 1)[1] for k, v in st.table("revisados").items() if v and k.startswith(phase + "|")}
-        out |= {k.split("|", 1)[1] for k in self.flying.get(str(st.root.parent), ()) if k.startswith(phase + "|")}
+        out |= {k.split("|", 1)[1] for k in self._held(st.root.parent) if k.startswith(phase + "|")}
         for p in live:
             d = p["datos"]
             if phase == "especies":
@@ -471,7 +482,7 @@ class Mosaics:
             self._leave(st, [c for e in rows if e["visto"] in {b["id"] for b in blocked} for c in e["ids"]], [b["id"] for b in blocked])
         if not tiles:
             return {"mosaico": None, "nota": "No queda nada por mirar en mosaico.", "no_mostrados": blocked}, None
-        mid = f"M-{len(st.table('mosaicos')) + 1:04d}"
+        mid = self._next(st)
         st.update_table("mosaicos", {mid: {"fase": "especies", "ronda": 2, "entradas": entries, "camaras": cameras, "creado": now(), "resuelto": None}})
         page = tiles[0][0] if deep else mosaic(tiles, min(NEAR_COLS, len(tiles)), NEAR, NEAR)
         jpeg, _, _ = encode(page, NEAR * NEAR_COLS, int(self.cfg["jpeg_calidad"]))
@@ -604,7 +615,7 @@ class Mosaics:
         out = []
         for i in items:
             d = done.get(i["id"]) or {}
-            if i["id"] in live or f"deteccion|{i['id']}" in self.flying.get(str(folder), ()) or i["persona"] or d.get("listo") or (asked and not d.get("persona")):
+            if i["id"] in live or f"deteccion|{i['id']}" in self._held(folder) or i["persona"] or d.get("listo") or (asked and not d.get("persona")):
                 continue
             if not d.get("persona"):
                 by_ai = i["status"] != "pendiente" and str(i["reviewer"] or "").startswith(AI_PREFIX)
@@ -655,7 +666,7 @@ class Mosaics:
                 blocked.append({"id": i["id"], "motivo": str(exc)[:120]})
                 st.update_table("conteos", {i["id"]: {**before, "listo": True, "motivo": str(exc)[:120]}})
                 continue
-            mid = f"M-{len(st.table('mosaicos')) + 1:04d}"
+            mid = self._next(st)
             entry = {"ids": [i["id"]], "camara": i["camera"], "visto": i["id"], "cuadros": frames, "cuadro": best}
             st.update_table("mosaicos", {mid: {"fase": "deteccion", "ronda": 2, "conteo": True, "entradas": {"1": entry}, "camaras": cameras, "creado": now(), "resuelto": None}})
             w, cols = (COUNT, COUNT_COLS) if len(tiles) > 1 else (COUNT * COUNT_COLS, 1)
@@ -867,7 +878,7 @@ class Mosaics:
             st.update_table("revisados", {f"deteccion|{b['id']}": {"fecha": now(), "sin_decidir": b["motivo"]} for b in blocked})
         if not tiles:
             return {"mosaico": None, "nota": "No queda nada por mirar en mosaico.", "no_mostrados": blocked}, None
-        mid = f"M-{len(st.table('mosaicos')) + 1:04d}"
+        mid = self._next(st)
         st.update_table("mosaicos", {mid: {"fase": "deteccion", "ronda": 2, "entradas": entries, "camaras": cameras, "creado": now(), "resuelto": None}})
         st.update_table("miradas", {e["visto"]: now() for e in entries.values()})
         jpeg, _, _ = encode(mosaic(tiles, min(NEAR_COLS, len(tiles)), NEAR, NEAR), NEAR * NEAR_COLS, int(self.cfg["jpeg_calidad"]))
@@ -876,14 +887,37 @@ class Mosaics:
                 "siga": "Cada casilla es un archivo: arriba el mejor momento y abajo otros instantes del mismo video. Diga si hay un animal. "
                         f"resolve_review_mosaic(mosaico={mid}, respuestas={{numero: animal, vacio o ?}})."}, jpeg
 
-    def sheet(self, folder: Path, phase: str, cameras=None, asked: bool = False, model: str = "") -> tuple[dict, bytes | None]:
+    # ------------------------------------------------------------------ varios revisores a la vez
+    def _held(self, folder: Path) -> set[str]:
+        """Lo que alguna IA esta mirando ahora."""
+        t, out = time.monotonic(), set(self.flying.get(str(folder), ()))
+        for (where, _), (until, ids, _) in list(self._leases.items()):
+            if where == str(folder) and until > t:
+                out |= ids
+        return out
+
+    def sheet(self, folder: Path, phase: str, cameras=None, asked: bool = False, model: str = "", reserve: int = 0) -> tuple[dict, bytes | None]:
+        """`reserve`: el numero que hace este mosaico para su revisor (0: sin reservar). Lo de este mosaico no se le entrega a otro revisor hasta que se resuelva o pase LEASE_S."""
+        with self._turn:
+            meta, jpeg = self._sheet(folder, phase, cameras, asked, model)
+            if reserve and meta.get("mosaico"):
+                m = AgentStore(folder).table("mosaicos")[meta["mosaico"]]
+                key = "especies" if m["fase"] == "especies" else "deteccion"
+                self._leases[str(folder), meta["mosaico"]] = time.monotonic() + LEASE_S, {f"{key}|{i}" for e in m["entradas"].values() for i in e["ids"]}, reserve
+        return meta, jpeg
+
+    def reserved(self, folder: Path, mid: str) -> int:
+        """Cuantos lleva el revisor que lo tiene; 0 si nadie lo reservo."""
+        return self._leases.get((str(folder), mid), (0, set(), 0))[2]
+
+    def _sheet(self, folder: Path, phase: str, cameras=None, asked: bool = False, model: str = "") -> tuple[dict, bytes | None]:
         """Siguiente mosaico por resolver. En especies van primero las que SpeciesNet ve claras (16 por imagen) y despues, en detalle,
         las demas. `asked`: solo lo que la persona pidio mirar mas a detalle."""
         self.s.policy.require("propuesta", "Preparar mosaicos")
         if phase == "conteo":
             return self._count_sheet(folder, self._groups(folder, cameras, asked), cameras)
         st, tiles, entries, blocked, rows, info = AgentStore(folder), [], {}, [], [], {}
-        busy = self.flying.get(str(folder))
+        busy = self._held(folder)
         wait = {"mosaico": None, "espera": True, "nota": "Esperando respuestas."}, None            # mejor llenar la hoja que mandarla a medias
         if phase == "especies":
             _, clear, weak = self._species(folder, cameras, model)
@@ -933,7 +967,7 @@ class Mosaics:
             return self._near_sheet(folder, rows, cameras)
         if not tiles:
             return {"mosaico": None, "nota": "No queda nada por mirar en mosaico." + (" Lo demás es claro o pasa el tope: lo confirma la persona." if phase != "especies" else ""), "no_mostrados": blocked}, None
-        mid = f"M-{len(st.table('mosaicos')) + 1:04d}"
+        mid = self._next(st)
         st.update_table("mosaicos", {mid: {"fase": phase, "entradas": entries, "camaras": cameras, "creado": now(), "resuelto": None}})
         jpeg, _, _ = encode(mosaic(tiles, min(COLS, len(tiles)), TILE, TILE), TILE * COLS, int(self.cfg["jpeg_calidad"]))
         ask = "la ESPECIE que ve (p. ej. pecari tajacu), sea o no la de SpeciesNet; vacio si no hay animal; ? si no se ve bien" \
@@ -945,6 +979,15 @@ class Mosaics:
     # ------------------------------------------------------------------ respuestas
     def resolve(self, folder: Path, mid: str, answers: dict[str, str], agent: dict, features: dict | None = None,
                 confidence: dict | None = None) -> dict:
+        with self._turn:
+            until, mine, _ = self._leases.get((str(folder), mid), (0, set(), 0))
+            if mine and until <= time.monotonic() and mine & self._held(folder):
+                raise AgentError(f"{mid} tardó demasiado y sus casillas ya las mira otro revisor. No se registró nada.")
+            out = self._resolve(folder, mid, answers, agent, features, confidence)
+            self._leases.pop((str(folder), mid), None)           # con un error sigue reservado: el revisor corrige y contesta otra vez
+        return out
+
+    def _resolve(self, folder: Path, mid: str, answers: dict[str, str], agent: dict, features: dict | None, confidence: dict | None) -> dict:
         st = AgentStore(folder)
         m = st.table("mosaicos").get(mid)
         if not m:
@@ -959,8 +1002,32 @@ class Mosaics:
             if m["fase"] == "especies" else self._resolve_count(folder, mid, m["entradas"]["1"], told["1"], agent, str((features or {}).get("1", "")), (confidence or {}).get("1")) \
             if m.get("conteo") else self._resolve_look(folder, mid, m["entradas"], told, agent) if m.get("ronda", 1) == 2 \
             else self._resolve_detection(folder, mid, m["entradas"], told, agent)
-        st.update_table("mosaicos", {mid: {**m, "resuelto": now(), "respuestas": answers}})
+        st.update_table("mosaicos", {mid: {**m, "resuelto": now(), "respuestas": answers, "rasgos": features or {}, "confianza": confidence or {},
+                                            "quien": (agent or {}).get("modelo") or "", "propuestas": out.get("propuestas") or []}})
         return {"mosaico": mid, **out}
+
+    def index(self, folder: Path, mid: str = "", find: str = "", limit: int = 30) -> dict:
+        """Lo que la IA ya reviso, sin imagenes: un renglon por mosaico, o las casillas de uno. Asi la conversacion no carga con la revision."""
+        rows = {k: m for k, m in AgentStore(folder).table("mosaicos").items() if m.get("resuelto")}
+        says = lambda m, n: str((m.get("respuestas") or {}).get(n, "?"))                                     # noqa: E731
+        if mid:
+            m = rows.get(mid)
+            if not m:
+                raise AgentError(f"{mid} no existe o aún no se ha resuelto.")
+            return {"mosaico": mid, "fase": m["fase"], "fecha": m["resuelto"], "quien": m.get("quien", ""), "propuestas": m.get("propuestas", []), "casillas": {
+                n: {"visto": e["visto"], "camara": e["camara"], "representa": len(e["ids"]), "respuesta": says(m, n), "rasgos": (m.get("rasgos") or {}).get(n, ""),
+                    "confianza": (m.get("confianza") or {}).get(n)} for n, e in m["entradas"].items()}}
+        out, want = [], find.strip().lower()
+        for k, m in sorted(rows.items(), key=lambda x: (x[1]["resuelto"], x[0]), reverse=True):
+            cells = [(n, e) for n, e in m["entradas"].items() if not want or want in " ".join([e["camara"], *e["ids"], says(m, n), *m.get("propuestas", [])]).lower()]
+            if not cells:
+                continue
+            tally: dict[str, int] = {}
+            for n, _ in cells:
+                tally[says(m, n)] = tally.get(says(m, n), 0) + 1
+            out.append({"mosaico": k, "fase": m["fase"], "fecha": m["resuelto"], "camaras": sorted({e["camara"] for _, e in cells}), "dijo": tally,
+                        **({"casillas": [n for n, _ in cells]} if want else {}), "propuestas": m.get("propuestas", [])})
+        return {"total": len(out), "mosaicos": out[:max(1, min(int(limit), 100))], "nota": "Para el detalle de uno: get_review_index(mosaico=…)."}
 
     def _try(self, errors: list, what: str, fn):
         try:

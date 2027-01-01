@@ -16,6 +16,7 @@ class Ask(BaseModel):
     opcion: str = ""
     modelo: str = ""
     ids: list[str] | None = None
+    cerrar: bool = False                # cerrar la conversacion con Claude que este abierta (queda en el historial)
 
 
 class Decision(BaseModel):
@@ -55,7 +56,7 @@ def install(app, svc, guard) -> Behavior:
 
     @router.post("/iniciar")
     def start(a: Ask):
-        return run(lambda: b.start(a.carpeta, a.opcion, a.modelo, a.ids))
+        return run(lambda: b.start(a.carpeta, a.opcion, a.modelo, a.ids, a.cerrar))
 
     @router.post("/detener")
     def stop():

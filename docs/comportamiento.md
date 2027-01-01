@@ -22,7 +22,8 @@ interactúa, come o bebe, busca en el suelo, corre, está en una rama, vuela, se
 | | Costo | Qué sale del equipo |
 |---|---|---|
 | En este equipo | Gratis; descarga única de 3,4 GB | Nada |
-| Claude | Por uso, con su clave | 8 cuadros y una ampliación por video |
+| Claude | Del cupo de su plan (Claude Code) | Los mismos cuadros en una sola imagen por video |
+| Claude con clave de API | Por uso; solo aparece si hay una clave guardada | 8 cuadros y una ampliación por video |
 | ChatGPT | De su suscripción | Lo mismo |
 
 La ventana muestra el tiempo, los tokens y el valor aproximados antes de empezar. Son estimaciones: se ajustan con lo que tarde y gaste cada

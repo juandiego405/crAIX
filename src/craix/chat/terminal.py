@@ -16,7 +16,7 @@ import threading
 import time
 
 from ..agent.policy import AgentError
-from . import claude_cli, sessions
+from . import claude_cli, revisor, sessions
 
 MODES = {"claude": [], "continuar": ["--continue"], "entrar": ["auth", "login"], "salir": ["auth", "logout"]}
 KEEP = 400_000              # caracteres que se repiten al volver a abrir la pagina
@@ -47,8 +47,9 @@ class Terminal:
         return {"abierta": self.alive, "modo": self.mode if self.alive else "", "sesion": self.session if self.alive else "", "problema": problem}
 
     def open(self, mode: str, folder: str = "", model: str = "", off: list[str] = (), cols: int = 100, rows: int = 30,
-             text: str = "", session: str = "", compact: int = 0) -> dict:
-        """text: lo que la persona pidio en el panel; `claude "texto"` es la forma oficial de abrirlo con una instruccion."""
+             text: str = "", session: str = "", compact: int = 0, apart: bool = False) -> dict:
+        """text: lo que la persona pidio en el panel; `claude "texto"` es la forma oficial de abrirlo con una instruccion.
+        apart: los mosaicos los miran subagentes y no llenan la conversacion (revisor.py)."""
         if mode not in MODES:
             raise AgentError("Modo de terminal no válido.")
         problem = self.status()["problema"]
@@ -84,6 +85,8 @@ class Terminal:
         env = claude_cli.environment({"CRAIX_PROYECTO": folder, "CRAIX_AGENTE_MODELO": model} if folder else {})
         if compact and mode in ("claude", "continuar"):          # cada consulta reenvia la conversacion: resumirla antes gasta menos
             env.setdefault("CLAUDE_CODE_AUTO_COMPACT_WINDOW", str(max(100_000, compact)))
+        if mode in ("claude", "continuar"):
+            env.update(revisor.prepare(apart))
         with self._lock:
             self.close()
             self.buffer, self.mode, self.session = "", mode, session if mode in ("claude", "continuar") else ""

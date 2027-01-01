@@ -361,6 +361,14 @@ Deja una carpeta madre ya procesada como recién llegada de campo. Devuelve los 
 esa carpeta (`_craix_analitica`: campaña, ubicaciones, instalaciones, reportes y entregas). La carpeta queda con su
 estructura original: solo las carpetas de cámara con sus videos e imágenes. Antes de borrar la Analítica guarda una
 copia comprimida fuera de la carpeta de datos, en `crAIX\respaldos_restablecer`. Los videos e imágenes originales nunca se borran. Antes de hacer cambios muestra la lista de lo que va a borrar.
+Al abrirlo se elige qué restablecer:
+
+* **Todo el proceso**: lo anterior.
+* **Solo las especies**: quita las predicciones de SpeciesNet, las especies confirmadas, lo que el agente hizo con ellas y el análisis de
+  comportamiento, para repetir desde «Identificar especies». Conserva la detección, los recortes, la revisión de detecciones, los individuos
+  agregados o quitados y la Analítica. Deja una copia comprimida en la misma carpeta de respaldos.
+
+Ninguna de las dos borra lo que aprendió el lector («Se parece a…»), que está en su usuario de Windows.
 Úselo solo sobre copias de prueba, no sobre una carpeta de producción ya validada.
 
 ## Licencia

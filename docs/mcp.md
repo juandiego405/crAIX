@@ -275,7 +275,10 @@ modelo lo declara el propio agente.
 
 ## Todo crAIX y reportes
 
+- `get_review_index`: lo que la IA ya revisó, un renglón por mosaico o el detalle de uno. Solo texto.
 - `get_behavior_results`: lo que hacen los animales, según el análisis ya hecho en Resumen → Analizar comportamiento. Solo texto.
+- `get_behavior_videos` y `save_behavior`: solo para los agentes que lanza Claude Code cuando la persona pulsa «Analizar» con su plan. Reparten
+  los videos pedidos y guardan la respuesta como sugerencia.
 - `create_report`: reporte con la plantilla de crAIX (PDF, Word, página interactiva, imagen o Excel) en una sola llamada. Fechas, cámaras, especies,
   secciones, fotos y tablas a la medida son opcionales; con `sobre_el_anterior`, `agregar` y `quitar` se cambia el último; vea [chat.md](chat.md). `create_document` es para tablas sueltas (Excel, CSV); en PDF, Word o página también sale con la plantilla.
 - `generate_chart` acepta `forma` (barras, columnas, torta, línea) y `a_medida`: cualquier gráfica con fuente, filtros, grupo y cálculo. `mapa` lo ve la persona, no el agente.

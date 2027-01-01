@@ -15,6 +15,7 @@ import unicodedata
 from pathlib import Path
 
 import cv2
+import numpy as np
 
 from ..storage.roi import read_image
 
@@ -122,6 +123,35 @@ def images(ev, folder: Path, f: dict, cloud: bool) -> list[str]:
     shots = [ev.protect(path, rec, got[n]) if cloud else got[n] for n in sorted(got)]
     zoom = ev.crop(folder, crop_id, rec) if cloud else read_image(ev.path(folder, crop_id, crop=True))
     return [_b64(i, width=WIDTH) for i in shots] + ([_b64(zoom, side=ZOOM)] if zoom is not None else [])
+
+
+CELL = 660                          # tres por fila: 1980 px, el lado mas largo que se puede enviar cuando van muchas imagenes
+SHEET = ("Cada imagen es un video: 8 cuadros en orden, numerados de izquierda a derecha y de arriba abajo, tomados mientras el animal está a la vista; "
+         "la casilla Z es una ampliación del mismo animal. En `que_se_ve`, máximo dos frases cortas, solo lo visible: postura, cabeza, boca, patas y cómo cambia "
+         "de un cuadro a otro. Empiece con el animal y artículo definido («El jaguarundi camina…»), nunca «un», «una» ni «se observa». Recorra TODAS las claves y "
+         "ponga en `si` las que se vean en algún cuadro; no las deduzca de la especie. Mire con cuidado la boca y el suelo delante de la cabeza en todos los "
+         "cuadros. En `prueba`, una frase: qué se ve que demuestra lo más llamativo. Claves: " + "; ".join(f"{k}: {v}" for k, v in ASK.items()))
+
+
+def sheet(ev, folder: Path, f: dict) -> str:
+    """Los mismos cuadros y la ampliacion en una sola imagen: con Claude Code cada imagen se relee en las consultas siguientes."""
+    path = ev.path(folder, f["id"])
+    rec = ev.record(folder, path)
+    got = ev.frames(path, choose(f, ev.info(path)["cuadros"]))
+    shots = [(str(i), ev.protect(path, rec, got[n])) for i, n in enumerate(sorted(got), 1)]
+    h, w = shots[0][1].shape[:2]
+    tall = max(1, round(CELL * min(h / w, 1)))
+    page = np.zeros((tall * 3, CELL * 3, 3), np.uint8)
+    cells = [*zip(range(FRAMES), shots), (FRAMES, ("Z", ev.crop(folder, main_animal(f)["crop"], rec)))]
+    for at, (name, img) in cells:
+        h, w = img.shape[:2]
+        s = min(CELL / w, tall / h)
+        img = cv2.resize(img, (max(1, int(w * s)), max(1, int(h * s))), interpolation=cv2.INTER_AREA if s < 1 else cv2.INTER_CUBIC)
+        y, x = at // 3 * tall, at % 3 * CELL
+        page[y:y + img.shape[0], x:x + img.shape[1]] = img
+        cv2.rectangle(page, (x, y), (x + 34, y + 36), (0, 0, 0), -1)
+        cv2.putText(page, name, (x + 7, y + 28), cv2.FONT_HERSHEY_SIMPLEX, 0.9, (255, 255, 255), 2, cv2.LINE_AA)
+    return base64.b64encode(cv2.imencode(".jpg", page, [cv2.IMWRITE_JPEG_QUALITY, 85])[1].tobytes()).decode()
 
 
 def shown(r: dict) -> str:

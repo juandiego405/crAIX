@@ -56,9 +56,13 @@
 
   // ------------------------------------------------------------ elegir con qué
   async function options() {
-    try { C.opts = await get("opciones"); } catch (e) { $("compBody").innerHTML = `<p class="camp-err">${esc(e.message)}</p>`; return; }
+    try {
+      C.opts = await get("opciones");
+      C.opts.opciones = C.opts.opciones.filter((o) => o.id !== "claude" || o.listo).sort((a, b) => ORDER.indexOf(a.id) - ORDER.indexOf(b.id));      // sin clave, Claude es solo el plan
+    } catch (e) { $("compBody").innerHTML = `<p class="camp-err">${esc(e.message)}</p>`; return; }
     const ready = C.opts.opciones.filter((o) => o.listo).map((o) => o.id);
-    if (!C.pick) C.pick = store.get("craix.comp.con") || (ready.includes("local") ? "local" : ready[0] || "local");
+    if (!C.pick) C.pick = store.get("craix.comp.con");
+    if (!C.opts.opciones.some((o) => o.id === C.pick)) C.pick = C.pick === "claude" ? "claude_plan" : (ready.includes("local") ? "local" : ready[0] || "local");
     dialog();
   }
   async function open() {
@@ -70,9 +74,10 @@
   const modelOf = (o) => (o.modelos || []).find((m) => m.id === C.model[o.id]) || (o.modelos || []).find((m) => m.preferido) || (o.modelos || [])[0];
   function seconds(o) {
     if (o.id === "local") return o.video ? o.abrir_s + o.video.s * count() : null;
+    if (o.id === "claude_plan") return o.listo ? 30 + o.video.s * count() : null;
     const m = modelOf(o); return m ? m.video.s * count() : null;
   }
-  const NAME = { local: "En este equipo", claude: "Claude", chatgpt: "ChatGPT" };
+  const NAME = { local: "En este equipo", claude_plan: "Claude", claude: "Claude con clave de API", chatgpt: "ChatGPT" }, ORDER = Object.keys(NAME);
 
   function option(o) {
     const s = seconds(o), m = modelOf(o), rows = [];
@@ -88,10 +93,13 @@
       if (!o.listo) rows.push(o.motor.bajando ? `<span class="cp-bar"><i style="width:${o.motor.avance * 100}%"></i></span>${esc(o.motor.paso)} ${Math.round(o.motor.avance * 100)} % <button type="button" class="linkish" data-do="cancel">Detener</button>`
         : `${o.motor.error ? `<em>${esc(o.motor.error)}</em><br>` : ""}<button type="button" class="btn soft small" data-do="download">${o.motor.avance > 0.01 ? "Continuar la descarga" : `Descargar (${n(o.motor.gb)} GB, una sola vez)`}</button>`);
     } else if (!o.listo) {
-      rows.push(o.id === "claude" ? "Más rápido. Se paga por uso con una clave de Claude." : "Más rápido. Usa su suscripción de ChatGPT.");
+      rows.push(`Usa su suscripción de ${NAME[o.id]}. Se conecta una sola vez.`);
       rows.push(`<button type="button" class="btn soft small" data-do="connect">Conectar ${NAME[o.id]}</button>`);
+    } else if (o.id === "claude_plan") {
+      rows.push("Las imágenes de los videos se envían a Claude. Empieza solo al pulsar Analizar.");
+      rows.push(`<b>≈ ${mins(s)}</b> · usa el cupo de su plan${o.plan ? " " + esc(o.plan[0].toUpperCase() + o.plan.slice(1)) : ""}`);
     } else {
-      rows.push("Las imágenes de los videos se envían a " + NAME[o.id] + ".");
+      rows.push("Las imágenes de los videos se envían a " + (o.id === "claude" ? "Claude" : NAME[o.id]) + ".");
       rows.push(`<b>≈ ${mins(s)}</b> · ${kilo(m.video.tokens * count())} tokens · ${o.id === "claude" ? `<b>${usd(m.usd * count())}</b>` : "de su suscripción"}`);
       if (o.id === "claude" && o.limite_usd && m.usd * count() > o.limite_usd) rows.push(`<em>Se detendrá al llegar a su límite de US$ ${n(o.limite_usd)}.</em>`);
       if (o.modelos.length > 1) rows.push(`<label class="cp-model">Modelo <select data-model="${o.id}">${o.modelos.map((x) => `<option value="${esc(x.id)}"${x === m ? " selected" : ""}>${esc(x.nombre)}</option>`).join("")}</select></label>`);
@@ -103,7 +111,7 @@
   function dialog() {
     const body = $("compBody"), o = C.opts, r = C.run;
     if (!o) return;
-    if (C.engine) o.opciones[0].motor = C.engine;
+    if (C.engine) o.opciones.find((x) => x.id === "local").motor = C.engine;
     if (C.running && r) {
       const pc = r.total ? (r.hechos + r.omitidos) / r.total * 100 : 0;
       body.innerHTML = `<p><b>${esc(r.titulo || "Analizando")}</b> · ${r.hechos} de ${r.total}${r.faltan_s !== null ? ` · faltan ${mins(r.faltan_s)}` : ""}</p>
@@ -133,7 +141,13 @@
 
   const DO = {
     async start() { store.set("craix.comp.con", C.pick); const o = C.opts.opciones.find((x) => x.id === C.pick);
-      C.run = await post("iniciar", { opcion: C.pick, modelo: C.pick === "local" ? "" : modelOf(o).id, ids: C.few ? C.opts.pendientes.slice(0, TRY) : null });
+      const ask = { opcion: C.pick, modelo: (modelOf(o) || { id: "" }).id, ids: C.few ? C.opts.pendientes.slice(0, TRY) : null };
+      try { C.run = await post("iniciar", ask); }
+      catch (e) {
+        if (!e.message.includes("CONVERSACION_ABIERTA")) throw e;
+        if (!confirm("Hay una conversación con Claude abierta en el agente. ¿Cerrarla para analizar? Queda guardada en el historial.")) { dialog(); return; }
+        C.run = await post("iniciar", { ...ask, cerrar: true });
+      }
       C.running = true; C.few = false; line(); dialog(); watch(); },
     async again() { await options(); },
     async stop() { await post("detener"); $("compBody").querySelector("[data-do=stop]").textContent = "Deteniendo…"; },

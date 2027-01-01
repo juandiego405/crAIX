@@ -102,6 +102,20 @@ gasta menos que el chat y admite modelos más sencillos. Funciona con ChatGPT, c
 las modalidades de Claude Code se usa el mismo orden por medio del MCP. Si lo pide en el chat («revise las especies de la 40 y la 45»),
 el agente inicia este mismo recorrido con esas cámaras.
 
+### La revisión no llena el chat
+
+Es el mismo chat, pero los mosaicos no pasan por su memoria: la conversación solo conserva que la revisión se hizo. Lo que la IA vio y por qué queda
+guardado en crAIX. Si usted pregunta después («¿por qué dijo puma en la 45?»), el agente lo ubica con `get_review_index` (por cámara,
+archivo, especie o propuesta) y trae solo ese detalle.
+
+* **ChatGPT, API y Ollama**: cada imagen es una consulta suelta (`chat/direct.py`).
+* **Claude Code**: los mira un subagente propio de Claude Code (`chat/revisor.py`), hasta 4 a la vez y 4 mosaicos cada uno; al chat vuelve un
+  renglón. Antes pasaban por la conversación: entre 157.000 y 468.000 tokens por mosaico en lo medido, casi todos releídos. Vale para las
+  conversaciones que se abran o retomen desde ahora. Para volver a lo de antes: `chat.revision_aparte: false`.
+
+Un mosaico que mira un revisor no se entrega a otro durante 6 minutos; si algo se interrumpe, lo que falte sigue pendiente. El gasto real se
+ve con `scripts/medir_revision.py`, que solo lee los registros del equipo. **Falta medir** si con Claude Code acierta igual que antes.
+
 ## La pantalla acompaña al agente
 
 Con **Seguir en pantalla** activo, crAIX muestra lo que el agente está mirando y el archivo o recorte de la propuesta abierta. Al aprobar,

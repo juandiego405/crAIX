@@ -120,6 +120,7 @@ chat:
   max_pasos: 60                 # consultas seguidas a la IA por mensaje
   ollama_url: http://127.0.0.1:11434
   claude_resumir_desde: 200000  # Claude Code resume la conversacion al llegar a este tamaño, en tokens (minimo 100000; 0: cuando el decida)
+  revision_aparte: true         # Claude Code: los mosaicos los miran subagentes y al chat solo vuelve un renglon; false: como antes
   voz_modelo: ""                # dictado: turbo (1,6 GB) | small (0,5 GB); vacio: turbo con tarjeta grafica, small sin ella
   ollama_contexto: 16384        # memoria de contexto del modelo local; mas alto usa mas GPU
 

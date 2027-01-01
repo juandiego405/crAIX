@@ -19,7 +19,7 @@ from pathlib import Path
 
 from ..agent.policy import AI_PREFIX, AgentError, _config_dir
 from ..agent.store import AgentStore, now
-from ..chat import consumo
+from ..chat import claude_cli, consumo, revisor
 from ..chat.providers import CLAUDE_MODELS, Cancelled, ProviderError
 from ..review.service import ReviewError
 from . import analisis as A
@@ -28,8 +28,11 @@ from . import motor as M
 log = logging.getLogger("craix.comportamiento")
 TABLE = "comportamiento"
 CLOUD = ("claude", "chatgpt")
+PLAN = "claude_plan"                 # con la suscripcion: lo hace Claude Code, abierto por crAIX, con subagentes (chat/revisor.py)
+BATCH, LEASE_S, QUIET_S = 4, 300, 400
 # Primera estimacion por video, hasta tener las cifras de este equipo: local, medida con una RTX 5060 de portatil; nube, por el tamaño de las imagenes.
-FIRST = {"local": {"s": 7.5, "tokens": 0, "entrada": 0, "salida": 0}, "nube": {"s": 3.0, "tokens": 8300, "entrada": 7800, "salida": 500}}
+FIRST = {"local": {"s": 7.5, "tokens": 0, "entrada": 0, "salida": 0}, PLAN: {"s": 6.0, "tokens": 0, "entrada": 0, "salida": 0},
+         "nube": {"s": 3.0, "tokens": 8300, "entrada": 7800, "salida": 500}}
 OPEN_S = 25
 _lock = threading.Lock()
 
@@ -91,18 +94,26 @@ class Behavior:
         self.run: dict | None = None
         self.thread: threading.Thread | None = None
         self.halt = threading.Event()
+        self.plan: dict | None = None                                     # lo que falta repartir entre los agentes de Claude Code
+        self._turn = threading.RLock()
+        self.talk = ""                                                    # la conversacion de Claude Code que abrio este analisis
         self._start = threading.Lock()
         self._past: dict[tuple[str, str], tuple[list, list]] = {}         # (carpeta, persona) -> (deshacer, rehacer); mientras crAIX siga abierto
 
     # ------------------------------------------------------------------ que hay
     def running(self) -> bool:
-        return bool(self.thread and self.thread.is_alive())
+        return bool(self.plan or self.thread and self.thread.is_alive())
 
     def busy(self) -> bool:
         return self.running() or self.files.busy()
 
     def local(self) -> bool:
         return self.running() and self.run["opcion"] == "local"
+
+    def account(self) -> dict:
+        """Claude Code con la sesion del plan iniciada. Si cobra por uso no es el plan."""
+        s = claude_cli.session()
+        return {"listo": bool(s["sesion"] and not s["por_uso"]), "plan": s["plan"]}
 
     def processing(self) -> bool:
         return self.svc.jobs.is_running() or self.svc.stage3.is_running() or self.svc.orch.busy()
@@ -147,10 +158,12 @@ class Behavior:
         limit = float(st["limite_usd"] or 0)
         return {"pendientes": todo, "analizados": len(ready) - len(todo), "sin_confirmar": waiting, "fotos": photos,
                 "opciones": [local, {"id": "claude", "listo": bool(by["claude"]["clave"]), "modelos": claude, "limite_usd": limit},
-                             {"id": "chatgpt", "listo": bool(gpt), "sesion": bool(by["chatgpt"].get("sesion")), "modelos": gpt}]}
+                             {"id": "chatgpt", "listo": bool(gpt), "sesion": bool(by["chatgpt"].get("sesion")), "modelos": gpt},
+                             {"id": PLAN, **self.account(), "video": each(PLAN, PLAN)}]}
 
     def progress(self, folder: str) -> dict:
         """Liviano: la pantalla lo consulta mientras algo corre."""
+        self._check()
         run = self.run if self.run and self.run["carpeta"] == str(self.svc.policy.folder(folder)) else None
         return {"corrida": run, "corriendo": self.running(), "motor": self.files.state()}
 
@@ -160,9 +173,10 @@ class Behavior:
                 "nombres": A.NAMES, "importantes": A.KEY}
 
     # ------------------------------------------------------------------ analizar
-    def start(self, folder: str, option: str, model: str = "", ids: list[str] | None = None) -> dict:
+    def start(self, folder: str, option: str, model: str = "", ids: list[str] | None = None, replace: bool = False) -> dict:
         folder = self.svc.policy.folder(folder)
-        if option not in ("local", *CLOUD):
+        self._check()
+        if option not in ("local", PLAN, *CLOUD):
             raise AgentError("Elija con qué analizar.")
         with self._start:
             if self.running():
@@ -173,6 +187,14 @@ class Behavior:
                 if self.processing():
                     raise AgentError("crAIX está procesando y usa la tarjeta gráfica. Inicie el análisis cuando termine.")
                 model = M.MODEL
+            elif option == PLAN:
+                self.svc.policy.require("propuesta", "Analizar con una IA en la nube")
+                if not self.account()["listo"]:
+                    raise AgentError("Primero conecte su cuenta de Claude en los ajustes del agente.")
+                term = self.svc.chat.terminal
+                if term.alive and term.session != self.talk and not replace:
+                    raise AgentError("CONVERSACION_ABIERTA: hay una conversación con Claude abierta en el agente.")
+                model = "Claude Code"
             else:
                 self.svc.policy.require("propuesta", "Analizar con una IA en la nube")
                 who = next(p for p in self.svc.chat.status(False)["proveedores"] if p["id"] == option)
@@ -195,12 +217,118 @@ class Behavior:
             self.run = {"id": uuid.uuid4().hex[:8], "carpeta": str(folder), "opcion": option, "modelo": model, "estado": "en_curso",
                         "titulo": "Abriendo el análisis" if option == "local" else "Preparando", "total": len(todo), "hechos": 0, "omitidos": 0,
                         "importantes": 0, "tokens": 0, "usd": 0.0, "faltan_s": None, "mensaje": ""}
+            if option == PLAN:
+                self._open(folder, self.run, todo)
+                return self.run
             self.thread = threading.Thread(target=self._work, args=(folder, self.run, todo), name="craix-comportamiento", daemon=True)
             self.thread.start()
         return self.run
 
     def stop(self) -> None:
         self.halt.set()
+        with self._turn:
+            if self.plan:
+                self._end("detenido", "Detenido. Lo ya analizado se conserva.")
+                term = self.svc.chat.terminal
+                if term.alive and term.session == self.talk:
+                    term.interrupt()
+
+    # ---- con el plan de Claude: Claude Code pide los videos y guarda lo que ve; crAIX reparte, comprueba y lleva la cuenta
+    def _open(self, folder: Path, run: dict, todo: list[dict]) -> None:
+        run["titulo"] = "Abriendo Claude"
+        t = time.monotonic()
+        self.plan = {"folder": folder, "run": run, "todo": list(todo), "held": {}, "began": t, "last": t, "calls": 0, "n": 0, "t": {"s": 0.0, "in": 0, "out": 0}}
+        try:
+            got = self.svc.chat.terminal.open("claude", str(folder), text=revisor.ask_behavior(len(todo), BATCH),
+                                              apart=bool(self.svc.chat.cfg.get("revision_aparte", True)))
+            if not got.get("enviado"):
+                raise AgentError("Esta instalación de Claude Code no permite empezar sola. Actualícela desde claude.com/claude-code.")
+            self.talk = got["sesion"]
+        except Exception:
+            self.plan = self.run = None
+            raise
+
+    def _end(self, state: str, message: str = "") -> None:
+        p, self.plan = self.plan, None
+        run = p["run"]
+        run.update(estado=state, mensaje=message, titulo="", faltan_s=None)
+        if state == "terminado" and run["omitidos"]:
+            run["mensaje"] = f"{run['omitidos']} video(s) no se pudieron analizar."
+        _learn(PLAN, run["hechos"], p["t"]["s"], 0, 0)
+        try:
+            AgentStore(p["folder"]).log("comportamiento", run["modelo"], **{k: run[k] for k in ("estado", "hechos", "omitidos", "mensaje")})
+        except OSError as exc:
+            log.warning(f"No se anotó el análisis en la bitácora: {exc}")
+
+    def _check(self) -> None:
+        """Claude Code no avisa si termina antes, se cierra o se queda esperando una respuesta: se nota aqui."""
+        with self._turn:
+            p = self.plan
+            if not p:
+                return
+            t, term = time.monotonic(), self.svc.chat.terminal
+            if not p["todo"] and not p["held"]:
+                self._end("terminado")
+            elif t - p["began"] > 10 and not (term.alive and term.session == self.talk):
+                self._end("detenido", "La conversación con Claude se cerró. Lo ya analizado se conserva; pulse Analizar para seguir.")
+            elif t - p["last"] > QUIET_S:
+                self._end("error", "Claude dejó de avanzar. Abra el agente para ver el motivo. Lo ya analizado se conserva.")
+            elif not p["calls"] and t - p["began"] > 75:
+                p["run"]["titulo"] = "Claude aún no empieza. Abra el agente por si pregunta algo"
+
+    def batch(self, folder: Path) -> tuple[dict, list[str]]:
+        """Los siguientes videos para un agente, reservados: dos agentes no reciben el mismo."""
+        over = {"videos": {}, "nota": "No queda nada: responda «terminado»."}
+        with self._turn:
+            p = self.plan
+            if not p or str(p["folder"]) != str(folder):
+                return over, []
+            t = time.monotonic()
+            for k in [k for k, (_, until) in p["held"].items() if until < t]:
+                p["todo"].append(p["held"].pop(k)[0])
+            p["last"], p["calls"], p["run"]["titulo"] = t, p["calls"] + 1, "Mirando los videos"
+            mine = {}
+            for f in p["todo"][:BATCH]:
+                p["n"] += 1
+                mine[f"V{p['n']}"] = f
+                p["held"][f"V{p['n']}"] = (f, t + LEASE_S)
+            del p["todo"][:BATCH]
+        told, shots = {}, []
+        for k, f in mine.items():
+            try:
+                shots.append(A.sheet(self.svc.ev, folder, f))
+                told[k] = " y ".join(x["nombre_comun"] or x["nombre_cientifico"] for x in A.species(f))
+            except (ReviewError, FileNotFoundError, ValueError) as exc:
+                with self._turn:
+                    if p["held"].pop(k, None):
+                        self._skip(p["run"], f, exc)
+        if mine and not told:
+            return self.batch(folder)
+        return ({"videos": told, "como": A.SHEET, "siga": "Las imágenes van en el mismo orden. Responda todos con save_behavior."}, shots) if told else (over, [])
+
+    def save(self, folder: Path, answers: dict, model: str = "") -> dict:
+        with self._turn:
+            p = self.plan
+            if not p or str(p["folder"]) != str(folder):
+                raise AgentError("Ese análisis ya no está en curso. Responda «terminado».")
+            lost = [k for k in answers if k not in p["held"]]
+            if lost or not answers:
+                raise AgentError(f"Esos videos no están reservados: {', '.join(lost) or 'ninguno'}. Use las claves que le dio get_behavior_videos.")
+            for k, a in answers.items():
+                odd = [c for c in a.get("si") or [] if c not in A.ASK]
+                if odd or not str(a.get("que_se_ve") or "").strip():
+                    raise AgentError(f"{k}: " + (f"claves que no existen: {', '.join(odd)}." if odd else "falta que_se_ve."))
+            t = time.monotonic()
+            each, p["last"] = (t - p["last_done"] if "last_done" in p else t - p["began"]) / len(answers), t
+            p["last_done"] = t
+            p["run"]["modelo"] = model or p["run"]["modelo"]
+            for k, a in answers.items():
+                f, _ = p["held"][k]
+                self._done(folder, p["run"], f, {**a, **{c: "si" for c in a.get("si") or []}}, p["t"], each)
+                del p["held"][k]
+            left = len(p["todo"])
+            self._check()
+        return {"guardados": len(answers), "quedan": left, "nota": "Responda «siga»." if left else "Responda «terminado»."}
 
     def _work(self, folder: Path, run: dict, todo: list[dict]) -> None:
         t = {"s": 0.0, "in": 0, "out": 0}

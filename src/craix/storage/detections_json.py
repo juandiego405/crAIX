@@ -16,6 +16,7 @@ import atexit
 import datetime as dt
 import hashlib
 import json
+import random
 import os
 import re
 import sqlite3
@@ -118,24 +119,27 @@ def _moved(raw: bytes, records: list[dict], folder: Path) -> bytes:
 
 
 # ------------------------------------------------------------------ archivo JSON
-def swap(tmp: Path, path: Path) -> None:
-    """Cambia el archivo por el nuevo. En Windows falla si alguien lo lee en ese instante (la pantalla, OneDrive, el antivirus): se reintenta."""
-    for wait in (0.01, 0.02, 0.05, 0.1, 0.2, 0.4, 0.8, 1.5):
+def _insist(fn):
+    """En Windows no se puede reemplazar un archivo que alguien lee en ese instante (la pantalla, OneDrive, el antivirus), ni leerlo mientras se
+    reemplaza. Muchos intentos cortos y desiguales: con esperas largas se puede coincidir siempre con el otro."""
+    end = time.monotonic() + 3
+    while True:
         try:
-            return tmp.replace(path)
+            return fn()
         except PermissionError:
-            time.sleep(wait)
-    tmp.replace(path)
+            if time.monotonic() > end:
+                raise
+            time.sleep(random.uniform(0.001, 0.02))
+
+
+def swap(tmp: Path, path: Path) -> None:
+    """Cambia el archivo por el nuevo."""
+    _insist(lambda: tmp.replace(path))
 
 
 def read_steady(path: Path) -> str:
-    """Lee un archivo que otro crAIX puede estar cambiando con `swap` en ese instante."""
-    for wait in (0.01, 0.02, 0.05, 0.1, 0.2, 0.4):
-        try:
-            return path.read_text(encoding="utf-8")
-        except PermissionError:
-            time.sleep(wait)
-    return path.read_text(encoding="utf-8")
+    """Lee un archivo que otro crAIX puede estar cambiando con `swap`."""
+    return _insist(lambda: path.read_text(encoding="utf-8"))
 
 
 def _read_json(path: Path) -> tuple[list[dict], bytes]:

@@ -50,7 +50,7 @@ function askConflict(c) {
   const d = $("conflictDlg");
   const when = (x) => [x.quien && `por <b>${esc(x.quien)}</b>`, x.cuando && esc(x.cuando.slice(0, 16))].filter(Boolean).join(" · ");
   $("conflictFile").textContent = c.archivo;
-  $("conflictNow").innerHTML = c.cambios.map((x) => `<li>${c.cambios.length > 1 ? `Individuo ${esc(x.individuo)}: ` : ""}<b>${esc(x.actual)}</b>${when(x) ? ` <small class="muted">${when(x)}</small>` : ""}</li>`).join("");
+  $("conflictNow").innerHTML = c.cambios.map((x) => `<li>${x.campo ? `${esc(x.campo)}: ` : x.individuo && c.cambios.length > 1 ? `Individuo ${esc(x.individuo)}: ` : ""}<b>${esc(x.actual)}</b>${when(x) ? ` <small class="muted">${when(x)}</small>` : ""}</li>`).join("");
   $("conflictMine").textContent = c.suya;
   d.returnValue = "";
   d.showModal();
@@ -1022,8 +1022,9 @@ function autoRefresh() {
 window.addEventListener("focus", autoRefresh);
 window.addEventListener("craix:conflicto", () => {
   if (currentView === "viewSpecies") window.speciesView.refresh();
-  else if (currentView === "viewSummary") window.summaryView.refresh();
-  else loadReview(true);
+  else if (currentView === "viewSummary") { window.summaryView.refresh(); window.craixComp.load(); }
+  else if (currentView === "viewReview") loadReview(true);
+  else if (window.ecoView) window.ecoView.changed();
 });
 document.addEventListener("visibilitychange", autoRefresh);
 
@@ -1518,7 +1519,7 @@ async function addAnimals(crops, second) {
   const n = parseInt($("countInput").value, 10);
   const res = await api("/api/review/add-animals", { method: "POST", body: {
     data_folder: reviewFolder(), id: item.id, action: "agregar", reviewer: $("reviewerInput").value.trim(),
-    comment: $("commentInput").value.trim(), video_second: second, crops, count: Number.isFinite(n) ? n : null } });
+    comment: $("commentInput").value.trim(), video_second: second, crops, count: Number.isFinite(n) ? n : null, seen: item.animals_version } });
   exitCropMode();
   toast(`${res.added.map((x) => `a${x}`).join(", ")} ${res.added.length === 1 ? "señalado" : "señalados"} · conteo ${res.count}. Revise y pulse Aprobar.`);
   await refreshReviewAnimals(item.id);

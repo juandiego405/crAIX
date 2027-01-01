@@ -205,15 +205,15 @@
     if (!r) return;
     const k = b.dataset.k, act = b.dataset.act, focus = (s) => { const x = $("smComp").querySelector(s); if (x) x.focus(); };
     if (k) { C.edit.past.push(C.edit.on); C.edit.ahead = []; C.edit.on = C.edit.on.includes(k) ? C.edit.on.filter((x) => x !== k) : [...C.edit.on, k]; card(); return focus(`[data-k="${k}"]`); }
-    if (act === "edit") { C.edit = { on: [...r.conductas], text: r.que_se_ve, past: [], ahead: [] }; card(); return focus("[data-k]"); }
+    if (act === "edit") { C.edit = { version: r.version, on: [...r.conductas], text: r.que_se_ve, past: [], ahead: [] }; card(); return focus("[data-k]"); }
     if (act === "ask") { C.del = true; card(); return focus('[data-act="cancel"]'); }
     if (act === "cancel") { C.edit = C.del = null; card(); return focus('[data-act="edit"]'); }
     const who = window.summaryView.reviewer(); if (!who) return;
     const id = C.file.id, where = folder(), next = window.summaryView.after(id), ed = C.edit;
     b.disabled = true;
     try {
-      const said = act === "remove" ? await post("eliminar", { id, persona: who })
-        : await post("decidir", { id, persona: who, conductas: ed ? ed.on : null, descripcion: ed ? ed.text : null });
+      const said = act === "remove" ? await post("eliminar", { id, persona: who, seen: r.version })
+        : await post("decidir", { id, persona: who, conductas: ed ? ed.on : null, descripcion: ed ? ed.text : null, seen: ed ? ed.version : r.version });
       if (where !== folder()) return;
       if (act === "remove") { delete C.videos[id]; toast("Análisis eliminado. Ctrl+Z lo recupera."); }
       else { C.videos[id] = said; toast(`${said.estado === "corregido" ? "Corrección guardada" : "Comportamiento confirmado"}. Ctrl+Z lo deshace.`); }

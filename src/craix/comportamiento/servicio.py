@@ -8,6 +8,7 @@ detiene, la proxima vez sigue con lo que falta. El procesamiento de crAIX tiene 
 from __future__ import annotations
 
 import csv
+import hashlib
 import io
 import json
 import logging
@@ -22,7 +23,7 @@ from ..agent.store import AgentStore, now
 from ..chat import claude_cli, consumo, revisor
 from ..chat.providers import CLAUDE_MODELS, Cancelled, ProviderError
 from ..review.service import ReviewError
-from ..storage.escritor import claim
+from ..storage.escritor import Stale, claim
 from . import analisis as A
 from . import motor as M
 
@@ -83,8 +84,22 @@ def _wild(f: dict) -> bool:
     return bool(A.species(f)) and not any((t.get("genero") or "").lower() == "homo" or t.get("nivel") in ("ninguno", None) for t in A.species(f))
 
 
+def _version(r: dict) -> str:
+    """Huella de lo que la pantalla muestra de un analisis."""
+    seen = [r.get(k) for k in ("conductas", "que_se_ve", "estado", "persona", "revisado")]
+    return hashlib.sha1(json.dumps(seen).encode()).hexdigest()[:12]
+
+
 def _public(r: dict) -> dict:
-    return {**{k: v for k, v in r.items() if k != "firma"}, "que_se_ve": A.shown(r)}
+    return {**{k: v for k, v in r.items() if k != "firma"}, "que_se_ve": A.shown(r), "version": _version(r)}
+
+
+def _same(r: dict, seen: str | None, vid: str, mine: str) -> None:
+    if seen is None or seen == _version(r):
+        return
+    names = ", ".join(A.NAMES[k] for k in r["conductas"] if k in A.NAMES) or "sin conductas"
+    raise Stale({"archivo": Path(vid).name, "suya": mine, "version": _version(r),
+                 "cambios": [{"actual": f"{names}. {A.shown(r)}", "quien": r.get("persona") or "", "cuando": str(r.get("revisado") or "").replace("T", " ")}]})
 
 
 class Behavior:
@@ -477,14 +492,17 @@ class Behavior:
             raise fail[0]
 
     # ------------------------------------------------------------------ la persona decide
-    def decide(self, folder: str, vid: str, person: str, behaviors: list[str] | None, text: str | None = None) -> dict:
-        """Confirma lo sugerido o lo corrige (behaviors y text: lo que la persona deja)."""
+    def decide(self, folder: str, vid: str, person: str, behaviors: list[str] | None, text: str | None = None,
+               seen: str | None = None) -> dict:
+        """Confirma lo sugerido o lo corrige (behaviors y text: lo que la persona deja). seen: la version que mostraba la pantalla."""
         folder, person = self.svc.policy.folder(folder), self._person(person)
         st = AgentStore(folder)
         with st.lock:
             r = st.table(TABLE).get(vid)
             if not r:
                 raise AgentError("Ese video todavía no tiene análisis.")
+            _same(r, seen, vid, "confirmar lo que mostraba la pantalla" if behaviors is None and text is None else
+                  (", ".join(A.NAMES[k] for k in A.NAMES if k in (behaviors or [])) or "sin conductas") + (f". {' '.join(text.split())}" if text else ""))
             said, told = r.get("sugeridas", r["conductas"]), A.shown({**r, "que_se_ve": r.get("descripcion_ia", r["que_se_ve"])})
             seen = A.shown(r) if text is None else " ".join(text.split())[:300]
             keep = [k for k in A.NAMES if k in (r["conductas"] if behaviors is None else behaviors)]
@@ -496,11 +514,13 @@ class Behavior:
         st.log("comportamiento_revisado", person, archivo=vid, estado=r["estado"], conductas=keep)
         return _public(r)
 
-    def remove(self, folder: str, vid: str, person: str) -> dict:
+    def remove(self, folder: str, vid: str, person: str, seen: str | None = None) -> dict:
         """Borra el analisis de un video, que vuelve a quedar por analizar. Lo borrado queda en la bitacora."""
         folder, person = self.svc.policy.folder(folder), self._person(person)
         st = AgentStore(folder)
         with st.lock:
+            if here := st.table(TABLE).get(vid):
+                _same(here, seen, vid, "eliminar el análisis")
             old = st.drop_row(TABLE, vid)
             if not old:
                 raise AgentError("Ese video todavía no tiene análisis.")

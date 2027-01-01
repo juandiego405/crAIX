@@ -217,6 +217,7 @@ class EcoRequest(BaseModel):
     camara: str | None = None
     descargar: bool = False
     filas: list[dict] | None = None
+    seen: dict | None = None             # lo que mostraba el formulario (ecology/cambios.py)
     crs: str = "9377"
     reemplazar: bool = True
     fecha: str | None = None
@@ -1008,11 +1009,10 @@ def create_app(settings: Settings) -> FastAPI:
         """Individuos que el modelo no detectó: la persona los señala con un recuadro (a2, a3...)."""
         folder = _folder(req.data_folder)
         try:
-            res = review.add_animals(folder, req.id, req.reviewer, req.crops or [], req.video_second, req.count)
+            return review.add_animals(folder, req.id, req.reviewer, req.crops or [], req.video_second, req.count, req.seen,
+                                      species_review.trace_added(folder, req.reviewer, req.comment))
         except ReviewError as exc:
             raise HTTPException(400, str(exc))
-        species_review.trace_added(folder, res, req.reviewer, req.comment)
-        return res
 
     @app.post("/api/species/remove-animal")
     def species_remove_animal(req: RemoveAnimal):
@@ -1111,7 +1111,7 @@ def create_app(settings: Settings) -> FastAPI:
     def _eco(fn):
         try:
             return fn()
-        except HTTPException:
+        except (HTTPException, StoreError):
             raise
         except (ValueError, KeyError, FileNotFoundError) as exc:
             raise HTTPException(400, str(exc))
@@ -1146,15 +1146,15 @@ def create_app(settings: Settings) -> FastAPI:
 
     @app.post("/api/eco/entity")
     def eco_entity(req: EcoRequest):
-        return _eco(lambda: eco.save_entity(_folder(req.data_folder), req.tipo or "", req.valores or {}, req.autor))
+        return _eco(lambda: eco.save_entity(_folder(req.data_folder), req.tipo or "", req.valores or {}, req.autor, req.seen))
 
     @app.post("/api/eco/entity/delete")
     def eco_entity_delete(req: EcoRequest):
-        return _eco(lambda: eco.delete_entity(_folder(req.data_folder), req.tipo or "", req.id or "", req.autor) or {"ok": True})
+        return _eco(lambda: eco.delete_entity(_folder(req.data_folder), req.tipo or "", req.id or "", req.autor, req.seen) or {"ok": True})
 
     @app.post("/api/eco/policy")
     def eco_policy(req: EcoRequest):
-        return _eco(lambda: eco.save_policy(_folder(req.data_folder), req.nombre or "", req.valores or {}, req.autor))
+        return _eco(lambda: eco.save_policy(_folder(req.data_folder), req.nombre or "", req.valores or {}, req.autor, req.seen))
 
     @app.post("/api/eco/restore")
     def eco_restore(req: EcoRequest):
@@ -1162,11 +1162,11 @@ def create_app(settings: Settings) -> FastAPI:
 
     @app.post("/api/eco/georef")
     def eco_georef(req: EcoRequest):
-        return _eco(lambda: eco.add_georef(_folder(req.data_folder), req.estacion_id or "", req.valores or {}, req.autor))
+        return _eco(lambda: eco.add_georef(_folder(req.data_folder), req.estacion_id or "", req.valores or {}, req.autor, req.seen))
 
     @app.post("/api/eco/georef/resolve")
     def eco_georef_resolve(req: EcoRequest):
-        return _eco(lambda: eco.resolve_georef(_folder(req.data_folder), req.id or "", req.accion or "", req.autor))
+        return _eco(lambda: eco.resolve_georef(_folder(req.data_folder), req.id or "", req.accion or "", req.autor, req.seen))
 
     @app.post("/api/eco/georef/import")
     def eco_georef_import(req: EcoRequest):

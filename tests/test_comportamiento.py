@@ -137,6 +137,20 @@ def test_undo_and_redo_of_a_persons_decisions(ready):
     assert "cambió después" in web(ready, "deshacer", ok=False, persona="Ana") and now()["conductas"] == ["vuela"]
 
 
+def test_an_outdated_tab_does_not_replace_a_behavior(ready):
+    confirm(ready)
+    web(ready, "iniciar", opcion="local")
+    finish(ready)
+    vid = ready.fid("uno_de_dos.mp4")
+    first = web(ready, "resultados")["videos"][vid]
+    web(ready, "decidir", id=vid, persona="Ana", conductas=["vuela"], seen=first["version"])
+    for path in ("decidir", "eliminar"):
+        r = ready.http.post(f"/api/comportamiento/{path}", json={"carpeta": str(ready.data), "id": vid, "persona": "Luis", "conductas": [], "seen": first["version"]})
+        assert r.status_code == 409 and r.json()["conflicto"]["cambios"][0]["quien"] == "Ana"
+        assert web(ready, "resultados")["videos"][vid]["conductas"] == ["vuela"]
+    web(ready, "decidir", id=vid, persona="Luis", conductas=[], seen=r.json()["conflicto"]["version"])
+
+
 def test_a_changed_species_asks_for_a_new_analysis(ready):
     confirm(ready)
     web(ready, "iniciar", opcion="local")

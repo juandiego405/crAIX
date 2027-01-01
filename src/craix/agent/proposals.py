@@ -757,8 +757,8 @@ class Proposals:
             self._mark_origin(folder, folder / res["id"], None, p)
             return {"archivo": res["id"], "movido": True}
         rec = self.ev.record(folder, path)
-        res = self.review.add_animals(folder, p["archivo"], reviewer, crops, p["segundo"], count)
-        self.species.trace_added(folder, res, reviewer, note)
+        res = self.review.add_animals(folder, p["archivo"], reviewer, crops, p["segundo"], count,
+                                      trace=self.species.trace_added(folder, reviewer, note))
         self._mark_origin(folder, path, res["added"], p)
         return {"archivo": p["archivo"], "agregados": res["added"], "conteo": res["count"],
                 "conteo_antes": rec.get("conteo")}
@@ -770,7 +770,8 @@ class Proposals:
     def _do_recorte(self, folder, p, reviewer, note):
         path = self.ev.path(folder, p["archivo"])
         conteo = copy.deepcopy((self.ev.record(folder, path) or {}).get("conteo") or {})
-        res = self.review.add_animals(folder, p["archivo"], reviewer, self._crops_payload(folder, p), p["segundo"])
+        res = self.review.add_animals(folder, p["archivo"], reviewer, self._crops_payload(folder, p), p["segundo"],
+                                      trace=self.species.trace_added(folder, reviewer, note))
         new = res["added"][0]
         try:
             self.species.remove_animal(folder, p["datos"]["recorte"], reviewer, note)
@@ -778,7 +779,6 @@ class Proposals:
             self.species.remove_animal(folder, self._crop_id(folder, path, new), reviewer, f"{note} (revertido)")
             self._set_conteo(folder, path, conteo)
             raise
-        self.species.trace_added(folder, res, reviewer, note)
         self._set_conteo(folder, path, conteo)   # cambiar un recorte no cambia cuantos animales hay
         self._mark_origin(folder, path, [new], p)
         return {"archivo": p["archivo"], "agregados": [new], "quitado": p["datos"]["animal"], "conteo_antes": conteo}

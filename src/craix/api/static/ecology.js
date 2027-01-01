@@ -21,6 +21,7 @@
   const author = () => ($("reviewerInput") && $("reviewerInput").value.trim()) || "";
   const body = () => $("ecoBody");
   const post = (path, extra = {}) => api(path, { method: "POST", body: { data_folder: folder(), autor: author(), ...extra } });
+  const pointSeen = (c) => ({ punto: c.lat !== null ? [c.lat, c.lon] : [] });          // lo que se mostraba: si otra persona ya lo cambió, crAIX pregunta
   const RANK = { species: "especie", subspecies: "subespecie", genus: "género", family: "familia", order: "orden", class: "clase", kingdom: "reino", "sin rango": "sin rango" };
   const MONTHS = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
   const fdate = (iso, time = false) => { if (!iso) return "—"; const d = String(iso); const [y, m, dd] = d.slice(0, 10).split("-"); return `${Number(dd)} ${MONTHS[Number(m) - 1]} ${y}${time && d.length > 11 ? ` · ${d.slice(11, 16)}` : ""}`; };
@@ -586,7 +587,7 @@
       ["lat", "lon", "x", "y", "epsg", "zona", "hemisferio", "datum"].forEach((k) => { if (f[k].value) vals[k] = f[k].value; });
       if (f.incertidumbre_m.value) vals.incertidumbre_m = Number(f.incertidumbre_m.value);
       try {
-        const r = c.estacion_id ? await post("/api/eco/georef", { estacion_id: c.estacion_id, valores: { ...vals, reemplazar: true } })
+        const r = c.estacion_id ? await post("/api/eco/georef", { estacion_id: c.estacion_id, valores: { ...vals, reemplazar: true }, seen: pointSeen(c) })
           : await post("/api/eco/place", { id: c.equipo_id, nombre: f.nombre.value, valores: vals });
         if (r.avisos && r.avisos.length) toast(r.avisos.join(" "), true); else toast("Ubicación guardada.");
         E.placing = null; if (E.tempMk) { E.tempMk.remove(); E.tempMk = null; }
@@ -997,11 +998,11 @@
       catch (e) { toast(e.message, true); ev.target.disabled = false; }
     };
     if ($("sibAgain")) $("sibAgain").onclick = () => { S.result = null; reportes(); };
-    const cf = $("sibCampForm");
+    const cf = $("sibCampForm"), shown = E.a && E.a.proyecto;
     if (cf) bindPickHints(cf);
     if (cf) cf.onsubmit = async (ev) => {
       ev.preventDefault();
-      try { await post("/api/eco/entity", { tipo: "proyecto", valores: readCampForm(cf, SIB_NEED.map(([k, l, t]) => [k, l, "", t || "text"])) }); toast("Datos de la campaña guardados."); S.preview = null; E.a = null; load(); }
+      try { await post("/api/eco/entity", { tipo: "proyecto", seen: shown, valores: readCampForm(cf, SIB_NEED.map(([k, l, t]) => [k, l, "", t || "text"])) }); toast("Datos de la campaña guardados."); S.preview = null; E.a = null; load(); }
       catch (e) { $("sibCampFormErr").textContent = e.message; $("sibCampFormErr").hidden = false; }
     };
     if ($("sibPrev")) $("sibPrev").onclick = () => {
@@ -1329,10 +1330,11 @@
   function bindCampForm() {
     const f = $("ecoCampForm"); if (!f) return;
     bindPickHints(f);
+    const shown = E.proj ? E.proj.proyecto : null;
     f.onsubmit = async (ev) => {
       ev.preventDefault();
       try {
-        await post("/api/eco/entity", { tipo: "proyecto", valores: readCampForm(f, CAMP_FIELDS) });
+        await post("/api/eco/entity", { tipo: "proyecto", seen: shown, valores: readCampForm(f, CAMP_FIELDS) });
         toast("Datos de la campaña guardados. La versión anterior quedó respaldada.");
         if (window.craixCampaign) window.craixCampaign.reload();
         E.a = null; E.proj = null; load();
@@ -1458,13 +1460,13 @@
         else vals[k] = el.value === "" ? (["equipo", "estacion", "campana", "despliegue", "tz"].includes(type) ? null : "") : el.value;
       });
       if (Number.isNaN(vals.offset_reloj_s)) { $("ecoEditErr").textContent = "Escriba el desfase como +H:MM o -H:MM (por ejemplo +1:30)."; $("ecoEditErr").hidden = false; return; }
-      try { await post("/api/eco/entity", { tipo: kind, valores: vals }); $("ecoEditDlg").close(); toast("Guardado. La versión anterior quedó respaldada."); E.a = null; E.proj = null; await load(); }
+      try { await post("/api/eco/entity", { tipo: kind, valores: vals, seen: id || kind === "proyecto" ? cur0 : null }); $("ecoEditDlg").close(); toast("Guardado. La versión anterior quedó respaldada."); E.a = null; E.proj = null; await load(); }
       catch (e) { $("ecoEditErr").textContent = e.message; $("ecoEditErr").hidden = false; }
     };
     const del = $("ecoDel");
     if (del) del.onclick = async () => {
       if (!confirm("¿Eliminar este registro? La versión anterior queda respaldada.")) return;
-      try { await post("/api/eco/entity/delete", { tipo: kind, id }); $("ecoEditDlg").close(); E.a = null; E.proj = null; await load(); }
+      try { await post("/api/eco/entity/delete", { tipo: kind, id, seen: cur0 }); $("ecoEditDlg").close(); E.a = null; E.proj = null; await load(); }
       catch (e) { $("ecoEditErr").textContent = e.message; $("ecoEditErr").hidden = false; }
     };
     // desfase calculado con una foto de referencia: hora real − hora de la cámara
@@ -1532,7 +1534,7 @@
       <div class="eco-row end wide">${btn("Cancelar", "data-close")}<button type="submit" class="eb primary">Guardar criterio</button></div>`;
     $("ecoEditForm").onsubmit = async (ev) => {
       ev.preventDefault(); const f = ev.target.elements;
-      try { await post("/api/eco/policy", { nombre: "episodio", valores: { umbral_min: Number(f.umbral_min.value), modo: f.modo.value, integrar_pareadas: f.integrar_pareadas.checked } }); $("ecoEditDlg").close(); toast("Criterio guardado como nueva versión."); E.a = null; load(); }
+      try { await post("/api/eco/policy", { nombre: "episodio", seen: pol, valores: { umbral_min: Number(f.umbral_min.value), modo: f.modo.value, integrar_pareadas: f.integrar_pareadas.checked } }); $("ecoEditDlg").close(); toast("Criterio guardado como nueva versión."); E.a = null; load(); }
       catch (e) { toast(e.message, true); }
     };
     $("ecoEditDlg").showModal();
@@ -1814,7 +1816,8 @@
       return f;
     });
     try {
-      const res = await post("/api/eco/locations/save", { filas, crs: L0.crs, reemplazar: $("ecoLocRepl") ? $("ecoLocRepl").checked : true });
+      const res = await post("/api/eco/locations/save", { filas, crs: L0.crs, reemplazar: $("ecoLocRepl") ? $("ecoLocRepl").checked : true,
+        seen: Object.fromEntries(todo.map((r) => [r.camara, { sitio: r.orig.sitio, instalacion: r.orig.instalacion, retiro: r.orig.retiro, incertidumbre_m: r.orig.incertidumbre_m, punto: r.cur || [] }])) });
       res.filas.forEach((x, j) => { const r = todo[j]; if (x.ok) { r.saved = true; r.err = null; } else r.err = x.error; });
       L0.rows.forEach((r, i) => { const c = $(`ecoLocRes${i}`); if (c) c.innerHTML = locResHTML(r); const tr = $("ecoLocBody").querySelector(`tr[data-r="${i}"]`); if (tr) tr.classList.toggle("bad", !!r.err); });
       const bad = res.filas.filter((x) => !x.ok).length;
@@ -1859,7 +1862,7 @@
       const g = [a, b][+x.dataset.mvone], nm = names()[+x.dataset.mvone] || c.camara;
       const vals = { lat: String(g.lat), lon: String(g.lon), fuente: "gps_archivos", incertidumbre_m: Math.max(10, g.dispersion_m), evidencia: ev(g) };
       try {
-        if (c.estacion_id) await post("/api/eco/georef", { estacion_id: c.estacion_id, valores: { ...vals, reemplazar: true } });
+        if (c.estacion_id) await post("/api/eco/georef", { estacion_id: c.estacion_id, valores: { ...vals, reemplazar: true }, seen: pointSeen(c) });
         else await post("/api/eco/place", { id: eqId, nombre: nm, valores: vals });
         toast("Ubicación guardada."); $("ecoRecDlg").close(); E.a = null; load();
       } catch (err) { toast(err.message, true); }
@@ -1906,7 +1909,7 @@
     const f = $("ecoOwnForm");
     const v = remove ? null : Object.fromEntries(["nombre", "tipo", "url", "capas", "atribucion", "licencia", "fecha_imagen", "max_zoom"].map((k) => [k, f.elements[k].value.trim()]));
     try {
-      await post("/api/eco/entity", { tipo: "proyecto", valores: { capa_propia: v } });
+      await post("/api/eco/entity", { tipo: "proyecto", valores: { capa_propia: v }, seen: E.proj ? { capa_propia: E.proj.proyecto.capa_propia ?? null } : null });
       toast(remove ? "Capa propia quitada." : "Capa propia guardada.");
       if (!remove) { E.base = "propia"; LS.set("craix.eco.base", "propia"); } else if (E.base === "propia") E.base = "satelital";
       $("ecoRecDlg").close(); E.proj = null; E.a = null; load();
@@ -1954,7 +1957,7 @@
         if (p.incertidumbre_m) vals.incertidumbre_m = Number(p.incertidumbre_m);
         try {
           const g = sid.startsWith("new:") ? await post("/api/eco/place", { id: sid.slice(4), nombre: p.estacion_nueva, valores: vals })
-            : await post("/api/eco/georef", { estacion_id: sid, valores: vals });
+            : await post("/api/eco/georef", { estacion_id: sid, valores: vals, ...(replace && sid === p.estacion_id ? { seen: { punto: p.punto } } : {}) });
           row.done = true;
           if (g.estado === "conflicto") { res.conflicto++; cell.innerHTML = chip("Guardada en conflicto", "warn"); }
           else { res.ok++; cell.innerHTML = chip("Guardada", "ok", "check"); }
@@ -2182,7 +2185,7 @@
     if (d.cancelplace) { E.placing = null; if (E.tempMk) { E.tempMk.remove(); E.tempMk = null; } return renderCamDetail(); }
     if (d.deps) return deploymentsDialog(false, d.deps);
     if (d.locsum !== undefined && d.locsum) return openLocation(d.locsum, d.dep);
-    if (d.geo) { try { await post("/api/eco/georef/resolve", { id: d.geo, accion: d.act }); E.a = null; load(); } catch (err) { toast(err.message, true); } return; }
+    if (d.geo) { try { await post("/api/eco/georef/resolve", { id: d.geo, accion: d.act, seen: pointSeen((((E.mapData || {}).camaras || []).find((c) => c.conflictos.some((g) => g.id === d.geo))) || { lat: null }) }); E.a = null; load(); } catch (err) { toast(err.message, true); } return; }
     if (d.restore) { if (confirm("¿Restaurar esta versión de la configuración? La actual queda respaldada.")) { try { await post("/api/eco/restore", { nombre: d.restore }); E.a = null; E.proj = null; load(); } catch (err) { toast(err.message, true); } } return; }
     if (d.tab) { E.listTab = d.tab; return renderCamList(); }
     if (d.sp) { E.spSel = d.sp; return especies(); }
@@ -2206,5 +2209,5 @@
   $("ecoRecDlg").addEventListener("click", onAction);
   $("viewEco").addEventListener("keydown", (e) => { if ((e.key === "Enter" || e.key === " ") && e.target.matches("tr[data-sp], tr[data-camp], tr[data-detsel], rect[data-ids]")) { e.preventDefault(); onAction(e); } });
 
-  window.ecoView = { go(v, sub) { if (sub) E.sub[v] = sub; E.v = v; if (E.a || v === "campanas") render(); else load(); }, open() { E.a = null; E.proj = null; load(); }, refresh() { load(); } };
+  window.ecoView = { go(v, sub) { if (sub) E.sub[v] = sub; E.v = v; if (E.a || v === "campanas") render(); else load(); }, open() { E.a = null; E.proj = null; load(); }, changed() { E.a = null; E.proj = null; E.mapData = null; const d = document.querySelector("dialog[open]"); if (d) d.addEventListener("close", () => load(), { once: true }); else load(); }, refresh() { load(); } };
 })();

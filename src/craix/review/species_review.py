@@ -341,7 +341,6 @@ class SpeciesReview:
 
         with operation(self._json(data_folder)) as op:
             op.update(fn, crops=[Path(data_folder) / crop_id])
-            self._trace(data_folder, info["row"])
         return {"id": crop_id, "status": info.get("decision", "pendiente")}
 
     @one_at_a_time
@@ -456,21 +455,19 @@ class SpeciesReview:
 
         with operation(self._json(data_folder)) as op:
             op.update(fn)
-            self._trace(data_folder, info["row"])
         return {"removed": info["row"]["animal"], "left": info["left"]}
 
     @staticmethod
     def _whole_row(row: dict) -> dict:
         return {c: row.get(c, "") for c in TRACE_COLUMNS}
 
-    def trace_added(self, data_folder: Path, added: dict, reviewer: str, comment: str = "") -> None:
-        """Trazabilidad de los individuos que agrego ReviewService.add_animals (misma que quitar / restaurar)."""
+    def trace_added(self, data_folder: Path, reviewer: str, comment: str = ""):
+        """Para ReviewService.add_animals(trace=...): los individuos agregados se anotan aqui, como quitar y restaurar."""
         stamp = dt.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-        for aid, roi in zip(added["added"], added["rois"]):
-            self._trace(data_folder, {"fecha_hora": stamp, "revisor": reviewer.strip(), "camara": added["camera"],
-                                      "video": added["name"], "animal": aid, "recorte": roi,
-                                      "decision": "individuo_agregado", "origen": "revision_humana",
-                                      "comentario": (comment or "individuo no detectado por el modelo").strip()})
+        return lambda op, added: op.note(self.trace_file(data_folder), *(self._whole_row({
+            "fecha_hora": stamp, "revisor": reviewer.strip(), "camara": added["camera"], "video": added["name"], "animal": aid, "recorte": roi,
+            "decision": "individuo_agregado", "origen": "revision_humana",
+            "comentario": (comment or "individuo no detectado por el modelo").strip()}) for aid, roi in zip(added["added"], added["rois"])))
 
     @one_at_a_time
     def restore_animal(self, data_folder: Path, video_id: str, animal_id: int, reviewer: str) -> dict:
@@ -516,7 +513,6 @@ class SpeciesReview:
 
         with operation(self._json(data_folder)) as op:
             op.update(fn)
-            self._trace(data_folder, info["row"])
         return {"restored": info["row"]["animal"]}
 
     @one_at_a_time
@@ -579,7 +575,6 @@ class SpeciesReview:
         crops = [Path(data_folder) / i for i, _ in want.values()]
         with operation(self._json(data_folder)) as op:
             op.update(fn, crops=crops if len(crops) <= 20 else ())
-            self._trace(data_folder, *rows)
         return done
 
     @one_at_a_time
@@ -612,7 +607,6 @@ class SpeciesReview:
         if want:
             with operation(self._json(data_folder)) as op:
                 op.update(fn)
-                self._trace(data_folder, *rows)
 
     def _row(self, rec: dict, a: dict, model: dict, chosen: str | None, decision: str, reviewer: str, stamp: str, origin: str, comment: str) -> dict:
         tax = self.engine.taxonomy()
@@ -631,18 +625,6 @@ class SpeciesReview:
 
     def trace_file(self, data_folder: Path) -> Path:
         return Path(data_folder) / self.cfg.get("review_log", "revision_especies.csv")
-
-    def _trace(self, data_folder: Path, *rows: dict) -> None:
-        if not rows:
-            return
-        path = self.trace_file(data_folder)
-        with _lock:
-            new = not path.exists()
-            with open(path, "a", newline="", encoding="utf-8-sig") as fh:
-                w = csv.DictWriter(fh, fieldnames=TRACE_COLUMNS, delimiter=";")
-                if new:
-                    w.writeheader()
-                w.writerows(rows)
 
     def usage(self, data_folder: Path, uuid: str) -> int:
         """Cuantos recortes de la carpeta tienen esa especie como verificacion final."""

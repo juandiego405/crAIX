@@ -16,6 +16,8 @@ from pathlib import Path
 from .. import __version__
 from ..logging_setup import get_logger
 from . import dataset as D
+from . import cambios as K
+from ..storage.escritor import Stale
 from . import effort as E
 from . import episodes as P
 from . import export as X
@@ -332,7 +334,8 @@ class EcologyService:
         return resolve("config")
 
     @_whole
-    def save_entity(self, folder: Path, kind: str, values: dict, author: str) -> dict:
+    def save_entity(self, folder: Path, kind: str, values: dict, author: str, seen: dict | None = None) -> dict:
+        """seen: los datos que mostraba el formulario (ver cambios.py)."""
         data = store.load(folder)
         if kind == "proyecto":
             # mismo valor del catalogo del equipo aunque se escriba con otras mayusculas, tildes o espacios
@@ -343,11 +346,29 @@ class EcologyService:
                     values[k] = C.canonical(cd, lst, values[k])
             if values.get("responsables_campo"):
                 values["responsables_campo"] = [C.canonical(cd, "responsables", x) for x in values["responsables_campo"]]
+        if seen is not None and (kind == "proyecto" or values.get("id")):
+            cur = data["proyecto"] if kind == "proyecto" else self._existing(data, kind, values["id"])
+            values = {**K.settle(data, cur, {k: v for k, v in values.items() if k != "id"}, seen, self._name(data, kind, cur),
+                                 K.last_change(data, "proyecto: " if kind == "proyecto" else cur["id"])), **({"id": cur["id"]} if kind != "proyecto" else {})}
         item = store.upsert(data, kind, values)
         data = store.save(folder, data, f"{kind}: {item.get('id', 'proyecto')} actualizado", author)
         if kind == "proyecto":
             C.remember(self.config_dir(), data)
         return item
+
+    @staticmethod
+    def _existing(data: dict, kind: str, item_id: str) -> dict:
+        item = next((x for x in data.get(kind) or [] if x["id"] == item_id), None) if kind in store.EDITABLE else None
+        if item is None:
+            raise ValueError("Ese registro ya no existe: otra ventana lo eliminó. Actualice la página.")
+        return item
+
+    @staticmethod
+    def _name(data: dict, kind: str, item: dict) -> str:
+        if kind == "proyecto":
+            return "los datos de la campaña"
+        dep = next((d for d in data["despliegues"] if d["id"] == item.get("despliegue_id")), item) if kind == "fallas" else item
+        return item.get("nombre") or next((e.get("nombre") for e in data["equipos"] if e["id"] == dep.get("equipo_id")), None) or item["id"]
 
     def catalogs(self, folder: Path | None = None) -> dict:
         if folder and Path(folder).is_dir():
@@ -358,18 +379,21 @@ class EcologyService:
         return C.all_catalogs(self.config_dir())
 
     @_whole
-    def delete_entity(self, folder: Path, kind: str, item_id: str, author: str) -> None:
+    def delete_entity(self, folder: Path, kind: str, item_id: str, author: str, seen: dict | None = None) -> None:
         data = store.load(folder)
+        if seen is not None:
+            cur = self._existing(data, kind, item_id)
+            K.untouched(data, cur, store.EDITABLE[kind], seen, self._name(data, kind, cur), "eliminarlo", K.last_change(data, item_id))
         store.delete(data, kind, item_id)
         store.save(folder, data, f"{kind}: {item_id} eliminado", author)
 
     @_whole
-    def save_policy(self, folder: Path, name: str, values: dict, author: str) -> dict:
+    def save_policy(self, folder: Path, name: str, values: dict, author: str, seen: dict | None = None) -> dict:
         data = store.load(folder)
         pol = data["politicas"].get(name)
         if pol is None:
             raise ValueError("Política desconocida.")
-        old = dict(pol)
+        old, values = dict(pol), K.settle(data, pol, values, seen, "el criterio de análisis", K.last_change(data, f"Política {name} "))
         pol.update({k: v for k, v in values.items() if k in pol and k != "version"})
         if pol != old:
             pol["version"] = int(old.get("version", 1)) + 1
@@ -378,11 +402,16 @@ class EcologyService:
 
     # ----------------------------------------------------------------------------------- georreferencias
     @_whole
-    def add_georef(self, folder: Path, station_id: str, payload: dict, author: str) -> dict:
+    def add_georef(self, folder: Path, station_id: str, payload: dict, author: str, seen: dict | None = None) -> dict:
         data = store.load(folder)
+        K.check_point(data, station_id, seen, self._mine(payload))
         rec = self._georef(data, station_id, payload, author)
         store.save(folder, data, f"Georreferencia {rec['id']} ({rec['estado']}) para {station_id}", author)
         return rec
+
+    @staticmethod
+    def _mine(p: dict) -> str:
+        return str(p.get("par") or ", ".join(str(p[k]) for k in (("x", "y") if p.get("x") not in (None, "") else ("lat", "lon")) if p.get(k)) or "otra ubicación")
 
     def _georef(self, data: dict, station_id: str, payload: dict, author: str) -> dict:
         """Agrega una coordenada a la ficha en memoria (sin guardar). Ver add_georef."""
@@ -730,11 +759,13 @@ class EcologyService:
 
     @_whole
     def save_locations(self, folder: Path, rows: list[dict], crs: str = "9377", replace: bool = True,
-                       author: str = "") -> dict:
+                       author: str = "", seen: dict | None = None) -> dict:
         """Guarda de una vez lo que se completó en la tabla: sitio, coordenada, instalación y retiro de cada
-        cámara (en su despliegue vigente). Cada fila se valida por separado; una fila con error no se guarda."""
+        cámara (en su despliegue vigente). Cada fila se valida por separado; una fila con error no se guarda.
+        seen: {cámara: lo que mostraba su fila}; si otra persona cambió un dato que aquí también cambia, no se guarda nada."""
         folder = Path(folder)
         data = store.load(folder)
+        self._rows_unchanged(data, rows, seen)
         store.ensure_equipment(folder, data)
         eqs = {(e.get("carpeta") or "").lower(): e for e in data["equipos"]}
         eqs.update({(e.get("nombre") or "").lower(): e for e in data["equipos"] if e.get("nombre")})
@@ -805,6 +836,38 @@ class EcologyService:
             store.save(folder, data, f"Ubicaciones completadas en tabla: {n_ok} cámara(s)", author)
         return {"filas": results, "guardadas": n_ok}
 
+    def _rows_unchanged(self, data: dict, rows: list[dict], seen: dict | None) -> None:
+        if not seen:
+            return
+        now = {c["camara"]: c for c in self._camera_rows(data, [])}
+        changes, mine, version = [], [], {k: dict(v) for k, v in seen.items()}
+        for r in rows:
+            cam = str(r.get("camara") or "")
+            c, was = now.get(cam), seen.get(cam)
+            if c is None or was is None:
+                continue
+            last = (c["periodos"] or [{}])[-1]
+            cur = {"sitio": c["localidad"], "instalacion": last.get("instalacion"), "retiro": last.get("retiro"), "incertidumbre_m": c["incertidumbre_m"]}
+            for k, v in cur.items():
+                if r.get(k) in (None, "") or k not in was:
+                    continue
+                if k == "incertidumbre_m":               # en la pantalla es texto con coma
+                    a, b, m = (str("" if x is None else x).replace(",", ".").removesuffix(".0") for x in (was[k], v, r[k]))
+                else:
+                    a, b, m = (K._plain((x or "")[:16] if k != "sitio" else x) for x in (was[k], v, r[k]))
+                if a != b and m != b:
+                    who = K.last_change(data, c["estacion_id"] if k == "sitio" and c["estacion_id"] else c["despliegue_id"] or cam)
+                    changes.append({"campo": f"{cam} · {'Sitio' if k == 'sitio' else K.LABELS[k]}", "actual": str(v or "vacío"), "quien": who[0], "cuando": who[1]})
+                    mine.append(f"{cam}: {r[k]}")
+                    version[cam][k] = v
+            g = K.point_of(data, c["estacion_id"])
+            if "punto" in was and any(r.get(k) for k in ("este", "norte", "lat", "lon")) and not K.same_point(g, was["punto"]):
+                changes.append(K.point_change(g, f"{cam} · Ubicación"))
+                mine.append(f"{cam}: " + ", ".join(str(r[k]) for k in ("este", "norte", "lat", "lon") if r.get(k)))
+                version[cam]["punto"] = K.pair(g)
+        if changes:
+            raise Stale({"archivo": "las ubicaciones", "cambios": changes, "suya": " · ".join(mine), "version": version})
+
     @_whole
     def confirm_move(self, folder: Path, equipment_id: str, move_date: str, sites: list[dict], author: str) -> dict:
         """Una persona confirma un traslado: el despliegue actual termina en la fecha del traslado y empieza otro en
@@ -846,12 +909,16 @@ class EcologyService:
         return {"anterior": a["id"], "nuevo": b["id"]}
 
     @_whole
-    def resolve_georef(self, folder: Path, geo_id: str, action: str, author: str) -> dict:
+    def resolve_georef(self, folder: Path, geo_id: str, action: str, author: str, seen: dict | None = None) -> dict:
         """Una persona confirma, descarta o cierra la vigencia de una georreferencia (nada se sobrescribe solo)."""
         data = store.load(folder)
         g = next((x for x in data["georreferencias"] if x["id"] == geo_id), None)
         if not g:
             raise ValueError("Georreferencia desconocida.")
+        if seen is not None:
+            if g.get("estado") not in ("conflicto", "sugerida"):
+                raise ValueError("Otra ventana ya resolvió esta coordenada. Actualice la página.")
+            K.check_point(data, g["estacion_id"], seen, f"{'usar' if action == 'confirmar' else 'descartar'} {g['lat']:.5f}, {g['lon']:.5f}")
         if action == "confirmar":
             for other in data["georreferencias"]:
                 if other["estacion_id"] == g["estacion_id"] and other["id"] != g["id"] and \
@@ -886,7 +953,7 @@ class EcologyService:
             cam = (p.get("camara") or "").strip().lower()
             st_id = by_name.get(nm) or by_cam.get(cam) or by_cam.get(nm)
             eq = equipos.get(cam) or equipos.get(nm)
-            item = {**p, **r, "estacion_id": st_id}
+            item = {**p, **r, "estacion_id": st_id, "punto": K.pair(K.point_of(data, st_id))}
             if st_id:                          # coordenada que ya tiene la estacion, para mostrar el cambio
                 cur = [g for g in data["georreferencias"] if g["estacion_id"] == st_id and not g.get("vigente_hasta")
                        and g.get("estado") in ("confirmada", "conflicto", "sugerida")]

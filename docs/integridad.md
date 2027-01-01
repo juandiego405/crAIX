@@ -12,7 +12,8 @@ Qué garantiza crAIX cuando dos procesos, dos pestañas o la persona y el agente
 |---|---|---|
 | Registros (`_craix_datos.db`) | `update`: leer, cambiar y guardar en una transacción `BEGIN IMMEDIATE` | Espera su turno hasta 10 s; después, `Busy` y no cambia nada |
 | Decisión larga sobre los registros | `versioned()` y `save(..., expected=versión)` | `Conflict`, no cambia nada. Para procesos; las pantallas usan la versión por registro |
-| Decisión tomada en una pantalla (especie, aprobar, mover, sacar, quitar individuo) | La pantalla envía la versión que mostraba (`seen`) | `Stale` (409): crAIX muestra lo que hay y lo que eligió la persona, y ella decide |
+| Decisión tomada en una pantalla (especie, aprobar, mover, sacar, agregar o quitar individuo, comportamiento) | La pantalla envía la versión que mostraba (`seen`) | `Stale` (409): crAIX muestra lo que hay y lo que eligió la persona, y ella decide |
+| Formularios de Analítica (campaña, subperiodos, sitios, cámaras, instalaciones, fallas, criterio, ubicaciones) | La pantalla envía lo que mostraba y se compara dato por dato (`ecology/cambios.py`) | `Stale` (409). Solo si dos personas cambiaron el mismo dato; lo que el formulario no tocó se conserva |
 | Ficha de Analítica (`proyecto.json`) | Número `revision` que sube en cada guardado | `Conflict` |
 | Revisión humana (CSV, recortes y registro) | `one_at_a_time`: una decisión termina antes de la siguiente | La segunda se comprueba sobre lo que dejó la primera |
 | Datos del agente, tiempos, taxonomía | Un solo crAIX por campaña en cada equipo (`storage/escritor.py`) | `InUse` antes de editar; mirar siempre se puede |
@@ -25,7 +26,7 @@ Todos estos errores son `StoreError`. La pantalla recibe el texto; el código HT
 - El cambio (`fn`) se ejecuta **una sola vez**. Si la base se daña después de ejecutarlo no se repite: pudo mover un recorte.
 - Los avisos (`on_save`) y la copia en JSON salen después de confirmar.
 - Mover un recorte es un cambio de nombre en el mismo disco y va dentro de la transacción. Si no se guarda, vuelve a su sitio y se borra lo recién creado.
-- **Diario de decisiones** (`storage/operaciones.py`, `_craix_operacion.jsonl`): cada decisión de la persona o del agente anota en disco lo que va a mover y la línea de trazabilidad *antes* de hacerlo. El registro se guarda con el número de la operación en la misma transacción. Tras un corte, al abrir la campaña o antes de la siguiente decisión: si el registro no se guardó, los archivos vuelven; si se guardó, se completa la trazabilidad. Queda un aviso en Procesar. Si un archivo está en uso, el diario se conserva y no se acepta otra decisión hasta terminarlo.
+- **Diario de decisiones** (`storage/operaciones.py`, `_craix_operacion.jsonl`): cada decisión de la persona o del agente anota en disco lo que va a mover y la línea de trazabilidad *antes* de hacerlo. El registro se guarda con el número de la operación en la misma transacción. Tras un corte, al abrir la campaña o antes de la siguiente decisión: si el registro no se guardó, los archivos vuelven; si se guardó, se completa la trazabilidad. El diario guarda los bytes exactos de la línea y dónde empezaba: una línea a medias, aunque corte una letra con tilde, queda entera, y el diario se borra solo después de comprobarlo. Si alguien cambió el CSV entre tanto, se guarda una copia en los respaldos y se busca la línea por su identificador. Queda un aviso en Procesar. Si un archivo está en uso, el diario se conserva y no se acepta otra decisión hasta terminarlo.
 - Videos y fotos: la detección usa el diario `traslados`, que `recover` termina o deshace al volver. Una segunda ventana no «recupera» lo que la primera está moviendo.
 - Antes de decidir se comprueba que el CSV de trazabilidad se pueda escribir (Excel lo bloquea).
 
@@ -43,14 +44,35 @@ Las campañas que solo tienen JSON se convierten igual que antes, una sola vez a
 
 - **Dos equipos sobre la misma carpeta de OneDrive o de red:** no comparten bloqueos. Tampoco dos usuarios de Windows en el mismo equipo.
 - **Una versión anterior de crAIX abierta a la vez** no conoce el bloqueo.
-- **Sin aviso de pantalla desactualizada:** los formularios de la ficha de Analítica, el comportamiento y agregar individuos. Las aprobaciones en bloque solo tocan lo que siga pendiente.
+- **Sin aviso de pantalla desactualizada:** restaurar un respaldo (reemplaza todo a propósito y deja copia) y confirmar un traslado, que se rechaza si la cámara ya tiene otra instalación.
 - **El diario cubre las decisiones de Revisar y Especies.** Los archivos movidos en la detección usan `traslados`.
 - **Cortes probados:** el proceso terminado de golpe. No se probó un corte de luz real; ahí depende también del disco.
+
+## Trazabilidad: identificadores y propuesta de tabla
+
+Cada línea de `revision_humana.csv` y `revision_especies.csv` lleva en la columna `operacion` un identificador único. Dos decisiones iguales son dos líneas. A las campañas anteriores se les agrega la columna en la siguiente decisión, con copia previa, y sin quitar las que tengan; sus líneas viejas la dejan vacía.
+
+Medido con 100.000 líneas (26 MB):
+
+| Operación | Tiempo | Memoria |
+|---|---|---|
+| Decidir una especie | 54 ms (50 con historial corto) | igual |
+| Recuperar una línea a medias | 54 ms | menos de 0,1 MB |
+| Recuperar si alguien cambió el CSV | 0,6 s | 11 MB |
+| Leer el estado en Revisar (en cada decisión) | 0,6 s | 141 MB |
+
+La última fila es la única que crece con el historial. **Propuesta, sin aplicar:** una tabla `decisiones` en `_craix_datos.db`.
+
+- Columnas: `operacion` (clave), `registro`, `fecha`, `revisor`, `decision`, `anterior`, `nuevo` y el resto de la línea en JSON, con índices por registro y por revisor.
+- La decisión y su línea se guardarían en la misma transacción. El diario solo haría falta para mover archivos.
+- El CSV seguiría existiendo como copia que se actualiza sola, porque hoy se abre en Excel y lo leen Tiempos y el agente.
+- Migración: importar los dos CSV una vez, comprobar que el número de líneas coincide y conservarlos como respaldo.
+- Conviene hacerlo antes de PostgreSQL o cuando una campaña pase de unas 20.000 decisiones. Requiere aprobación, porque cambia el formato de la campaña.
 
 ## Pruebas
 
 `tests/test_concurrencia.py`, con procesos reales y datos sintéticos: rutas general, `files`, `crops` y archivo ausente (100 ediciones cada una), campaña solo con JSON, 100 decisiones con versión, proceso cortado al guardar y al mover, base ocupada, segunda ventana y correcciones que fallan a mitad.
 
-`tests/test_decisiones_cortadas.py`: cinco decisiones (corregir, deshacer, especie, quitar y devolver individuo) cortadas en hasta cinco puntos cada una, comparando archivos, registros y trazabilidad; pestañas desactualizadas; bloqueo inaccesible.
+`tests/test_decisiones_cortadas.py`: cinco decisiones (corregir, deshacer, especie, quitar y devolver individuo) cortadas en hasta seis puntos cada una, comparando archivos, registros y trazabilidad; una línea cortada en cada byte posible; recuperación repetida; decisiones iguales; disco lleno; CSV abierto o cambiado desde Excel; pestañas y formularios desactualizados; bloqueo inaccesible.
 
 `tests/datos/identificacion_especies.csv` es ficticio y reemplaza la entrega real en la prueba de ecología.

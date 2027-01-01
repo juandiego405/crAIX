@@ -85,6 +85,12 @@ def version_of(ident: dict | None) -> str:
     return hashlib.sha1(json.dumps(seen).encode()).hexdigest()[:12]
 
 
+def animals_version(rec: dict | None) -> str:
+    """Huella de los individuos señalados en un archivo."""
+    rois = [Path(a.get("roi_filepath") or "").name for a in ReviewService.animals_of(rec)]
+    return hashlib.sha1("|".join(rois).encode()).hexdigest()[:12]
+
+
 def _row_version(row: dict | None) -> str:
     return hashlib.sha1("|".join((row or {}).get(k) or "" for k in ("fecha_hora", "revisor", "decision")).encode()).hexdigest()[:12]
 
@@ -227,6 +233,7 @@ class ReviewService:
                         "timestamp": roi.get("timestamp"),
                         "roi_source": roi.get("origen", "crAIX" if roi else None),
                         "animals": self._animal_list(data_folder, rec, here),
+                        "animals_version": animals_version(rec),
                         "removed_animals": self._removed_list(data_folder, rec, here),
                         "count_model": count.get("individuos_modelo"),
                         "count_final": count.get("individuos_revisado"),
@@ -373,7 +380,6 @@ class ReviewService:
                     self._set_count(step, roi, path, count, reviewer)
                 else:
                     op.commit()
-            self._log(data_folder).append(step.entry)
         count_final = step.entry.conteo_final
         logger.info(f"Revision [{reviewer}] {camera.name}/{path.name}: {decision} -> {final}"
                     + (f" ({count_final} individuo(s))" if count_final else ""))
@@ -394,12 +400,13 @@ class ReviewService:
 
     @one_at_a_time
     def add_animals(self, data_folder: Path, item_id: str, reviewer: str, crops: list[dict],
-                    video_second: float | None = None, count: int | None = None) -> dict:
+                    video_second: float | None = None, count: int | None = None, seen: str | None = None, trace=None) -> dict:
         """
         Individuos que MegaDetector no vio (conteo de menos): la persona dibuja un recuadro por cada uno en el
         cuadro donde se ven y quedan como a2, a3... del mismo archivo, con su recorte para la Etapa 2.
         No aprueba el archivo; el conteo revisado sube al menos al número de individuos señalados.
         Se deshace con la ✕ del recorte (queda en «individuos quitados»).
+        seen: huella de los individuos que mostraba la pantalla. trace(op, agregados): anota en la misma operacion.
         """
         reviewer = (reviewer or "").strip()
         if not reviewer:
@@ -423,6 +430,11 @@ class ReviewService:
             detections_json._norm(path))
         if not rec0:
             raise ReviewError("El archivo no tiene registro de detección.")
+        here = self.animals_of(rec0)
+        if seen is not None and seen != animals_version(rec0):
+            last = next((a for a in reversed(here) if a.get("revisor")), {})
+            raise Stale({"archivo": path.name, "cambios": [{"actual": f"{len(here)} individuo(s) señalado(s)", "quien": last.get("revisor") or "", "cuando": ""}],
+                         "suya": f"agregar {len(marks)} más", "version": animals_version(rec0)})
         frame_number = 0
         if kind == "video" and video_second is not None:
             fps = (rec0.get("conteo") or {}).get("fps")
@@ -467,11 +479,14 @@ class ReviewService:
                 final = max(int(count or 0), shown, len(rec["animales"]))
                 c["individuos_revisado"], c["revisor"] = final, reviewer
                 return final
+            added = {"added": [a["animal_id"] for a in new], "camera": camera.name, "name": path.name,
+                     "rois": [Path(a["roi_filepath"]).name for a in new]}
+            if trace:
+                trace(op, added)
             final = op.update(fn)
         logger.info(f"Revision [{reviewer}] {camera.name}/{path.name}: {len(new)} individuo(s) agregado(s) "
                     f"a mano (no detectados); conteo {final}")
-        return {"added": [a["animal_id"] for a in new], "count": final, "camera": camera.name, "name": path.name,
-                "rois": [Path(a["roi_filepath"]).name for a in new]}
+        return {**added, "count": final}
 
     @one_at_a_time
     def approve_many(self, data_folder: Path, ids: list[str], reviewer: str, comment: str = "") -> dict:
@@ -521,7 +536,6 @@ class ReviewService:
             with operation(self._json_path(data_folder)) as op:
                 op.note(self.trace_file(data_folder), *map(asdict, entries))
                 op.update(fn) if counted else op.commit()
-                self._log(data_folder).append_many(entries)
         logger.info(f"Revision [{reviewer}]: {len(entries)} archivos aprobados en bloque ({skipped} omitidos).")
         return {"approved": len(entries), "skipped": skipped}
 
@@ -614,7 +628,6 @@ class ReviewService:
                 restored = Path(group[-1][1]["ruta_anterior"])
                 op.note(self.trace_file(data_folder), *map(asdict, entries))
                 op.commit()
-            log.append_many(entries)
         for _, row in group:
             if row["decision"] == "aprobado" and row.get("conteo_final"):
                 self._recount_after_undo(data_folder, Path(row["ruta_nueva"]), row["camara"], log)

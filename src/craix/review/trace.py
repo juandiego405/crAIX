@@ -1,5 +1,5 @@
 """
-Trazabilidad de la revision humana: un CSV que solo crece (nunca se reescribe).
+Trazabilidad de la revision humana: un CSV que solo crece. Lo escribe el diario de operaciones (storage/operaciones.py).
 
 Cada decision queda en una fila con fecha, revisor, archivo, lo que dijo el modelo, lo que decidio
 la persona y las rutas antes y despues. El estado actual de un archivo es su ultima fila.
@@ -9,11 +9,10 @@ from __future__ import annotations
 
 import csv
 import datetime as dt
-import threading
-from dataclasses import asdict, dataclass, fields
+from dataclasses import dataclass
 from pathlib import Path
 
-_lock = threading.Lock()
+from ..storage.operaciones import csv_lock
 
 
 @dataclass
@@ -36,62 +35,21 @@ class ReviewEntry:
     deshace: str = ""            # en una fila "deshecho": numero(s) de la(s) fila(s) que revierte
     conteo_modelo: str = ""      # individuos que conto crAIX (maximo visto a la vez)
     conteo_final: str = ""       # individuos confirmados por la persona
+    operacion: str = ""          # identificador unico de la fila (lo pone operaciones.note)
 
     @classmethod
     def now(cls, **kwargs) -> "ReviewEntry":
         return cls(fecha_hora=dt.datetime.now().strftime("%Y-%m-%d %H:%M:%S"), **kwargs)
 
 
-COLUMNS = [f.name for f in fields(ReviewEntry)]
-
-
 class ReviewLog:
     def __init__(self, path: Path):
         self.path = path
 
-    def _migrate_header(self) -> None:
-        """Si el CSV viene de una version anterior (menos columnas), lo reescribe con las columnas nuevas."""
-        with open(self.path, "r", newline="", encoding="utf-8-sig") as fh:
-            reader = csv.DictReader(fh, delimiter=";")
-            if reader.fieldnames == COLUMNS:
-                return
-            rows = list(reader)
-        tmp = self.path.with_suffix(".tmp")
-        with open(tmp, "w", newline="", encoding="utf-8-sig") as fh:
-            writer = csv.DictWriter(fh, fieldnames=COLUMNS, delimiter=";", extrasaction="ignore")
-            writer.writeheader()
-            for row in rows:
-                writer.writerow({c: row.get(c, "") for c in COLUMNS})
-        tmp.replace(self.path)
-
-    def append(self, entry: ReviewEntry) -> None:
-        with _lock:
-            if self.path.exists():
-                self._migrate_header()
-            new_file = not self.path.exists()
-            with open(self.path, "a", newline="", encoding="utf-8-sig") as fh:
-                writer = csv.DictWriter(fh, fieldnames=COLUMNS, delimiter=";")
-                if new_file:
-                    writer.writeheader()
-                writer.writerow(asdict(entry))
-
-    def append_many(self, entries: list[ReviewEntry]) -> None:
-        if not entries:
-            return
-        with _lock:
-            if self.path.exists():
-                self._migrate_header()
-            new_file = not self.path.exists()
-            with open(self.path, "a", newline="", encoding="utf-8-sig") as fh:
-                writer = csv.DictWriter(fh, fieldnames=COLUMNS, delimiter=";")
-                if new_file:
-                    writer.writeheader()
-                writer.writerows(asdict(e) for e in entries)
-
     def read(self) -> list[dict]:
         if not self.path.exists():
             return []
-        with _lock, open(self.path, "r", newline="", encoding="utf-8-sig") as fh:
+        with csv_lock, open(self.path, "r", newline="", encoding="utf-8-sig") as fh:
             return list(csv.DictReader(fh, delimiter=";"))
 
     def active_rows(self) -> list[tuple[int, dict]]:

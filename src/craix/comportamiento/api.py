@@ -8,6 +8,7 @@ from pydantic import BaseModel
 
 from ..chat.providers import ProviderError
 from ..review.service import ReviewError
+from ..storage.escritor import StoreError
 from .servicio import Behavior
 
 
@@ -25,6 +26,7 @@ class Decision(BaseModel):
     persona: str = ""
     conductas: list[str] | None = None
     descripcion: str | None = None
+    seen: str | None = None
 
 
 class Who(BaseModel):
@@ -39,6 +41,8 @@ def install(app, svc, guard) -> Behavior:
     def run(fn):
         try:
             return {"datos": fn()}
+        except StoreError:                                   # 409: la pantalla pregunta o avisa
+            raise
         except (ReviewError, ProviderError, OSError, ValueError, RuntimeError) as exc:
             raise HTTPException(400, str(exc))
 
@@ -72,11 +76,11 @@ def install(app, svc, guard) -> Behavior:
 
     @router.post("/decidir")
     def decide(d: Decision):
-        return run(lambda: b.decide(d.carpeta, d.id, d.persona, d.conductas, d.descripcion))
+        return run(lambda: b.decide(d.carpeta, d.id, d.persona, d.conductas, d.descripcion, d.seen))
 
     @router.post("/eliminar")
     def remove(d: Decision):
-        return run(lambda: b.remove(d.carpeta, d.id, d.persona))
+        return run(lambda: b.remove(d.carpeta, d.id, d.persona, d.seen))
 
     @router.post("/deshacer")
     def undo(d: Who):

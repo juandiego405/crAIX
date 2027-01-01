@@ -374,3 +374,52 @@ def test_the_plan_notices_when_claude_closes_or_goes_quiet(plan, monkeypatch):
 def test_the_plan_needs_an_account(plan, monkeypatch):
     monkeypatch.setattr(plan.svc.behavior, "account", lambda: {"listo": False, "plan": ""})
     assert "conecte su cuenta" in web(plan, "iniciar", ok=False, opcion="claude_plan") and not plan.term.sent
+
+
+# ------------------------------------------------------------------ analisis detallado del agente
+def deep(env, ok=True, **more):  # noqa: F811
+    return env.op("propose_behavior", ok=ok, **{"id": env.fid("uno_de_dos.mp4"), "que_se_ve": "El venado olfatea el suelo.", "si": ["cabeza_al_suelo"],
+                                                "detalle": "0–2 s:  entra\n\n3 s: olfatea (dudoso)", **more})
+
+
+def test_the_agents_detailed_analysis_waits_in_the_card_for_the_person(ready):
+    vid = ready.fid("uno_de_dos.mp4")
+    assert "confirmada por una persona" in deep(ready, ok=False)
+    confirm(ready)
+    assert "no existen" in deep(ready, ok=False, si=["baila"]) and "300" in deep(ready, ok=False, que_se_ve="x" * 301)
+    assert "2000" in deep(ready, ok=False, detalle="x" * 2001) and "Falta" in deep(ready, ok=False, que_se_ve=" ")
+    assert "confirme" in deep(ready)["nota"]
+    r = web(ready, "resultados")["videos"][vid]
+    assert (r["estado"], r["proveedor"], r["detalle"]) == ("sugerido", "agente", "0–2 s: entra\n3 s: olfatea (dudoso)")
+    assert "cabeza_al_suelo" in r["conductas"] and web(ready, "opciones")["pendientes"] == []
+    assert [e["id"] for e in ready.svc.activity.since(0) if e["tipo"] == "comportamiento"] == [vid]
+    fixed = web(ready, "decidir", id=vid, persona="Ana", detalle="3 s: come")
+    assert (fixed["estado"], fixed["detalle"], fixed["que_se_ve"]) == ("corregido", "3 s: come", r["que_se_ve"])
+    assert web(ready, "decidir", id=vid, persona="Ana", detalle=r["detalle"])["estado"] == "confirmado"
+    assert ready.op("get_behavior_results")["videos"][0]["detalle"] == r["detalle"]
+    assert "olfatea (dudoso)" in ready.http.get(f"{API}/tabla.csv", params={"carpeta": str(ready.data)}).content.decode("utf-8-sig")
+
+
+def test_a_detailed_analysis_replaces_a_suggestion_but_never_a_persons_decision(ready):
+    confirm(ready)
+    vid = ready.fid("uno_de_dos.mp4")
+    web(ready, "iniciar", opcion="local")
+    finish(ready)
+    deep(ready)
+    now = lambda: web(ready, "resultados")["videos"][vid]                                                              # noqa: E731
+    assert now()["proveedor"] == "agente" and "nueva" not in now()
+    from craix.agent.store import AgentStore
+    assert AgentStore(ready.data).history()[-1]["reemplaza"]["proveedor"] == "local"
+    mine = web(ready, "decidir", id=vid, persona="Ana", conductas=["corre"], descripcion="Corre.")
+    deep(ready)
+    both = now()
+    assert (both["que_se_ve"], both["estado"], both["nueva"]["que_se_ve"]) == ("Corre.", "corregido", "El venado olfatea el suelo.")
+    old_tab = ready.http.post(f"{API}/elegir", json={"carpeta": str(ready.data), "id": vid, "persona": "Ana", "usar": True, "seen": mine["version"]})
+    assert old_tab.status_code == 409 and now() == both
+    choose = lambda use: ready.http.post(f"{API}/elegir", json={"carpeta": str(ready.data), "id": vid, "persona": "Ana", "usar": use, "seen": now()["version"]})   # noqa: E731
+    assert choose(False).json()["datos"] == mine == now()
+    assert web(ready, "deshacer", persona="Ana")["video"] == both
+    used = choose(True).json()["datos"]
+    assert (used["estado"], used["persona"], used["que_se_ve"], "nueva" in used) == ("confirmado", "Ana", "El venado olfatea el suelo.", False)
+    assert choose(True).status_code == 400
+    assert web(ready, "deshacer", persona="Ana")["video"] == both

@@ -184,6 +184,8 @@
     const mine = events.filter((e) => same(e.carpeta, $("folderInput").value.trim()));
     const file = mine.filter((e) => e.tipo === "archivo_creado").pop();
     if (file) tell(`Archivo listo para descargar en el panel del agente: ${file.nombre.split("/").pop()}`);
+    const seen = mine.filter((e) => e.tipo === "comportamiento").pop();
+    if (seen) { await window.craixComp.load(); tell(`Análisis guardado como sugerencia: ${seen.nombre}`, "Ver y confirmar", () => window.craixComp.show(seen.id)); }
     const dark = events.filter((e) => e.tipo === "tema").pop(), view = mine.filter((e) => e.tipo === "ver").pop();
     if (dark && document.documentElement.getAttribute("data-theme") !== dark.tema) $("themeBtn").click();
     if (view && currentView !== view.vista) queue(() => showView(view.vista));      // lo pidió la persona: respeta las etapas bloqueadas
@@ -191,7 +193,7 @@
     if (mine.length) turn++;
     if (fresh.length) land(fresh);
     const last = mine.filter((e) => ["archivo", "recorte", "mosaico", "propuesta"].includes(e.tipo)).pop();
-    if (!last) return;
+    if (!last || seen) return;
     if (last.tipo === "archivo" && last.id) {
       tell(`El agente mira ${short(last.id)}`, free() ? "" : "Ver", () => reviewItem(last.id, last.segundo));
       if (free()) await reviewItem(last.id, last.segundo);

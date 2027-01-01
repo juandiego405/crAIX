@@ -15,7 +15,9 @@ interactúa, come o bebe, busca en el suelo, corre, está en una rama, vuela, se
 - **Analizar comportamiento** es para muchos videos: la IA ve unos pocos cuadros de cada uno. Sirve para encontrar los interesantes, pero puede
   pasar por alto detalles.
 - **Análisis detallado con el agente**, en la tarjeta de cada video, abre el agente con el pedido ya escrito. Mira ese video por partes; la
-  persona lo revisa y lo envía. La respuesta queda en el chat y no cambia lo guardado. Envía imágenes a la IA conectada y usa tokens.
+  persona lo revisa y lo envía. Al terminar, el agente lo guarda con `propose_behavior` en la misma tarjeta, como sugerencia: resumen, conductas y
+  detalle por momentos. La persona lo confirma, lo corrige o lo elimina. Reemplaza una sugerencia anterior (queda en la bitácora), pero nunca lo ya
+  revisado por una persona: ahí aparecen los dos y ella elige. Envía imágenes a la IA conectada y usa tokens.
 
 ## Con qué analizar
 

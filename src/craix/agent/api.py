@@ -104,6 +104,8 @@ class Activity:
         d = res.get("datos") if isinstance(res.get("datos"), dict) else {}
         if name == "get_review_mosaic" and d.get("mosaico"):
             self._sheet(folder, d)
+        elif name == "propose_behavior" and d.get("guardado"):
+            self.note("comportamiento", folder, id=d["guardado"], nombre=d["nombre"])
         elif (name.startswith("propose_") or name in acciones.TOOLS) and str(d.get("id", "")).startswith("P-"):
             self.note("propuesta", folder, id=d["id"], titulo=d.get("titulo", ""), archivo=d.get("archivo", ""))
         elif name == "resolve_review_mosaic":
@@ -771,6 +773,10 @@ class AgentOps:
     def save_behavior(self, folder, respuestas, agente=None):
         self.s.policy.require("propuesta", "Analizar comportamiento")
         return self.s.behavior.save(folder, respuestas, (agente or {}).get("modelo") or "")
+
+    def propose_behavior(self, folder, id, que_se_ve, si=None, detalle="", prueba="", agente=None):
+        self.s.policy.require("propuesta", "Guardar el comportamiento")
+        return self.s.behavior.propose(folder, id, que_se_ve, si or [], detalle, prueba, (agente or {}).get("modelo") or "")
 
     def create_document(self, folder, titulo, partes, formato="xlsx", agente=None):
         self.s.policy.require("propuesta", "Crear archivos")

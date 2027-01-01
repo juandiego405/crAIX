@@ -395,8 +395,17 @@ async def query_campaign_data(fuente: str, columnas: list[str] | None = None, fi
 async def get_behavior_results(especie: str = "") -> list:
     """Que hacen los animales en los videos (come, busca en el suelo, lleva algo, con cria…), segun el analisis ya hecho en Resumen → Analizar
     comportamiento. Solo texto: use esto antes que abrir videos. especie filtra por nombre. Lo «sugerido» aun no lo confirma una persona.
-    Es una mirada rapida: si piden analizar a fondo un video, mirelo por tramos con get_video_contact_sheet y de cerca con get_video_frames."""
+    Es una mirada rapida: si piden analizar a fondo un video, mirelo por tramos con get_video_contact_sheet y de cerca con get_video_frames, y guarde con propose_behavior."""
     return await _call("get_behavior_results", especie=especie)
+
+
+@tool(WRITE)
+async def propose_behavior(id: str, que_se_ve: str, ctx: Context, si: list[str] = [], detalle: str = "", prueba: str = "") -> list:
+    """Guarda su analisis a fondo de UN video en la tarjeta Comportamiento (Resumen), como sugerencia que la persona confirma. Uselo al terminar ese analisis
+    o si piden guardarlo; no vuelva a mirar el video para eso. que_se_ve: resumen, maximo 300 letras. detalle: un renglon por momento, con su segundo y lo dudoso
+    dicho como dudoso, maximo 2000. si: solo lo que se vio, de: cambia_de_lugar, corre, trepa_o_en_rama, vuela, cabeza_al_suelo, come_o_bebe, lleva_algo_en_la_boca,
+    mira_a_la_camara, se_frota_rasca_o_acicala, varios_animales, crias, interactuan."""
+    return await _call("propose_behavior", ctx, id=id, que_se_ve=que_se_ve, si=si, detalle=detalle, prueba=prueba)
 
 
 class Seen(BaseModel):

@@ -36,6 +36,7 @@ BATCH, LEASE_S, QUIET_S = 4, 300, 400
 FIRST = {"local": {"s": 7.5, "tokens": 0, "entrada": 0, "salida": 0}, PLAN: {"s": 6.0, "tokens": 0, "entrada": 0, "salida": 0},
          "nube": {"s": 3.0, "tokens": 8300, "entrada": 7800, "salida": 500}}
 OPEN_S = 25
+SHORT, LONG = 300, 2000                # letras de la descripcion y del detalle por momentos
 _lock = threading.Lock()
 
 
@@ -87,11 +88,21 @@ def _wild(f: dict) -> bool:
 def _version(r: dict) -> str:
     """Huella de lo que la pantalla muestra de un analisis."""
     seen = [r.get(k) for k in ("conductas", "que_se_ve", "estado", "persona", "revisado")]
+    if r.get("detalle") or r.get("nueva"):
+        seen += [r.get("detalle"), r.get("nueva")]
     return hashlib.sha1(json.dumps(seen).encode()).hexdigest()[:12]
 
 
 def _public(r: dict) -> dict:
-    return {**{k: v for k, v in r.items() if k != "firma"}, "que_se_ve": A.shown(r), "version": _version(r)}
+    out = {**{k: v for k, v in r.items() if k != "firma"}, "que_se_ve": A.shown(r), "version": _version(r)}
+    if r.get("nueva"):
+        out["nueva"] = {**{k: v for k, v in r["nueva"].items() if k != "firma"}, "que_se_ve": A.shown(r["nueva"])}
+    return out
+
+
+def _lines(text: str | None) -> str:
+    """El detalle conserva un renglon por momento."""
+    return "\n".join(x for x in (" ".join(ln.split()) for ln in str(text or "").splitlines()) if x)
 
 
 def _same(r: dict, seen: str | None, vid: str, mine: str) -> None:
@@ -370,11 +381,40 @@ class Behavior:
             except OSError as exc:
                 log.warning(f"No se anotó el análisis en la bitácora: {exc}")
 
+    def propose(self, folder: Path, vid: str, text: str, yes: list[str], detail: str = "", proof: str = "", model: str = "") -> dict:
+        """El analisis detallado que hizo el agente en la conversacion: queda como sugerencia en la tarjeta del video. Lo que ya reviso una
+        persona no se toca: el nuevo queda a su lado, hasta que ella elija."""
+        text, detail = " ".join(str(text or "").split()), _lines(detail)
+        if odd := [c for c in yes if c not in A.ASK]:
+            raise AgentError(f"Claves que no existen: {', '.join(odd)}. Existen: {', '.join(A.ASK)}.")
+        if not text:
+            raise AgentError("Falta que_se_ve.")
+        for name, t, top in (("que_se_ve", text, SHORT), ("detalle", detail, LONG)):
+            if len(t) > top:
+                raise AgentError(f"{name} tiene {len(t)} letras y caben {top}: resúmalo y guárdelo otra vez.")
+        f = next((x for x in self._videos(folder)[0] if x["id"] == vid), None)
+        if f is None:
+            raise AgentError("No se guardó: solo se guarda el comportamiento de videos con la especie confirmada por una persona. Use el id exacto del video; "
+                             "si es ese, pídale que confirme la especie en «Identificar especies» y que después le pida guardarlo.")
+        claim(folder)
+        r = {**self._row(f, {"que_se_ve": text, "prueba": proof, **{c: "si" for c in yes}}, model or "agente", "agente"), "detalle": detail}
+        st = AgentStore(folder)
+        with st.lock:
+            old = st.table(TABLE).get(vid)
+            kept = bool(old and old["estado"] != "sugerido")
+            st.update_table(TABLE, {vid: {**old, "nueva": r} if kept else r})
+        st.log("comportamiento_propuesto", AI_PREFIX + (model or "agente"), archivo=vid, conductas=r["conductas"], reemplaza=None if kept else old)
+        return {"guardado": vid, "nombre": Path(vid).name, "nota": "Quedó como sugerencia en Resumen, en la tarjeta Comportamiento de ese video. Dígale a la persona que la confirme o la corrija ahí."
+                + (" Ya había un análisis revisado por una persona: no se cambió; ella elige cuál deja." if kept else "")}
+
+    @staticmethod
+    def _row(f: dict, said: dict, model: str, source: str) -> dict:
+        return {**A.result(f, said), "especie": ", ".join(x["nombre_comun"] or x["nombre_cientifico"] for x in A.species(f)), "estado": "sugerido", "modelo": model,
+                "proveedor": source, "fecha": now()}
+
     def _done(self, folder: Path, run: dict, f: dict, said: dict, t: dict, took: float) -> None:
-        r = A.result(f, said)
-        AgentStore(folder).update_table(TABLE, {f["id"]: {
-            **r, "especie": ", ".join(x["nombre_comun"] or x["nombre_cientifico"] for x in A.species(f)), "estado": "sugerido", "modelo": run["modelo"],
-            "proveedor": run["opcion"], "fecha": now()}})
+        r = self._row(f, said, run["modelo"], run["opcion"])
+        AgentStore(folder).update_table(TABLE, {f["id"]: r})
         run["hechos"] += 1
         run["importantes"] += any(k in r["conductas"] for k in A.KEY)
         t["s"] += took
@@ -493,25 +533,41 @@ class Behavior:
 
     # ------------------------------------------------------------------ la persona decide
     def decide(self, folder: str, vid: str, person: str, behaviors: list[str] | None, text: str | None = None,
-               seen: str | None = None) -> dict:
-        """Confirma lo sugerido o lo corrige (behaviors y text: lo que la persona deja). seen: la version que mostraba la pantalla."""
+               seen: str | None = None, detail: str | None = None) -> dict:
+        """Confirma lo sugerido o lo corrige (behaviors, text y detail: lo que la persona deja). seen: la version que mostraba la pantalla."""
         folder, person = self.svc.policy.folder(folder), self._person(person)
         st = AgentStore(folder)
         with st.lock:
             r = st.table(TABLE).get(vid)
             if not r:
                 raise AgentError("Ese video todavía no tiene análisis.")
-            _same(r, seen, vid, "confirmar lo que mostraba la pantalla" if behaviors is None and text is None else
+            _same(r, seen, vid, "confirmar lo que mostraba la pantalla" if behaviors is None and text is None and detail is None else
                   (", ".join(A.NAMES[k] for k in A.NAMES if k in (behaviors or [])) or "sin conductas") + (f". {' '.join(text.split())}" if text else ""))
             said, told = r.get("sugeridas", r["conductas"]), A.shown({**r, "que_se_ve": r.get("descripcion_ia", r["que_se_ve"])})
-            seen = A.shown(r) if text is None else " ".join(text.split())[:300]
+            seen = A.shown(r) if text is None else " ".join(text.split())[:SHORT]
+            more, first = r.get("detalle", "") if detail is None else _lines(detail)[:LONG], r.get("detalle_ia", r.get("detalle", ""))
             keep = [k for k in A.NAMES if k in (r["conductas"] if behaviors is None else behaviors)]
             old, r = r, {**r, "sugeridas": said, "conductas": keep, "descripcion_ia": told, "que_se_ve": seen,
-                 "estado": "confirmado" if set(keep) == set(said) and seen == told else "corregido", "persona": person,
-                 "revisado": now()}
+                 "estado": "confirmado" if set(keep) == set(said) and seen == told and more == first else "corregido", "persona": person,
+                 "revisado": now(), **({"detalle": more, "detalle_ia": first} if more or first else {})}
             st.update_table(TABLE, {vid: r})
             self._remember(folder, person, vid, old, r)
         st.log("comportamiento_revisado", person, archivo=vid, estado=r["estado"], conductas=keep)
+        return _public(r)
+
+    def choose(self, folder: str, vid: str, person: str, use: bool, seen: str | None = None) -> dict:
+        """El agente analizo otra vez un video ya revisado: la persona deja el nuevo (queda confirmado por ella) o conserva el suyo."""
+        folder, person = self.svc.policy.folder(folder), self._person(person)
+        st = AgentStore(folder)
+        with st.lock:
+            old = st.table(TABLE).get(vid)
+            if not old or not old.get("nueva"):
+                raise AgentError("Ese video no tiene otro análisis por elegir.")
+            _same(old, seen, vid, "usar el análisis del agente" if use else "conservar el anterior")
+            r = {**old["nueva"], "estado": "confirmado", "persona": person, "revisado": now()} if use else {k: v for k, v in old.items() if k != "nueva"}
+            st.update_table(TABLE, {vid: r})
+            self._remember(folder, person, vid, old, r)
+        st.log("comportamiento_elegido", person, archivo=vid, elige="nuevo" if use else "anterior", deja=old if use else old["nueva"])
         return _public(r)
 
     def remove(self, folder: str, vid: str, person: str, seen: str | None = None) -> dict:
@@ -571,13 +627,13 @@ class Behavior:
         safe = lambda v: "'" + v if isinstance(v, str) and v[:1] in "=+-@\t\r" else v                                 # noqa: E731
         out = io.StringIO()
         w = csv.writer(out, delimiter=";", lineterminator="\r\n")
-        w.writerow(["Cámara", "Archivo", "Fecha y hora", "Especie", *A.NAMES.values(), "Segundos a la vista", "Descripción", "Estado", "Revisó", "Modelo"])
+        w.writerow(["Cámara", "Archivo", "Fecha y hora", "Especie", *A.NAMES.values(), "Segundos a la vista", "Descripción", "Detalle", "Estado", "Revisó", "Modelo"])
         for k, r in sorted(done.items()):
             f = info.get(k)
             if not f:
                 continue
             w.writerow([safe(x) for x in (f["camera"], f["name"], f["timestamp"] or "", r["especie"], *("sí" if c in r["conductas"] else "no" for c in A.NAMES),
-                        str((r.get("movimiento") or {}).get("segundos", "")).replace(".", ","), A.shown(r), r["estado"], r.get("persona", ""), r["modelo"])])
+                        str((r.get("movimiento") or {}).get("segundos", "")).replace(".", ","), A.shown(r), r.get("detalle", ""), r["estado"], r.get("persona", ""), r["modelo"])])
         return "\ufeff" + out.getvalue()
 
     def brief(self, folder: Path, species: str = "") -> dict:
@@ -593,5 +649,6 @@ class Behavior:
                 e["conductas"][A.NAMES[c]] = e["conductas"].get(A.NAMES[c], 0) + 1
         rows.sort(key=lambda x: not any(c in x[1]["conductas"] for c in A.KEY))
         return {"por_especie": tally, "videos": [{"id": k, "especie": r["especie"], "conductas": [A.NAMES[c] for c in r["conductas"]], "se_ve": A.shown(r),
+                                                  **({"detalle": r["detalle"]} if r.get("detalle") else {}),
                                                   "estado": r["estado"]} for k, r in rows[:40]], "total": len(rows),
                 "nota": "«sugerido» lo propuso una IA y nadie lo ha confirmado: dígalo. Si no hay videos, la persona lo inicia en Resumen → Analizar comportamiento."}

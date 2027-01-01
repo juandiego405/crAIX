@@ -26,6 +26,8 @@ class Decision(BaseModel):
     persona: str = ""
     conductas: list[str] | None = None
     descripcion: str | None = None
+    detalle: str | None = None
+    usar: bool = False                  # /elegir: dejar el analisis nuevo del agente en vez del ya revisado
     seen: str | None = None
 
 
@@ -76,7 +78,11 @@ def install(app, svc, guard) -> Behavior:
 
     @router.post("/decidir")
     def decide(d: Decision):
-        return run(lambda: b.decide(d.carpeta, d.id, d.persona, d.conductas, d.descripcion, d.seen))
+        return run(lambda: b.decide(d.carpeta, d.id, d.persona, d.conductas, d.descripcion, d.seen, d.detalle))
+
+    @router.post("/elegir")
+    def choose(d: Decision):
+        return run(lambda: b.choose(d.carpeta, d.id, d.persona, d.usar, d.seen))
 
     @router.post("/eliminar")
     def remove(d: Decision):

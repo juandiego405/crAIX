@@ -2525,6 +2525,8 @@ button.ec { cursor: pointer; }
 .cp-acts .btn { flex: 0 1 auto; width: auto; margin: 0; }
 .cp-acts .cp-del { margin-left: auto; color: #a5372a; }
 .cp-card.editing { max-height: 74%; }
+.cp-det summary { cursor: pointer; font-weight: 600; } .cp-card .cp-det p { white-space: pre-line; }
+.cp-new { margin-top: 10px; padding: 10px; border: 1px solid var(--green-line); border-radius: 8px; } .cp-new > b { display: block; margin-bottom: 8px; } .cp-new .cp-acts { position: sticky; bottom: -11px; margin: 0 -10px -10px; padding: 8px 10px 10px; background: var(--panel); border-radius: 0 0 8px 8px; }
 .cp-card.editing .cp-acts { position: sticky; bottom: -11px; margin: 0 -12px -11px; padding: 8px 12px 11px; background: var(--panel); border-top: 1px solid var(--line); }
 .cp-head { flex-wrap: wrap; }
 .cp-head .st { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

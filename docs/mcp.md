@@ -277,6 +277,7 @@ modelo lo declara el propio agente.
 
 - `get_review_index`: lo que la IA ya revisó, un renglón por mosaico o el detalle de uno. Solo texto.
 - `get_behavior_results`: lo que hacen los animales, según el análisis ya hecho en Resumen → Analizar comportamiento. Solo texto.
+- `propose_behavior`: guarda el análisis a fondo de un video como sugerencia en su tarjeta Comportamiento. Exige la especie confirmada por una persona.
 - `get_behavior_videos` y `save_behavior`: solo para los agentes que lanza Claude Code cuando la persona pulsa «Analizar» con su plan. Reparten
   los videos pedidos y guardan la respuesta como sugerencia.
 - `create_report`: reporte con la plantilla de crAIX (PDF, Word, página interactiva, imagen o Excel) en una sola llamada. Fechas, cámaras, especies,

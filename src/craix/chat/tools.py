@@ -36,9 +36,9 @@ CORE = {"get_pipeline_status", "list_cameras", "get_detection_results", "get_ori
         "list_review_proposals", "get_statistics", "start_campaign_processing", "get_job_status",
         "propose_species_batch", "propose_new_species", "export_results",
         "list_generated_files", "read_generated_file", "edit_generated_file", "analyze_local_file",
-        "query_campaign_data", "get_review_index", "get_behavior_results", "find_species", "create_document", "create_report", "set_camera_locations", "list_app_actions", "run_app_action", "get_app_help"}
+        "query_campaign_data", "get_review_index", "get_behavior_results", "propose_behavior", "find_species", "create_document", "create_report", "set_camera_locations", "list_app_actions", "run_app_action", "get_app_help"}
 # Una conversacion guardada antes de que existieran tambien las recibe.
-LATER = {"get_app_help", "get_review_index", "get_behavior_results", "find_species", "create_report", "set_camera_locations", "list_app_actions", "run_app_action"}
+LATER = {"get_app_help", "get_review_index", "get_behavior_results", "propose_behavior", "find_species", "create_report", "set_camera_locations", "list_app_actions", "run_app_action"}
 
 
 class _Local:

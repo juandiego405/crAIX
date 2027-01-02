@@ -73,8 +73,8 @@ class Terminal:
                     raise AgentError("Modelo no válido.")
                 args += ["--model", model]
             names = ["mcp__" + claude_cli.re.sub(r"[^A-Za-z0-9_-]", "_", n) for n in off]
-            if names:
-                args += ["--disallowedTools", ",".join(names)]
+            # Lo que Claude quiera preguntar lo escribe en la conversacion: su cuestionario solo existe en la consola, que no se muestra.
+            args += ["--disallowedTools", ",".join(["AskUserQuestion", *names])]
         if mode == "claude":
             session = sessions.new(folder, text, model)
             args += ["--session-id", session]
@@ -86,7 +86,7 @@ class Terminal:
         if compact and mode in ("claude", "continuar"):          # cada consulta reenvia la conversacion: resumirla antes gasta menos
             env.setdefault("CLAUDE_CODE_AUTO_COMPACT_WINDOW", str(max(100_000, compact)))
         if mode in ("claude", "continuar"):
-            env.update(revisor.prepare(apart))
+            env.update(revisor.prepare(apart), CRAIX_PANEL="1")     # las autorizaciones y aprobaciones son botones del panel (mcp_server)
         with self._lock:
             self.close()
             self.buffer, self.mode, self.session = "", mode, session if mode in ("claude", "continuar") else ""
@@ -135,6 +135,16 @@ class Terminal:
             self.write(f"\x1b[200~{text}\x1b[201~")
             time.sleep(0.5)                         # Claude Code recibe lo pegado (y lee las imagenes) antes del Intro
             self.write("\r")
+
+    def ai(self) -> str:
+        """Modelo que esta respondiendo en la conversacion abierta, segun el registro de Claude Code. Vacio si no se sabe."""
+        try:
+            with open(sessions.path(self.session), "rb") as fh:
+                fh.seek(max(0, fh.seek(0, 2) - 400_000))
+                found = re.findall(rb'"model":\s*"(claude-[a-z0-9.-]{3,60})"', fh.read())
+        except (OSError, ValueError):
+            return ""
+        return found[-1].decode() if found else ""
 
     def interrupt(self) -> None:
         self.write("\x1b")

@@ -51,9 +51,11 @@ Archivos que se crean en `<carpeta madre>/_craix_analitica/`:
   * *Operativo de cada cámara*: instalación y retiro escritos por una persona (con sus fallas). Es el que cuenta
     para días‑trampa: una cámara puede estar operativa días antes de su primera foto.
   * *Declarado*: el periodo oficial de la institución, si existe.
-* **Hora de la cámara.** Si el reloj de una cámara estaba atrasado, se corrige una vez por instalación («Editar»
-  → «Corrección de la hora», o con una foto de referencia). Se conserva la hora original y los análisis usan la
-  corregida.
+* **Hora de la cámara.** «Corregir la hora» (en Datos de la campaña) arregla varias cámaras de una vez: se escribe lo que
+  marcaban y la hora real, y se ve cómo queda antes de guardar. También está en «Editar», una por una. Se conserva la hora
+  original y los análisis usan la corregida. Vale para toda la instalación.
+  * Aparece en Pendientes si una cámara tiene fechas futuras o anteriores a 2005, o si, habiendo tres cámaras o más, la suya
+    se aparta más de 300 días de la fecha central de las demás. Solo avisa.
 * **Ubicaciones.** crAIX lee el GPS de los archivos originales. Si las coordenadas de una cámara son consistentes
   (un solo sitio, radio de 150 m) la coloca en el mapa sola, guardando cuántos archivos la respaldan, entre qué
   fechas y un archivo de ejemplo (se ve al pulsar el punto). Nunca reemplaza una ubicación escrita por una persona.
@@ -304,6 +306,19 @@ escrito con otras mayúsculas, tildes o espacios se reconoce como el mismo sitio
 * **Camtrap DP 1.0.2**: `datapackage.json`, `deployments.csv`, `media.csv` y `observations.csv`.
   * Los despliegues sin fechas con zona horaria o sin coordenadas quedan fuera y se listan como bloqueantes.
 * **Reportes › Exportar y descargar** reúne lo que sirve para otros programas:
+  * **Tablas para R y Excel** (`tablas_analisis.xlsx`, `ecology/tablas.py`), con los filtros actuales y los mismos cálculos de
+    la pantalla. Cada informe trae las mismas tablas en `tablas.xlsx`.
+
+    | Hoja | Contenido |
+    |---|---|
+    | Registros | Una fila por especie y archivo, con su **evento** independiente, hora de la cámara y hora corregida |
+    | Eventos | Inicio, fin, hora decimal (para `overlap` o `activity`), archivos y tamaño de grupo |
+    | Esfuerzo | Horas y días-cámara por instalación, sin fallas |
+    | IAR | Eventos por 100 días, de la campaña y por sitio, con los ceros |
+    | Matriz | Especie × sitio × ocasión: 1, 0 o NA (para `unmarked`) |
+    | Esfuerzo por ocasión, Ocasiones, Sitios | Covariables de detección, fechas, coordenadas, altura, hábitat y cebo |
+    | Curva de especies | Rarefacción |
+
   * **Camtrap DP** con los filtros actuales.
   * **Timelapse**: `timelapse_reconocimiento_crAIX.json` en la carpeta de la campaña (formato de salida de
     MegaDetector, el mismo de AddaxAI; rutas relativas a esa carpeta; videos con `frame_rate`,

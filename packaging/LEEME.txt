@@ -12,8 +12,8 @@ REQUISITOS DEL EQUIPO
   - Windows 10 u 11 de 64 bits.
   - Recomendado: tarjeta NVIDIA (RTX 3060 o superior) con el driver actualizado.
     Sin tarjeta NVIDIA tambien funciona, pero mas lento.
-  - 16 GB de RAM y unos 10 GB libres en disco.
-  - No necesita internet ni instalar Python.
+  - 16 GB de RAM y unos 20 GB libres en disco.
+  - No necesita internet ni instalar nada mas: los modelos vienen incluidos.
 
 INSTALACION EN OTRO PC
   - Con instalador: copie JUNTOS crAIX_Setup_0.4.2.exe y todos los archivos
@@ -50,9 +50,14 @@ COMO SE USA
      - SpeciesNet propone la especie de cada animal; acepte o corrija.
   5. RESUMEN y ANALITICA
      - "Analizar comportamiento" es opcional: sugiere que hace cada animal en
-       los videos. En este equipo es gratis, pero la primera vez descarga
-       3,4 GB (la entrega completa ya los trae); tambien puede usar Claude o
-       ChatGPT si los tiene conectados.
+       los videos. En este equipo es gratis y ya viene incluido; tambien puede
+       usar Claude o ChatGPT si los tiene conectados.
+     - INGA (boton de arriba a la derecha) es el auxiliar biologo de crAIX.
+       Es opcional: conecte su cuenta de Claude o ChatGPT y pidale lo que
+       necesite. Es lo unico que usa internet.
+     - Tambien puede pedirle cosas a crAIX desde la app de Claude o de ChatGPT.
+       La conexion con Claude se hace sola al entrar con su cuenta. Guia con
+       dibujos: boton "?", tema "Usar crAIX desde Claude, ChatGPT y otras IA".
      - Resultados por camara, mapa, especies, esfuerzo de muestreo y
        exportaciones (plantilla SiB, Darwin Core, Camtrap DP, Timelapse, fotos
        y videos con recuadros).

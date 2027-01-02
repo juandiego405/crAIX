@@ -20,13 +20,13 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from fastapi import APIRouter, HTTPException, Request
-from fastapi.responses import FileResponse, HTMLResponse
+from fastapi.responses import FileResponse, HTMLResponse, Response
 from pydantic import BaseModel
 
 from .. import __version__
 from ..review.service import ReviewError
 from ..storage import detections_json
-from . import acciones, ayuda, buscar, files, plantilla, reports, stats, triage, viewer
+from . import acciones, ayuda, buscar, files, historia, plantilla, reports, stats, triage, viewer
 from . import policy as P
 from .campaign import Orchestrator
 from .evidence import FORMATS, Evidence, encode, mosaic, to_relative
@@ -38,6 +38,7 @@ from .proposals import BULK, Proposals
 from .store import AgentStore, now
 
 LOCAL_HOSTS = {"127.0.0.1", "localhost", "testserver"}
+MEDIA = {".jpg", ".jpeg", ".png", ".mp4", ".mov", ".avi"}          # de lo que se hace miniatura
 
 
 def _img(name: str, jpeg: bytes, mime: str = "image/jpeg") -> dict:
@@ -48,6 +49,9 @@ def _page(items: list, limit: int, offset: int) -> dict:
     part = items[offset:offset + limit]
     return {"total": len(items), "desde": offset, "siguiente": offset + limit if offset + limit < len(items) else None,
             "items": part}
+
+
+DIRECT = "Revisión directa de crAIX"
 
 
 class Activity:
@@ -171,7 +175,7 @@ class AgentService(SimpleNamespace):
         md += ["", "## Correcciones a los modelos", "",
                f"- Falsos positivos: {d['false_positive']} · falsos negativos: {d['false_negative']}",
                f"- Individuos repetidos quitados: {i['removed']} · omitidos agregados: {i['manual']}",
-               f"- Especies corregidas: {s['corrected']} de {s['verified']} verificadas", "", "## Revisión con agente", "",
+               f"- Especies corregidas: {s['corrected']} de {s['verified']} verificadas", "", "## Revisión con INGA", "",
                f"- Propuestas: {rev['propuestas']} · {rev['por_estado']}", "", "## Requiere a una persona", ""]
         md += [f"- {p['id']} {p['titulo']}: {p['archivo'] or 'varios archivos'}"
                + (f" (crítica: {'; '.join(p['motivos_criticos'][:2])})" if p["critica"] else "") for p in pend] or ["- Nada pendiente."]
@@ -289,6 +293,8 @@ class AgentOps:
         from ..api.folder_picker import save_last_folder
         job = s.orch.start(folder, kind, camaras, agente or {}, **{k: v for k, v in opt.items() if v is not None})
         save_last_folder(str(folder))           # la interfaz se abre en el mismo proyecto
+        if (agente or {}).get("cliente") != DIRECT:      # lo pidio la persona: la pantalla pasa a mostrarlo. En una revision directa no se le interrumpe
+            s.activity.note("inicio", folder, trabajo=job["id"], clase=kind)
         return job
 
     def start_detection(self, folder, camaras=None, agente=None):
@@ -304,7 +310,7 @@ class AgentOps:
     def start_species_classification(self, folder, camaras=None, pais=None, umbral=None, agente=None):
         return self._start(folder, "especies", camaras, agente, pais=self._country(pais), umbral_especies=umbral)
 
-    def start_campaign_processing(self, folder, camaras=None, hasta="reporte", reanalizar=False, pais=None, umbral=None,
+    def start_campaign_processing(self, folder, camaras=None, hasta="deteccion", reanalizar=False, pais=None, umbral=None,
                                   agente=None):
         steps = ["deteccion", "reanalisis", "revision", "especies", "revision_especies", "reporte"]
         last = {"deteccion": 1, "especies": 3, "reporte": 5}.get(hasta)
@@ -328,7 +334,9 @@ class AgentOps:
 
     def resume_processing(self, folder, trabajo):
         self.s.policy.require("propuesta", "Retomar")
-        return self.s.orch.resume(folder, trabajo)
+        job = self.s.orch.resume(folder, trabajo)
+        self.s.activity.note("inicio", folder, trabajo=job["id"], clase=job["pasos"][job["paso"]])
+        return job
 
     def get_processing_errors(self, folder, trabajo=None):
         jobs = [self.s.orch.get(folder, trabajo)] if trabajo else self.s.orch.load(folder)
@@ -408,8 +416,30 @@ class AgentOps:
                         "quitados": it["removed_animals"], "reanalisis": signals.get(item)})
         return out
 
+    def _media(self, folder, item: str) -> str:
+        """El archivo que se quiere ver, aunque se haya pedido por uno de sus recortes o sin su subcarpeta."""
+        parts, ev = Path(item).parts, self.s.ev
+        if len(parts) > 2 and parts[-2] in ev.crop_dirs:
+            return self.s.props._media_id(folder, self.s.props.find_crop(folder, item)[1])
+        if len(parts) >= 2 and ".." not in parts and not (folder / item).is_file():
+            found = [f"{parts[0]}/{d}/{parts[-1]}" for d in ev.media_dirs if (folder / parts[0] / d / parts[-1]).is_file()]
+            if len(found) == 1:
+                return found[0]
+        return item
+
     def view_media(self, folder, id, segundos=None, cuadros=None, recuadros=True, cuadricula=False, region=None):
+        id, notes = self._media(folder, id), []
         _, info, first = self._frame(folder, id, None, None)
+        if region and len(region) == 4 and (region[0] + region[2] > 1.001 or region[1] + region[3] > 1.001) \
+                and max(region) <= 1 and region[2] > region[0] and region[3] > region[1]:
+            x, y, right, bottom = region                     # la dio por sus esquinas: aqui solo se mira, no se guarda nada
+            region = [x, y, right - x, bottom - y]
+            notes.append("La region se leyo como esquinas [x1, y1, x2, y2].")
+        if cuadros and info["tipo"] != "imagen" and (last := max(info["cuadros"], 1)):
+            inside = [c for c in cuadros if 1 <= int(c) <= last] or [last]
+            if len(inside) < len(cuadros):
+                notes.append(f"El video tiene cuadros de 1 a {last}: los demas se omitieron.")
+            cuadros = inside
         if info["tipo"] == "imagen":
             nums = [0]
         elif cuadros:
@@ -417,10 +447,11 @@ class AgentOps:
         else:
             nums = [self.s.ev.frame_of(info, x) for x in (segundos or [None])[:8]]
         views = self.s.ev.view(folder, id, nums, recuadros, cuadricula, region, flagged=self._flagged(folder, id))
-        return {"datos": {"id": id, **info, "vistas": [{k: v for k, v in w.items() if k != "jpeg"} for w in views]},
+        return {"datos": {"id": id, **info, **({"avisos": notes} if notes else {}), "vistas": [{k: v for k, v in w.items() if k != "jpeg"} for w in views]},
                 "imagenes": [_img(f"cuadro {w['cuadro']}", w["jpeg"]) for w in views]}
 
     def get_video_contact_sheet(self, folder, id, cuadros=12, desde_s=None, hasta_s=None, recuadros=True):
+        id = self._media(folder, id)
         jpeg, meta = self.s.ev.contact_sheet(folder, id, cuadros, desde_s, hasta_s, recuadros, self._flagged(folder, id))
         return {"datos": meta, "imagenes": [_img("mosaico", jpeg)]}
 
@@ -538,7 +569,7 @@ class AgentOps:
         st, p = AgentStore(folder), acciones.masked(p)
         out = {"datos": {k: v for k, v in p.items() if k != "huella"}}
         if p["tipo"] == "accion" and p["estado"] == "pendiente":     # la conversacion pudo empezar en otra campaña
-            out["datos"] |= {"campana": folder.name, "para_aprobar": f"Diga que es en la campaña «{folder.name}» y que la aprueba en este panel del agente, en el botón «Decisiones» o «Ver» al final del chat. Sin enlaces."}
+            out["datos"] |= {"campana": folder.name, "para_aprobar": f"Diga que es en la campaña «{folder.name}» y que la aprueba en este panel de INGA, en el botón «Decisiones» o «Ver» al final del chat. Sin enlaces."}
         if images:
             keys = [k for k in p["evidencia"] if not (k.startswith("recorte") and "comparacion" in p["evidencia"])]
             out["imagenes"] = []
@@ -640,6 +671,12 @@ class AgentOps:
         rows = [r for r in reversed(AgentStore(folder).history()) if not propuesta or r.get("propuesta") == propuesta]
         return _page(rows, self._limit(limite), desde)
 
+    def get_traceability(self, folder, evento="", persona="", fase="", camara="", buscar="", archivo="", desde="", hasta="", solo_en_bloque=False,
+                         solo_deshecho=False, limite=20, pos=0):
+        """La misma linea de tiempo que ve la persona en Trazabilidad (historia.py)."""
+        return self.s.history.tell(folder, evento, max(1, min(self._limit(limite), 50)), max(0, pos), persona=persona, fase=fase, camara=camara, buscar=buscar,
+                                   archivo=archivo, desde=desde, hasta=hasta, bloque=solo_en_bloque, deshecho=solo_deshecho)
+
     # ------------------------------------------------------------------ analisis
     def get_statistics(self, folder, tipo="procesamiento"):
         return stats.compute(self.s, folder, tipo)
@@ -715,8 +752,15 @@ class AgentOps:
     def propose_species_batch(self, folder, etiqueta, justificacion, recortes=None, mosaico=None, casillas=None, rasgos="",
                               confianza=None, a_ciegas=False, agente=None):
         crops = list(recortes or []) + (self.s.mosaics.crops_of(folder, mosaico, casillas or []) if mosaico else [])
-        return self._view(folder, self.s.props.species_batch(folder, agente or {}, crops, etiqueta, justificacion, rasgos,
-                                                             confianza, a_ciegas), False)
+        state = {i["id"]: i["status"] for i in self.s.species.list_items(folder)["items"]}
+        done = [c for c in crops if state.get(c, "pendiente") != "pendiente"]
+        if len(done) < len(crops):                           # lo que ya se confirmo no frena a los demas
+            crops = [c for c in crops if c not in done]
+        out = self._view(folder, self.s.props.species_batch(folder, agente or {}, crops, etiqueta, justificacion, rasgos,
+                                                            confianza, a_ciegas), False)
+        if done:
+            out["datos"]["ya_confirmados"] = {"recortes": done[:20], "total": len(done), "nota": "No entraron: para cambiar uno use propose_species_correction."}
+        return out
 
     def propose_new_species(self, folder, nombre_comun, clase, justificacion, orden="", familia="", genero="", especie="",
                             recortes=None, confianza=None, agente=None):
@@ -830,6 +874,7 @@ def install(app, settings, *, jobs, stage3, engine, folders, review, species, ec
     svc.mosaics, svc.activity, svc.audit = Mosaics(svc), Activity(), Audit(svc)
     svc.orch = Orchestrator(svc)
     acciones.install(app, svc)
+    svc.history = historia.Historia(settings, engine, lambda n: a.title or a.does if (a := acciones.ACTIONS.get(n)) else "Cambió algo en crAIX")
 
     def apply_many(folder: Path, ids: list[str] | None, actor: str) -> dict:
         if ids is None:
@@ -848,6 +893,8 @@ def install(app, settings, *, jobs, stage3, engine, folders, review, species, ec
                 for pid in some:
                     one(folder, pid, actor, done, failed, busy)
         return {"aplicadas": done, "fallidas": failed}
+
+    svc.apply_many = apply_many
 
     def one(folder: Path, pid: str, actor: str, done: list, failed: list, busy: str) -> None:
         for last in (False, True):                       # OneDrive o el antivirus pueden tener el archivo ocupado un momento
@@ -890,6 +937,8 @@ def install(app, settings, *, jobs, stage3, engine, folders, review, species, ec
     def operate(name: str, folder: str, args: dict) -> dict:
         """La misma operacion de /op/{name}, para el chat integrado (corre en este proceso)."""
         where = pol.folder(folder)
+        if "agente" in args and (who := args["agente"] or {}).get("panel") and not who.get("modelo") and (chat := getattr(svc, "chat", None)):
+            args = {**args, "agente": {**who, "modelo": chat.terminal.ai(), "identidad": "leida por crAIX del registro de Claude Code"}}
         if name in svc.activity.LOOK and pol.mode != "consulta":
             svc.mosaics.glance(where, args.get("id"))
         svc.activity.before(name, where, args)
@@ -1035,6 +1084,37 @@ def install(app, settings, *, jobs, stage3, engine, folders, review, species, ec
                 tax.search(q, country, limit=25) if q.strip() else tax.relatives(cerca, country, svc.props._verified_uuids(folder)))
         except (ReviewError, OSError) as exc:
             raise HTTPException(400, str(exc))
+
+    # ---- linea de tiempo: solo lectura
+    @router.get("/trazabilidad")
+    def timeline(carpeta: str, request: Request, persona: str = "", fase: str = "", camara: str = "", buscar: str = "", archivo: str = "",
+                 desde: str = "", hasta: str = "", bloque: bool = False, deshecho: bool = False, hecho: str = "", pos: int = 0, limite: int = 40):
+        guard(request)
+        try:
+            return svc.history.timeline(pol.folder(carpeta), max(1, min(limite, 200)), max(0, pos), persona=persona, fase=fase, camara=camara, buscar=buscar,
+                                        archivo=archivo, desde=desde, hasta=hasta, bloque=bloque, deshecho=deshecho, hecho=hecho)
+        except (ReviewError, OSError, ValueError) as exc:
+            raise HTTPException(400, str(exc))
+
+    @router.get("/trazabilidad/hecho")
+    def timeline_event(carpeta: str, id: str, request: Request, camara: str = "", buscar: str = "", archivo: str = "", pos: int = 0, limite: int = 60):
+        guard(request)
+        try:
+            return svc.history.detail(pol.folder(carpeta), id, max(1, min(limite, 200)), max(0, pos), camara, buscar, archivo)
+        except (ReviewError, OSError, ValueError) as exc:
+            raise HTTPException(400, str(exc))
+
+    @router.get("/trazabilidad/mini")
+    def timeline_thumb(carpeta: str, id: str, request: Request):
+        guard(request)
+        try:
+            path = review.resolve(pol.folder(carpeta), id)
+            jpg = historia.thumbnail(path) if path.suffix.lower() in MEDIA else None
+        except (ReviewError, OSError, ValueError) as exc:
+            raise HTTPException(404, str(exc))
+        if jpg is None:
+            raise HTTPException(404, "Sin imagen.")
+        return Response(jpg, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=3600"})
 
     @router.get("/rechazados")
     def rejected(carpeta: str, request: Request):

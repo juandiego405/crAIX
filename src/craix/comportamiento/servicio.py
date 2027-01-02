@@ -80,6 +80,11 @@ def confirmed(f: dict) -> bool:
     return all(a["status"] in ("aceptado", "corregido") and a["species"] and not str(a["reviewer"] or "").startswith(AI_PREFIX) for a in f["animals"])
 
 
+def verified(f: dict) -> bool:
+    """Como lo muestra la pantalla: «Verificado», lo haya aceptado una persona o la IA."""
+    return all(a["status"] in ("aceptado", "corregido") and a["species"] for a in f["animals"])
+
+
 def _wild(f: dict) -> bool:
     """Nada de personas ni de archivos en blanco."""
     return bool(A.species(f)) and not any((t.get("genero") or "").lower() == "homo" or t.get("nivel") in ("ninguno", None) for t in A.species(f))
@@ -125,6 +130,7 @@ class Behavior:
         self._turn = threading.RLock()
         self.talk = ""                                                    # la conversacion de Claude Code que abrio este analisis
         self._start = threading.Lock()
+        self._phase: tuple = ((), 0.0)                                    # en que va el analisis de un solo video, y desde cuando
         self._past: dict[tuple[str, str], tuple[list, list]] = {}         # (carpeta, persona) -> (deshacer, rehacer); mientras crAIX siga abierto
 
     # ------------------------------------------------------------------ que hay
@@ -192,7 +198,20 @@ class Behavior:
         """Liviano: la pantalla lo consulta mientras algo corre."""
         self._check()
         run = self.run if self.run and self.run["carpeta"] == str(self.svc.policy.folder(folder)) else None
-        return {"corrida": run, "corriendo": self.running(), "motor": self.files.state()}
+        return {"corrida": {**run, "avance": self._share(run)} if run else None, "corriendo": self.running(), "motor": self.files.state()}
+
+    def _share(self, run: dict) -> float:
+        """De 0 a 1. Con un solo video no hay cuenta que mostrar: se estima por lo que tarda en este equipo, sin llegar nunca al final antes de tiempo."""
+        if not run.get("video"):
+            return round((run["hechos"] + run["omitidos"]) / max(1, run["total"]), 3)
+        if run["estado"] != "en_curso":
+            return 1.0
+        if self._phase[0] != (run["id"], run["titulo"]):
+            self._phase = ((run["id"], run["titulo"]), time.monotonic())
+        each = _pace().get("local", FIRST["local"])["s"]
+        opening, gone = OPEN_S / (OPEN_S + each), time.monotonic() - self._phase[1]
+        share = lambda length: 1 - 0.5 ** (2.5 * gone / max(1, length))          # si tarda mas de lo esperado, sigue avanzando cada vez mas lento # noqa: E731
+        return round(opening + (1 - opening) * share(each) if run["titulo"].startswith("Mirando") else opening * share(OPEN_S), 3)
 
     def results(self, folder: str) -> dict:
         folder = self.svc.policy.folder(folder)
@@ -200,7 +219,9 @@ class Behavior:
                 "nombres": A.NAMES, "importantes": A.KEY}
 
     # ------------------------------------------------------------------ analizar
-    def start(self, folder: str, option: str, model: str = "", ids: list[str] | None = None, replace: bool = False) -> dict:
+    def start(self, folder: str, option: str, model: str = "", ids: list[str] | None = None, replace: bool = False,
+              video: str = "") -> dict:
+        """`video`: solo ese, pedido desde su tarjeta. Basta que su especie diga «Verificado», y lo ya revisado por una persona no se pierde."""
         folder = self.svc.policy.folder(folder)
         self._check()
         if option not in ("local", PLAN, *CLOUD):
@@ -218,23 +239,28 @@ class Behavior:
             elif option == PLAN:
                 self.svc.policy.require("propuesta", "Analizar con una IA en la nube")
                 if not self.account()["listo"]:
-                    raise AgentError("Primero conecte su cuenta de Claude en los ajustes del agente.")
+                    raise AgentError("Primero conecte su cuenta de Claude en los ajustes de INGA.")
                 term = self.svc.chat.terminal
                 if term.alive and term.session != self.talk and not replace:
-                    raise AgentError("CONVERSACION_ABIERTA: hay una conversación con Claude abierta en el agente.")
+                    raise AgentError("CONVERSACION_ABIERTA: hay una conversación con Claude abierta en INGA.")
                 model = "Claude Code"
             else:
                 self.svc.policy.require("propuesta", "Analizar con una IA en la nube")
                 who = next(p for p in self.svc.chat.status(False)["proveedores"] if p["id"] == option)
                 if not (who["clave"] if option == "claude" else who.get("sesion")):
-                    raise AgentError(f"Primero conecte {'Claude' if option == 'claude' else 'ChatGPT'} en los ajustes del agente.")
+                    raise AgentError(f"Primero conecte {'Claude' if option == 'claude' else 'ChatGPT'} en los ajustes de INGA.")
                 model = model or self.svc.chat._default_model(option)
                 if option == "claude" and model not in CLAUDE_MODELS:
                     raise AgentError("Ese modelo de Claude no está disponible.")
                 self.svc.chat._provider(option, model, [], A.SYSTEM)                        # lo que falle, aqui y no a mitad de camino
-            ready, _, _ = self._videos(folder)
             done = AgentStore(folder).table(TABLE)
-            if ids is None:
+            ready = [] if video else self._videos(folder)[0]
+            if video:
+                todo = [self._one(folder, video)]
+                if (old := done.get(video)) and (old.get("nueva") or old["estado"] == "sugerido" and old.get("proveedor") == "agente"):
+                    raise AgentError("Ese video tiene un análisis de INGA por confirmar. Confírmelo o elimínelo antes de pedir otro." if not old.get("nueva")
+                                     else "Ese video ya tiene otro análisis por elegir.")
+            elif ids is None:
                 todo = [f for f in ready if (done.get(f["id"]) or {}).get("firma") != A.signature(f)]
             else:
                 want = set(ids)
@@ -244,7 +270,7 @@ class Behavior:
             self.halt.clear()
             self.run = {"id": uuid.uuid4().hex[:8], "carpeta": str(folder), "opcion": option, "modelo": model, "estado": "en_curso",
                         "titulo": "Abriendo el análisis" if option == "local" else "Preparando", "total": len(todo), "hechos": 0, "omitidos": 0,
-                        "importantes": 0, "tokens": 0, "usd": 0.0, "faltan_s": None, "mensaje": ""}
+                        "importantes": 0, "tokens": 0, "usd": 0.0, "faltan_s": None, "mensaje": "", "video": video}
             if option == PLAN:
                 self._open(folder, self.run, todo)
                 return self.run
@@ -300,9 +326,9 @@ class Behavior:
             elif t - p["began"] > 10 and not (term.alive and term.session == self.talk):
                 self._end("detenido", "La conversación con Claude se cerró. Lo ya analizado se conserva; pulse Analizar para seguir.")
             elif t - p["last"] > QUIET_S:
-                self._end("error", "Claude dejó de avanzar. Abra el agente para ver el motivo. Lo ya analizado se conserva.")
+                self._end("error", "Claude dejó de avanzar. Abra INGA para ver el motivo. Lo ya analizado se conserva.")
             elif not p["calls"] and t - p["began"] > 75:
-                p["run"]["titulo"] = "Claude aún no empieza. Abra el agente por si pregunta algo"
+                p["run"]["titulo"] = "Claude aún no empieza. Abra INGA por si pregunta algo"
 
     def batch(self, folder: Path) -> tuple[dict, list[str]]:
         """Los siguientes videos para un agente, reservados: dos agentes no reciben el mismo."""
@@ -392,20 +418,32 @@ class Behavior:
         for name, t, top in (("que_se_ve", text, SHORT), ("detalle", detail, LONG)):
             if len(t) > top:
                 raise AgentError(f"{name} tiene {len(t)} letras y caben {top}: resúmalo y guárdelo otra vez.")
-        f = next((x for x in self._videos(folder)[0] if x["id"] == vid), None)
-        if f is None:
-            raise AgentError("No se guardó: solo se guarda el comportamiento de videos con la especie confirmada por una persona. Use el id exacto del video; "
-                             "si es ese, pídale que confirme la especie en «Identificar especies» y que después le pida guardarlo.")
+        try:
+            f = self._one(folder, vid)
+        except AgentError:
+            raise AgentError("No se guardó: solo se guarda el comportamiento de videos con la especie verificada. Use el id exacto del video; "
+                             "si es ese, pídale a la persona que verifique la especie en «Identificar especies» y que después le pida guardarlo.") from None
         claim(folder)
         r = {**self._row(f, {"que_se_ve": text, "prueba": proof, **{c: "si" for c in yes}}, model or "agente", "agente"), "detalle": detail}
+        kept = self._suggest(folder, vid, r, model or "agente")
+        return {"guardado": vid, "nombre": Path(vid).name, "nota": "Quedó como sugerencia en Resumen, en la tarjeta Comportamiento de ese video. Dígale a la persona que la confirme o la corrija ahí."
+                + (" Ya había un análisis revisado por una persona: no se cambió; ella elige cuál deja." if kept else "")}
+
+    def _one(self, folder: Path, vid: str) -> dict:
+        f = next((x for x in self.svc.species.summary(folder)["files"] if x["id"] == vid and x["kind"] == "video" and verified(x) and _wild(x)), None)
+        if f is None:
+            raise AgentError("Ese video no se puede analizar: necesita la especie verificada de un animal.")
+        return f
+
+    def _suggest(self, folder: Path, vid: str, r: dict, model: str) -> bool:
+        """Guarda una sugerencia para un video. Cierto si una persona ya lo habia revisado: lo suyo sigue igual y el nuevo queda a su lado."""
         st = AgentStore(folder)
         with st.lock:
             old = st.table(TABLE).get(vid)
             kept = bool(old and old["estado"] != "sugerido")
             st.update_table(TABLE, {vid: {**old, "nueva": r} if kept else r})
-        st.log("comportamiento_propuesto", AI_PREFIX + (model or "agente"), archivo=vid, conductas=r["conductas"], reemplaza=None if kept else old)
-        return {"guardado": vid, "nombre": Path(vid).name, "nota": "Quedó como sugerencia en Resumen, en la tarjeta Comportamiento de ese video. Dígale a la persona que la confirme o la corrija ahí."
-                + (" Ya había un análisis revisado por una persona: no se cambió; ella elige cuál deja." if kept else "")}
+        st.log("comportamiento_propuesto", AI_PREFIX + model, archivo=vid, conductas=r["conductas"], reemplaza=None if kept else old)
+        return kept
 
     @staticmethod
     def _row(f: dict, said: dict, model: str, source: str) -> dict:
@@ -414,7 +452,10 @@ class Behavior:
 
     def _done(self, folder: Path, run: dict, f: dict, said: dict, t: dict, took: float) -> None:
         r = self._row(f, said, run["modelo"], run["opcion"])
-        AgentStore(folder).update_table(TABLE, {f["id"]: r})
+        if run.get("video"):
+            self._suggest(folder, f["id"], r, run["modelo"])
+        else:
+            AgentStore(folder).update_table(TABLE, {f["id"]: r})
         run["hechos"] += 1
         run["importantes"] += any(k in r["conductas"] for k in A.KEY)
         t["s"] += took
@@ -512,7 +553,7 @@ class Behavior:
                 except queue.Empty:
                     return
                 if limit and run["usd"] >= limit:
-                    fail.append(ProviderError(f"Se llegó al límite de gasto (US$ {limit:g}). Lo ya analizado se conserva; puede subirlo en Ajustes del agente."))
+                    fail.append(ProviderError(f"Se llegó al límite de gasto (US$ {limit:g}). Lo ya analizado se conserva; puede subirlo en Ajustes de INGA."))
                     return
                 try:
                     one(f)
@@ -556,14 +597,14 @@ class Behavior:
         return _public(r)
 
     def choose(self, folder: str, vid: str, person: str, use: bool, seen: str | None = None) -> dict:
-        """El agente analizo otra vez un video ya revisado: la persona deja el nuevo (queda confirmado por ella) o conserva el suyo."""
+        """La IA analizo otra vez un video ya revisado: la persona deja el nuevo (queda confirmado por ella) o conserva el suyo."""
         folder, person = self.svc.policy.folder(folder), self._person(person)
         st = AgentStore(folder)
         with st.lock:
             old = st.table(TABLE).get(vid)
             if not old or not old.get("nueva"):
                 raise AgentError("Ese video no tiene otro análisis por elegir.")
-            _same(old, seen, vid, "usar el análisis del agente" if use else "conservar el anterior")
+            _same(old, seen, vid, "usar el análisis nuevo" if use else "conservar el anterior")
             r = {**old["nueva"], "estado": "confirmado", "persona": person, "revisado": now()} if use else {k: v for k, v in old.items() if k != "nueva"}
             st.update_table(TABLE, {vid: r})
             self._remember(folder, person, vid, old, r)

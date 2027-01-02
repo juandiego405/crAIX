@@ -26,7 +26,7 @@
     const c = list[at];
     write(`Rechazados · ${at + 1} de ${list.length}`, c.fase === "especies" ? "Elija la especie y guárdela: pasa solo al siguiente." : "Decida este archivo: pasa solo al siguiente.", "Saltar");
     moving = true;
-    try { await window.craixIr(c.fase === "especies" ? { recorte: c.id } : { id: c.id, fase: "deteccion" }); } finally { moving = false; }
+    try { await window.craixIr(c.fase === "especies" ? { recorte: c.id, repaso: true } : { id: c.id, fase: "deteccion" }); } finally { moving = false; }
   }
   async function whole() {
     const had = list.length; phase = "todo"; moving = true;

@@ -40,20 +40,20 @@ La campaña nace con esa carpeta. Si después agrega archivos, se suman a la mis
 busca: internet offline conexion desconectado campo sin red local descargar modelo
 ver: privacidad, abrir-campana
 
-Casi todo crAIX funciona sin conexión. Dos funciones necesitan descargar antes su modelo, una sola vez:
+crAIX trae incluidos sus modelos y funciona sin conexión, salvo lo que consulta servicios de internet:
 
-| Función | Sin internet | Antes de salir a campo |
-|---|---|---|
-| Detectar, revisar e identificar especies | Sí | Nada |
-| Resumen, analítica y esta ayuda | Sí | Nada |
-| Memoria visual | Sí | Nada |
-| Comportamiento en este equipo | Sí | Descargar el modelo (3,4 GB) |
-| Dictado por voz | Sí | Descargar el modelo (0,5 a 1,6 GB) |
-| Agente y comportamiento con ChatGPT o Claude | No | |
-| Capas de mapa externas | No | |
-| Actualizar las fuentes de conservación | No | Hacerlo antes |
+| Función | Sin internet |
+|---|---|
+| Detectar, revisar e identificar especies | Sí |
+| Resumen, analítica y esta ayuda | Sí |
+| Memoria visual | Sí |
+| Comportamiento en este equipo | Sí |
+| Dictado por voz | Sí |
+| INGA y comportamiento con ChatGPT o Claude | No |
+| Capas de mapa externas | No |
+| Actualizar las fuentes de conservación | No: hágalo antes de salir |
 
-> El modelo de comportamiento se descarga desde «Analizar comportamiento». Haga una prueba sin conexión antes de viajar.
+> Haga una prueba sin conexión antes de viajar. Si crAIX le ofrece descargar un modelo, esa instalación no lo trae: descárguelo una vez, con internet.
 
 # retomar | Seguir otro día donde quedó | Primeros pasos
 busca: retomar continuar guardar cerrar guardado avance pausa detener otro dia perder
@@ -217,6 +217,34 @@ En la carpeta madre quedan los registros: `_craix_datos.db` (lo que usa crAIX), 
 
 > No borre ni renombre `_craix_datos.db`: ahí están las revisiones de la campaña.
 
+# linea-tiempo | Cómo leer la línea de tiempo | Revisión
+busca: trazabilidad linea de tiempo quien aprobo cuando bloque masivo deshecho historia archivo auditoria responsable
+vista: viewTrace
+ver: trazabilidad, deshacer, aprobar-bloque, resultados
+
+«Trazabilidad» cuenta lo que se ha hecho en la campaña, de lo más reciente a lo más antiguo. Se arma sola con los registros que crAIX ya guarda; usted no tiene que anotar nada.
+
+**Qué dice cada punto**
+
+- Quién lo hizo: una persona, INGA o crAIX. Cada uno tiene su color.
+- Qué hizo, cuándo y en qué cámaras.
+- Las primeras imágenes. El botón de los archivos abre el listado completo, aunque sean miles.
+- Con qué está relacionado: la propuesta de INGA de la que viene, o la decisión que la deshizo.
+
+| Señal | Significado |
+|---|---|
+| «En bloque» | Varios archivos aprobados con un solo botón. No significa que se miraran uno por uno |
+| «Deshecho» | La decisión ya no vale. Se conserva para que se sepa que existió |
+| «Cambió después» | Alguien decidió otra cosa más tarde sobre ese archivo |
+
+Las decisiones de a una, seguidas y de la misma persona, se juntan en un solo punto. No llevan la señal de bloque.
+
+**La historia de un archivo.** En cualquier listado, «Su historia» deja solo lo que ha pasado con ese archivo.
+
+**Las cifras de arriba** cuentan decisiones que siguen vigentes: aprobar dos veces lo mismo no suma dos.
+
+> Las tablas de siempre siguen ahí, para Excel o CSV: «Tabla de detecciones» y «Tabla de especies».
+
 # atajos | Atajos de teclado | Revisión
 busca: atajos teclado teclas rapido shortcut
 vista: viewReview, viewSpecies, viewSummary
@@ -376,6 +404,33 @@ Muestra a qué hora empieza cada evento. La fase (diurna, crepuscular o nocturna
 
 > Con menos de 10 registros no se muestran porcentajes: no alcanza para describir un patrón.
 
+# reloj | Una cámara quedó con la fecha u hora mal | Problemas
+busca: reloj fecha hora mal desconfigurada offset desfase exif corregir atrasada adelantada 2015 2000 zona pilas
+vista: viewEco
+ver: fechas-camaras, hora-camaras, horarios
+
+Pasa al cambiar las pilas o si nadie puso la fecha. Se corrige en varias cámaras a la vez:
+
+1. Busque una foto en la que sepa la hora verdadera, por ejemplo la de la instalación.
+2. En «Analítica», abra «Datos de la campaña» y pulse «Corregir la hora».
+3. Escriba lo que marcaba la cámara y la hora real, y marque las cámaras con ese mismo error.
+
+La tabla muestra cómo quedaría la primera captura antes de guardar. Las fotos no cambian: se conserva la hora original y los análisis usan la corregida.
+
+crAIX avisa en «Pendientes» cuando la fecha de una cámara no va con las demás.
+
+> La corrección vale para toda la instalación. Si el reloj se dañó a mitad de la campaña, registre dos instalaciones y corrija solo la segunda.
+
+# dos-equipos | Varias personas en la misma campaña | Entregas
+busca: varias personas dos computadores equipos compartida onedrive servidor nas red multiusuario simultaneo bloqueada en uso mirar
+ver: mover-campana, retomar
+
+- **En el mismo computador:** pueden abrir varias ventanas. crAIX avisa si otra persona ya cambió lo que está viendo.
+- **Carpeta de OneDrive, servidor o NAS:** por turnos. Mientras un computador la edita, los demás ven arriba quién es y solo pueden mirar. Al cerrar crAIX allá, sigue el otro. Si ese equipo se apagó de golpe, queda libre en unos 10 minutos.
+- **A la vez:** repartan las cámaras en carpetas madre distintas, una por persona.
+
+> OneDrive tarda en sincronizar y sin internet no avisa. Antes de turnarse, espere a que termine de sincronizar.
+
 # mover-campana | Llevar una campaña a otro equipo | Entregas
 busca: mover campaña trasladar otro computador equipo copiar portatil disco respaldo copia seguridad renombrar proyecto
 ver: resultados, retomar
@@ -393,7 +448,8 @@ ver: sib, tabla-especies, informe
 
 | Para | Use |
 |---|---|
-| Analizar en Excel o R | La tabla de «Resumen», en Excel o CSV |
+| Analizar en R o Excel | «Tablas para R y Excel», en Reportes, Exportar y descargar |
+| Una fila por animal | La tabla de «Resumen», en Excel o CSV |
 | Publicar en el SiB Colombia | Plantillas SiB, en Reportes |
 | Intercambiar datos de fototrampeo | Camtrap DP |
 | Seguir en el programa Timelapse | Timelapse |
@@ -402,27 +458,207 @@ ver: sib, tabla-especies, informe
 
 Los originales no se tocan. crAIX no publica nada por su cuenta y su validación no reemplaza la del SiB.
 
-# agente-que | Qué puede hacer el agente | Agente
-busca: agente asistente ia chat puede hacer aprobar propuesta permisos claude chatgpt ollama
-ver: agente, privacidad
+# inga | Quién es INGA y cómo funciona | INGA
+busca: inga quien es que es como funciona agente asistente auxiliar biologo ia inteligencia artificial afinar mejorar resultados precision chat
+ver: agente-que, inga-ejemplos, inga-limites, agente
 
-Responde preguntas sobre sus datos, arma informes, revisa detecciones y especies dudosas, y propone cambios.
+INGA es el auxiliar biólogo de crAIX. Usted le escribe o le habla como a un compañero de trabajo, y se encarga de dos cosas: **afinar los resultados** y **manejar crAIX por usted**.
 
-- **No aprueba nada.** Cada cambio queda como propuesta y usted decide.
-- **Es opcional.** crAIX funciona completo sin él.
-- **Puede costar.** Con ChatGPT o Claude usa su plan o cobra por uso, según lo que elija en Ajustes. Con Ollama trabaja en su equipo.
+**Por qué los resultados quedan más finos**
 
-Para tareas masivas use los modelos locales. Deje el agente para lo dudoso o lo que necesita detalle.
+Los modelos automáticos son rápidos, pero miran cada animal por separado. INGA vuelve sobre lo dudoso y lo mira como lo haría un biólogo:
 
-# privacidad | Qué sale de su equipo | Agente
+| Lo que deja el proceso automático | Lo que hace INGA |
+|---|---|
+| Una especie con poca confianza | Revisa tamaño, silueta, patrón, cola y patas, y propone la especie con sus razones |
+| Un animal sin detectar | Lo señala en el video y propone agregarlo |
+| Un animal contado dos veces | Propone quitar el repetido |
+| Una rama o una sombra tomada por animal | Propone sacarla |
+| Una especie que no vive en la zona | La pone en duda y se la muestra |
+| Un video con un comportamiento llamativo | Lo describe por momentos |
+
+**Cómo funciona**
+
+1. crAIX procesa la campaña en su equipo.
+2. INGA revisa lo que quedó con dudas y compara con la zona, los demás registros del mismo momento y lo que usted ya confirmó.
+3. Le deja propuestas con la foto, el cambio, el motivo y su confianza.
+4. Usted aprueba, corrige o rechaza. Solo entonces cambian los datos, y se puede deshacer.
+
+**Para empezar**
+
+Pulse el botón INGA o la burbuja de abajo a la derecha, conecte su cuenta una sola vez y escriba lo que necesita. No hay que aprender comandos.
+
+# agente-que | Todo lo que puede hacer INGA | INGA
+busca: inga agente puede hacer acciones funciones ubicaciones especies comportamiento informes coordenadas fallas cambios permisos manejar controlar
+ver: inga, inga-ejemplos, inga-limites
+
+Lo que usted hace con los botones, puede pedírselo a INGA.
+
+| Tema | INGA puede |
+|---|---|
+| Procesar | Iniciar, pausar y retomar cámaras, y decirle cómo va |
+| Detecciones | Revisar dudosas, agregar un animal omitido, quitar un repetido, corregir un conteo |
+| Especies | Identificar, corregir una o muchas, agregar una especie al diccionario, volver a dejar una pendiente |
+| Comportamiento | Ver un video por partes y describir qué hace el animal y en qué segundo |
+| Cámaras | Guardar ubicaciones, fechas, marca, modelo, altura, sitio, fallas y traslados |
+| Campaña | Cambiar nombre, responsables, país, sensibilidad y reglas de análisis |
+| Preguntas | Consultar, contar, filtrar y comparar sus datos, también entre campañas |
+| Informes | Hacer PDF, Word, Excel, página web o imagen, con gráficas, mapas y fotos |
+| Entregas | Preparar SiB Colombia, Darwin Core, Camtrap DP, Timelapse y el .zip de fotos |
+| Conservación | Señalar especies amenazadas y actualizar su estado |
+| Tiempo | Iniciar, pausar y corregir el registro de horas de trabajo |
+| crAIX | Abrir una pestaña, cambiar a modo oscuro, explicar cómo se hace algo |
+
+Lo que cambia datos queda para su aprobación. Lo demás, como un informe o una consulta, lo hace de una vez.
+
+# inga-ejemplos | Ejemplos de lo que puede pedirle a INGA | INGA
+busca: inga ejemplos pedir preguntar escribir frases mensajes ubicaciones especies comportamiento informe que le digo
+ver: agente-que, inga, inga-limites
+
+Escriba con sus palabras. Estos son ejemplos para copiar y adaptar.
+
+**Un trabajo completo, sin estar pendiente**
+
+- *Procese estas 4 cámaras, apruebe las detecciones y deme las sugerencias de especies.*
+- *Me voy: haga todo hasta las sugerencias y yo las reviso al volver.*
+
+Diga las cámaras y hasta dónde llegar. INGA arma un solo plan, usted lo aprueba una vez y corre completo. Lo que tenga alerta lo deja para usted.
+
+**Ubicaciones y cámaras**
+
+- *Agregue estas ubicaciones: CAM01, 4.6010, -74.0720; CAM02, 4.6055, -74.0790.*
+- *Le adjunto un Excel con las coordenadas. Guárdelas en cada cámara.*
+- *La cámara CAM01 se instaló el 3 de marzo y se retiró el 20 de abril.*
+- *La CAM02 estuvo dañada del 10 al 15 de marzo por humedad.*
+
+**Quién hizo qué**
+
+- *¿Quién aprobó las detecciones de la CAM03?*
+- *¿Qué se aprobó en bloque esta semana y cuántos archivos fueron?*
+- *¿Qué ha pasado con el archivo 05250017.MOV?*
+- *¿Qué decisiones se deshicieron y quién las deshizo?*
+
+**Cambios de especies**
+
+- *En la cámara CAM03, lo que dice venado es un pecarí de collar. Cámbielo.*
+- *Revise los felinos dudosos y dígame en qué se fijó.*
+- *¿Por qué dice puma en el video 05250017?*
+- *Agregue al diccionario la especie que falta: Aotus lemurinus, marteja.*
+
+**Detecciones y conteos**
+
+- *En el video 05250015 creo que falta un zaino. Revíselo.*
+- *Ese animal está contado dos veces.*
+- *Revise los videos sin animales de la CAM04.*
+
+**Comportamiento**
+
+- *Analice a fondo el comportamiento de este video.*
+- *¿En qué segundo aparece la cría?*
+- *¿En qué videos hay animales comiendo?*
+
+**Preguntas sobre sus datos**
+
+- *¿Cómo va la campaña y qué falta por revisar?*
+- *¿A qué horas se mueve más el ocelote?*
+- *¿Qué especies amenazadas hay y en qué cámaras?*
+- *Compare esta campaña con la anterior.*
+- *Muéstreme los paujiles de todas mis campañas.*
+
+**Informes y entregas**
+
+- *Haga un informe en Word solo de mamíferos, con el mapa de cámaras.*
+- *Las fotos más grandes, y agregue una gráfica por mes.*
+- *Un Excel con los registros de pecarí y sus conteos.*
+- *Prepare la entrega para el SiB.*
+
+**Varios pasos seguidos, a su manera**
+
+- *Cuando termine esta campaña, empiece con Campaña 05.*
+- *Apruebe las detecciones, identifique las especies y luego revíselas para yo aprobar las sugerencias.*
+
+INGA hace un paso a la vez y sugiere el siguiente. Si usted le pide varios seguidos, le muestra el plan, usted lo aprueba una vez y crAIX lo cumple en orden. Lo que tenga alerta siempre espera por usted.
+
+**Manejar crAIX**
+
+- *Procese las cámaras que faltan.*
+- *Cambie el nombre de la campaña.*
+- *Deshaga la última decisión.*
+- *¿Dónde agrego las fechas de instalación?*
+
+> El botón + de la barra de escribir sube archivos, agrega el que está viendo y trae varios de estos pedidos ya empezados.
+
+# conectar-ia | Usar crAIX desde Claude, ChatGPT y otras IA | INGA
+busca: conectar conexion mcp claude chatgpt codex dot duet cowork otra ia agente servidor comando app escritorio cuenta pro plan
+ver: inga, inga-ejemplos, privacidad
+
+No tiene que abrir INGA para pedirle algo a crAIX. También puede pedírselo a la IA que ya usa, desde su propio programa. Elija cuál y siga los dibujos:
+
+{{conexion}}
+
+**Qué se conecta solo**
+
+| Con su cuenta de | Qué hace usted |
+|---|---|
+| ChatGPT, dentro de crAIX | Pulsa «Continuar con ChatGPT» y entra. Nada más |
+| Claude, en su app | Pulsa «Con mi plan», cierra Claude y lo abre de nuevo |
+| Claude Code, dentro de crAIX | Inicia sesión. Nada más |
+| ChatGPT, en su app | Abre INGA, entra a «Ajustes», luego a «Usar crAIX desde otras IA», y pulsa «Conectar» |
+
+**Qué puede pedir desde esos programas**
+
+- *¿Cómo va mi campaña en crAIX y qué falta por revisar?*
+- *Procese las cámaras que faltan y avíseme qué quedó dudoso.*
+- *Haga con crAIX un informe de mamíferos en Word.*
+- *Busque los paujiles de todas mis campañas.*
+
+Puede unirlo con otros trabajos en el mismo mensaje: *saque de crAIX los registros de ocelote y redacte el párrafo de resultados.*
+
+**Agentes que trabajan en internet, como Dot y Claude Duet**
+
+crAIX vive en su computador y no se abre a internet. Un agente que trabaja en internet no lo ve por sí solo:
+
+- **Dot** puede pedir trabajo a su computador si usted se lo permite en la app de ChatGPT. Aún no está comprobado con crAIX.
+- **Claude Duet** recibe los archivos que usted descargue de crAIX: informes, tablas o fotos.
+- **Cowork**, en la app de Claude, sí puede usar crAIX con la app abierta. Las tareas programadas corren en internet: no cuente con crAIX en ellas.
+
+**Si no aparece**
+
+1. Cierre ese programa por completo, también junto al reloj de Windows, y ábralo de nuevo.
+2. Con Claude, pulse «No aparece en Claude», arrastre el archivo de crAIX a la ventana de Claude e instálelo.
+3. Pregúntele: *¿ves las herramientas de crAIX?*
+
+> Las fotos que mire esa IA se envían a su proveedor, igual que con INGA. Conecte solo programas de confianza.
+
+# inga-limites | Qué no hace INGA y cuándo revisar con cuidado | INGA
+busca: inga limites error equivoca equivocacion confianza no puede aprobar costo cuenta conexion internet
+ver: inga, privacidad, agente-que
+
+**No hace**
+
+- No aprueba por usted ni reemplaza su criterio.
+- No borra fotos ni videos.
+- No ve sus claves ni abre carpetas que usted no haya autorizado.
+
+**Revise con más cuidado cuando**
+
+- La toma es de noche, lejana, movida o muestra solo una parte del animal.
+- La especie se parece a otra: felinos pequeños, roedores y muchas aves.
+- Es un animal raro para la zona o el primer registro de la campaña.
+
+El porcentaje es la confianza que declara INGA. No es una probabilidad comprobada de acierto.
+
+**Conexión y costo**
+
+INGA necesita internet y una cuenta conectada: usa los límites de su plan. El resto de crAIX funciona sin internet y sin INGA.
+
+# privacidad | Qué sale de su equipo | INGA
 busca: privacidad datos salen enviar internet seguridad personas rostro imagenes proveedor openai anthropic
 ver: sin-internet, agente-que
 
-Sin el agente, sus fotos y videos no salen del computador.
+Sin INGA, sus fotos y videos no salen del computador.
 
-Con ChatGPT o Claude, las imágenes que mira el agente van a ese proveedor. No se envía nada de las carpetas de personas, y en los demás archivos marcados con personas se difuminan las que MegaDetector encuentre. **Una persona que MegaDetector no vea no se difumina.**
-
-Con Ollama las imágenes no salen del equipo.
+Con ChatGPT o Claude, las imágenes que mira INGA van a ese proveedor. No se envía nada de las carpetas de personas, y en los demás archivos marcados con personas se difuminan las que MegaDetector encuentre. **Una persona que MegaDetector no vea no se difumina.**
 
 # lento | El procesamiento es lento | Problemas
 busca: lento demora demorado tarda mucho rendimiento velocidad acelerar optimizar congela
@@ -435,6 +671,8 @@ ver: gpu-no, gpu, retomar
 2. Al terminar, el cuadro «Rendimiento» dice qué marcó el ritmo.
 3. Si fue la lectura de los archivos, copie la campaña a un disco interno. Los discos externos y las carpetas de red son más lentos.
 4. Cierre otros programas pesados si queda poca memoria.
+
+Sin tarjeta gráfica, cuente unos 2 segundos por foto. Déjelo de noche: si se detiene, sigue donde iba.
 
 # gpu-no | No reconoce la tarjeta gráfica | Problemas
 busca: gpu tarjeta grafica nvidia cuda no reconoce no funciona cpu driver controlador

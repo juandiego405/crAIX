@@ -1,9 +1,9 @@
 // crAIX - Centro de ayuda «?»: artículos, buscador local, recorrido, prácticas y el dibujo que señala cada botón. No necesita internet ni al agente.
 (() => {
   const { esc, parse, html, search, events, names, setPlaces } = window.ayudaTexto;
-  const PARTS = [["Aprender", ["Primeros pasos", "Conceptos de monitoreo"]], ["Consultar", ["Detección", "Revisión", "Especies", "Analítica", "Entregas", "Agente", "Acerca de"]], ["Resolver", ["Problemas"]]];
+  const PARTS = [["Aprender", ["Primeros pasos", "Conceptos de monitoreo"]], ["Consultar", ["Detección", "Revisión", "Especies", "Analítica", "Entregas", "INGA", "Acerca de"]], ["Resolver", ["Problemas"]]];
   const ASKED = ["carpetas", "eventos", "conteo", "umbral", "corregir-especie", "sib", "mover-campana"], BROKEN = ["lento", "gpu-no", "no-detecta", "no-camaras", "danados", "etapa-bloqueada"];
-  const PLACE = { viewProcess: "Procesar", viewReview: "Revisar", viewSpecies: "Identificar especies", viewSummary: "Resumen", viewEco: "Analítica" };
+  const PLACE = { viewProcess: "Procesar", viewReview: "Revisar", viewSpecies: "Identificar especies", viewSummary: "Resumen", viewEco: "Analítica", viewTrace: "Trazabilidad" };
   let topics = null, articles = null, tour = null, places = {}, ring = null, trail = [], last = null;
   const text = async (f) => { const r = await fetch("/static/" + f, { cache: "no-cache" }); if (!r.ok) throw new Error(f); return r.text(); };
   const load = async () => { if (!articles) { const [a, b, p, c] = await Promise.all(["ayuda.json", "ayuda_recorrido.json", "ayuda_lugares.json", "ayuda_articulos.md"].map(text)); setPlaces(places = JSON.parse(p)); topics = JSON.parse(a); tour = JSON.parse(b); articles = parse(c); } };
@@ -35,7 +35,7 @@
   }
 
   // ---------------------------------------------------------------- páginas
-  const ask = `<div class="hp-ask"><span><b>¿No lo encontró?</b> El agente responde con esta misma guía.</span><button type="button" class="btn ghost small" data-act="ask">Preguntar al agente</button></div>`;
+  const ask = `<div class="hp-ask"><span><b>¿No lo encontró?</b> INGA responde con esta misma guía.</span><button type="button" class="btn ghost small" data-act="ask">Preguntar a INGA</button></div>`;
   function menu(id) {
     const now = get(id), open = now && (now.seccion || "Cómo hacer cada cosa");
     const group = (name, list) => `<details${name === open ? " open" : ""}><summary>${esc(name)}</summary>${list.map((t) => `<button type="button" data-go="${t.id}"${t.id === id ? ' aria-current="page"' : ""}>${esc(t.titulo)}</button>`).join("")}</details>`;
@@ -100,6 +100,29 @@
       const run = () => { const t = +el.querySelector("input").value, n = on(t); el.style.setProperty("--t", t / 100); el.querySelector("label b").textContent = `${Math.round(t * .3)} s`;
         el.querySelector("p").innerHTML = `En este momento se ${n === 1 ? "ve" : "ven"} <b>${n}</b> · Conteo del archivo: <b>3</b> (el máximo a la vez) · Recortes: <b>4</b>`; };
       el.querySelector("input").addEventListener("input", run); run();
+    },
+    /* Cómo usar crAIX desde cada IA: por dónde pasa el pedido y qué se pulsa. Los dibujos son esquemas, no capturas. */
+    conexion(el) {
+      const win = (title, body) => `<div class="hp-win"><i>${title}</i>${body}</div>`, b = (t, on) => `<span class="${on ? "on" : ""}">${t}</span>`, say = (t) => `<q>${t}</q>`, file = (t) => `<em>${t}</em>`;
+      const PC = ["crAIX", "Sus fotos y videos"], settings = (on) => win("INGA · Ajustes", b("Usar crAIX desde otras IA") + (on === 1 ? b("Conectar", 1) : b("Copiar el comando", 1)));
+      const reopen = (n) => win("Barra de Windows", b(`${n} · Salir`, 1) + b("Abrir de nuevo")), A = {
+        claude: ["Claude", ["App de Claude", ...PC], [[win("INGA", b("Continuar con Claude") + b("Con mi plan", 1)), "Elija su plan. crAIX se agrega solo a Claude."], [reopen("Claude"), "Cierre Claude por completo y ábralo otra vez."],
+          [win("Claude", say("¿Cómo va mi campaña en crAIX?")), "Pregunte en Claude. El trabajo se ve en crAIX."]], "Lo que cambie datos espera su aprobación en crAIX."],
+        gpt: ["ChatGPT", ["App de ChatGPT", ...PC], [[settings(1), "En la fila de ChatGPT, pulse Conectar."], [reopen("ChatGPT"), "Cierre ChatGPT por completo y ábralo otra vez."],
+          [win("ChatGPT", say("Con crAIX, ¿qué especies van en esta campaña?")), "Pida en una tarea de Codex."]], "¿Solo quiere usar ChatGPT dentro de crAIX? Pulse Continuar con ChatGPT en INGA y no hay que conectar nada más."],
+        dot: ["Dot", ["Dot", "App de ChatGPT", ...PC], [[settings(1), "Conecte primero ChatGPT, como en la pestaña anterior."], [win("ChatGPT · Dot", b("Conectar este computador") + b("Permitir acceso", 1)), "En la app de ChatGPT, dele acceso a este computador."],
+          [win("Dot", say("En mi computador, abre una tarea de Codex y usa crAIX para decirme qué falta por revisar.")), "Pídale que lo haga en su computador."]], "El computador y la app de ChatGPT deben estar abiertos. Este camino aún no está comprobado con crAIX: depende de OpenAI."],
+        duet: ["Claude Duet", ["crAIX", "Un archivo", "Claude Duet"], [[win("INGA", say("Haga un Excel con los registros de esta campaña.")), "Pida a INGA el informe o la tabla."], [win("INGA", file("registros.xlsx") + b("Descargar", 1)), "Descargue el archivo."],
+          [win("Claude Duet", file("registros.xlsx") + say("Resúmalo y prepare un correo para mi equipo.")), "Adjúntelo y pida lo que siga."]], "Duet trabaja en internet y desde Windows no ve su computador. Por eso recibe archivos y no maneja crAIX."],
+        otra: ["Otra IA", ["Su programa de IA", ...PC], [[settings(0), "En la fila Otra IA de este computador, copie el comando."], [win("Su programa de IA", b("Servidores MCP") + b("Agregar · STDIO", 1)), "Agréguelo como servidor MCP local. Nombre: crAIX."],
+          [win("Su programa de IA", say("Abre mi campaña en crAIX.")), "Ciérrelo, ábralo de nuevo y pregunte."]], "Sirve para programas instalados en este computador que acepten servidores MCP locales."] };
+      el.innerHTML = `<div class="hp-seg" role="group" aria-label="Programa">${Object.entries(A).map(([k, v]) => `<button type="button" data-k="${k}">${v[0]}</button>`).join("")}</div><div class="hp-path"></div><ol class="hp-draw"></ol><p role="status"></p><small>Dibujos de guía: los nombres pueden cambiar un poco en cada programa.</small>`;
+      const run = (k) => { const [, way, steps, note] = A[k];
+        el.querySelectorAll(".hp-seg button").forEach((x) => x.setAttribute("aria-pressed", x.dataset.k === k));
+        const away = k === "dot" ? 0 : k === "duet" ? 2 : -1;
+        el.querySelector(".hp-path").innerHTML = way.map((n, i) => `<span class="${i === away ? "out" : ""}"><b>${n}</b><small>${i === away ? "en internet" : k === "duet" && i === 1 ? "lo lleva usted" : "en su computador"}</small></span>`).join("<i aria-hidden=\"true\">→</i>");
+        el.querySelector(".hp-draw").innerHTML = steps.map(([d, t]) => `<li>${d}<p>${t}</p></li>`).join(""); el.querySelector("p[role]").textContent = note; };
+      el.querySelector(".hp-seg").addEventListener("click", (e) => { const x = e.target.closest("button"); if (x) run(x.dataset.k); }); run("claude");
     },
     eventos(el) {
       const T = [0, 5, 12, 38, 61, 85, 160, 172], END = 180, clock = (m) => `${8 + Math.floor(m / 60)}:${String(m % 60).padStart(2, "0")}`;
@@ -247,7 +270,7 @@
   $("helpSearch").addEventListener("keydown", (e) => { if (e.key === "Enter") { const b = main.querySelector(".hp-hits button"); if (b) b.click(); } });
   $("helpBtn").addEventListener("click", () => open("home", "", true));
   document.addEventListener("click", (e) => { const b = e.target.closest("[data-ayuda]"); if (b) { e.preventDefault(); open("page", b.dataset.ayuda); } });
-  window.addEventListener("message", (e) => { if (e.origin === location.origin && e.data && e.data.craix === "ayuda") show(String(e.data.id)); });      // enlace del agente
+  window.addEventListener("message", (e) => { if (e.origin === location.origin && e.data && e.data.craix === "ayuda") show(String(e.data.id)); });      // enlace de INGA
   if (location.hash.startsWith("#ayuda=")) { const id = decodeURIComponent(location.hash.slice(7)); history.replaceState(null, "", "/"); setTimeout(() => show(id), 1800); }
   else if (!store.get("craix.recorrido") && !store.get("craix.reviewer")) setTimeout(() => {          // solo la primera vez en este equipo
     if ($("folderInput").value.trim() || document.querySelector("dialog[open]") || isOpen()) return;

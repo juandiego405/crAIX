@@ -21,7 +21,7 @@
       if (ask !== folder()) return;
       C.videos = r.videos; C.names = r.nombres; C.key = r.importantes; C.running = p.corriendo; C.run = p.corrida; C.engine = p.motor;
     } catch (e) { return; }                                   // la carpeta aún no tiene nada: el resto del Resumen sigue igual
-    line(); card(); if (C.running || C.engine.bajando) watch();
+    line(); card(); if (C.running || C.engine.bajando) watch();                 // un análisis en curso se sigue viendo tras recargar
   }
   const pending = (id) => { const r = C.videos[id]; return !!r && (r.estado === "sugerido" || !!r.nueva); };
   const waiting = () => Object.keys(C.videos).filter(pending);
@@ -30,7 +30,7 @@
   function line() {
     const done = Object.keys(C.videos).length, w = waiting().length, r = C.run;
     $("smCompLine").textContent = C.running && r ? `${r.titulo || "Analizando"}: ${r.hechos} de ${r.total}`
-      : C.engine && C.engine.bajando ? `Descargando ${Math.round(C.engine.avance * 100)} %`
+      : C.engine && C.engine.bajando ? (C.engine.paso === "Descargando" ? `Descargando ${Math.round(C.engine.avance * 100)} %` : "Preparando el análisis, una sola vez")
       : w ? `${w} por confirmar` : done ? `${done} videos analizados` : "Qué hace cada animal en los videos";
     const o = $("smStateFilter").querySelector('[value="comportamiento"]'); o.hidden = o.disabled = !w;
     if (!w && $("smStateFilter").value === "comportamiento") { $("smStateFilter").value = "todos"; $("smStateFilter").dispatchEvent(new Event("change")); }
@@ -43,16 +43,35 @@
       const ask = folder();
       let p; try { p = await get("avance"); } catch (e) { return; }
       if (ask !== folder()) return;
-      const was = C.running || (C.engine && C.engine.bajando), before = C.run ? C.run.hechos : 0;
+      const was = C.running || (C.engine && C.engine.bajando), before = C.run ? C.run.hechos : 0, look = phase();
       C.run = p.corrida; C.running = p.corriendo; C.engine = p.motor;
       const on = C.running || C.engine.bajando;
       if (C.run && C.run.hechos !== before) { const r = await get("resultados").catch(() => null); if (r) C.videos = r.videos; card(); }
+      else if (phase() !== look) card();
+      const bar = $("smComp").querySelector(".cp-run");
+      if (bar) { bar.firstChild.style.width = `${share()}%`; bar.setAttribute("aria-valuenow", share()); }
       line();
       if (!on) { clearInterval(C.timer); C.timer = null; }
       if ($("compDlg").open) { if (was && !on) await options(); else dialog(); }
-      else if (was && !on && C.run && C.run.estado !== "en_curso" && C.seen !== C.run.id) { C.seen = C.run.id; toast(ended(C.run), C.run.estado === "error"); }
+      else if (was && !on && C.run && C.run.estado !== "en_curso" && C.seen !== C.run.id) { C.seen = C.run.id; if (C.run.estado === "detenido") toast(ended(C.run)); else tellDone(C.run); }
     }, 1500);
   }
+  const share = () => Math.round(((C.run && C.run.avance) || 0) * 100);
+  // El aviso se queda hasta que la persona lo cierre: puede estar en otra especie, en otra pestaña o lejos de la pantalla.
+  const note = document.createElement("div");
+  note.className = "cp-notice"; note.hidden = true; note.setAttribute("role", "status"); document.body.append(note);
+  function tellDone(r) {
+    const name = (r.video || "").split("/").pop(), good = r.estado === "terminado" && r.hechos;
+    if (r.video && good && currentView === "viewSummary" && C.file && C.file.id === r.video) return;             // ya lo está viendo
+    note.innerHTML = `<svg aria-hidden="true"><use href="#i-paw"/></svg><span><b>${good ? (r.video ? "Comportamiento listo" : "Análisis de comportamiento listo") : "El análisis no terminó"}</b><small></small></span>
+      <button type="button" class="see">${r.video ? (good ? "Ver y confirmar" : "Ver el video") : "Ver lo encontrado"}</button><button type="button" class="x" aria-label="Cerrar aviso" title="Cerrar">✕</button>`;
+    note.querySelector("small").textContent = r.video && good ? name : r.video ? `${name}. ${r.mensaje || ""}` : ended(r);
+    note.querySelector(".see").hidden = !r.video && !waiting().length;
+    note.classList.toggle("bad", !good); note.hidden = false;
+    note.querySelector(".see").onclick = () => { note.hidden = true; if (r.video) show(r.video); else { if (currentView !== "viewSummary") showView("viewSummary", true); DO.see(); } };
+    note.querySelector(".x").onclick = () => { note.hidden = true; };
+  }
+  const phase = () => (C.running && C.run ? `${C.run.id} ${C.run.titulo}` : "");
   const ended = (r) => (r.estado === "terminado" ? `Listo: ${r.hechos} ${r.hechos === 1 ? "video analizado" : "videos analizados"}${r.importantes ? `, ${r.importantes} con algo destacado` : ""}. ` : "") + (r.mensaje || "");
 
   // ------------------------------------------------------------ elegir con qué
@@ -91,7 +110,7 @@
         rows.push(`<b>≈ ${mins(s)}</b>${more >= 60 ? ` · unos ${mins(more)} más que con ${NAME[other.id]}` : ""}`);
       }
       if (o.listo && o.memoria < o.memoria_minima) rows.push(`<em>Hay poca memoria libre (${n(o.memoria)} GB; necesita ${o.memoria_minima}). Cierre otros programas y <button type="button" class="linkish" data-do="again">compruebe otra vez</button>.</em>`);
-      if (!o.listo) rows.push(o.motor.bajando ? `<span class="cp-bar"><i style="width:${o.motor.avance * 100}%"></i></span>${esc(o.motor.paso)} ${Math.round(o.motor.avance * 100)} % <button type="button" class="linkish" data-do="cancel">Detener</button>`
+      if (!o.listo) rows.push(o.motor.bajando && o.motor.paso !== "Descargando" ? "Preparando, una sola vez. Tarda cerca de un minuto." : o.motor.bajando ? `<span class="cp-bar"><i style="width:${o.motor.avance * 100}%"></i></span>${esc(o.motor.paso)} ${Math.round(o.motor.avance * 100)} % <button type="button" class="linkish" data-do="cancel">Detener</button>`
         : `${o.motor.error ? `<em>${esc(o.motor.error)}</em><br>` : ""}<button type="button" class="btn soft small" data-do="download">${o.motor.avance > 0.01 ? "Continuar la descarga" : `Descargar (${n(o.motor.gb)} GB, una sola vez)`}</button>`);
     } else if (!o.listo) {
       rows.push(`Usa su suscripción de ${NAME[o.id]}. Se conecta una sola vez.`);
@@ -132,7 +151,8 @@
     }
     body.innerHTML = `${end}<p><b>${n(left)} ${left === 1 ? "video" : "videos"}</b> con especie confirmada por analizar. <span class="muted">${notes}</span></p>
       <div class="cp-kind"><p><b>Esta es una mirada rápida, para muchos videos.</b> La IA ve unos pocos cuadros de cada uno: sirve para encontrar los interesantes, pero puede pasar por alto detalles o equivocarse.</p>
-        <p><b>¿Necesita detalle?</b> Abra el video en Resumen y pulse <b>Análisis detallado con el agente</b>. Lo mira por partes y deja el resultado en la tarjeta del video para que usted lo confirme; tarda más y usa tokens.</p></div>
+        <p><b>¿Solo un video?</b> Ábralo en Resumen y pulse <b>Analizar este video</b>.</p>
+        <p><b>¿Necesita detalle?</b> Abra el video en Resumen y pulse <b>Análisis detallado con INGA</b>. Lo mira por partes y deja el resultado en la tarjeta del video para que usted lo confirme; tarda más y usa tokens.</p></div>
       <div class="cp-opts" role="radiogroup" aria-label="Con qué analizar">${o.opciones.map(option).join("")}</div>
       ${left > TRY ? `<label class="cp-few"><input type="checkbox" data-few${C.few ? " checked" : ""}> Probar primero con ${TRY} videos</label>` : ""}
       <p class="muted">Lo que diga la IA es una sugerencia: usted la confirma o la corrige.</p>
@@ -146,7 +166,7 @@
       try { C.run = await post("iniciar", ask); }
       catch (e) {
         if (!e.message.includes("CONVERSACION_ABIERTA")) throw e;
-        if (!confirm("Hay una conversación con Claude abierta en el agente. ¿Cerrarla para analizar? Queda guardada en el historial.")) { dialog(); return; }
+        if (!confirm("Hay una conversación con Claude abierta en INGA. ¿Cerrarla para analizar? Queda guardada en el historial.")) { dialog(); return; }
         C.run = await post("iniciar", { ...ask, cerrar: true });
       }
       C.running = true; C.few = false; line(); dialog(); watch(); },
@@ -175,16 +195,21 @@
     if (f !== undefined) { if (!f || !C.file || f.id !== C.file.id) C.edit = C.del = null; C.file = f; }
     else if (C.edit && document.activeElement && ["cpText", "cpMore"].includes(document.activeElement.id)) return;       // no se interrumpe a quien escribe
     const box = $("smComp"), r = C.file && C.videos[C.file.id], ed = C.edit;
-    const deep = `<div class="cp-more"><button type="button" class="linkish cp-deep" data-act="deep" title="El agente mira este video por partes. Usted revisa el mensaje antes de enviarlo.">Análisis detallado con el agente</button><button type="button" class="cp-q" data-act="why" aria-label="¿Qué es el análisis detallado?" aria-expanded="${!!C.why}" title="¿Qué es esto?">?</button></div>${C.why ? `<p class="cp-why">Si la descripción no le convence, el agente puede mirar este video por partes y hacer un análisis más profundo. Lo deja aquí como sugerencia y usted lo confirma o lo corrige. Es más costoso: tarda más, gasta tokens y envía imágenes a la IA conectada.</p>` : ""}`;
+    const mine = C.running && C.run && C.file && C.run.video === C.file.id, ok = C.file && known(C.file);
+    const busy = `<div class="cp-busy" role="status"><span class="spinner"></span>${esc(mine && /^Mirando/.test(C.run.titulo) ? "Mirando el video…" : mine && C.run.titulo.startsWith("En pausa") ? C.run.titulo : "Abriendo el análisis…")}<button type="button" class="btn ghost small" data-act="halt">Detener</button></div><span class="cp-bar cp-run" role="progressbar" aria-label="Avance del análisis" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${share()}"><i style="width:${share()}%"></i></span>`;
+    const deep = `<div class="cp-more"><button type="button" class="linkish cp-deep" data-act="deep" title="INGA mira este video por partes. Usted revisa el mensaje antes de enviarlo.">Análisis detallado con INGA</button><button type="button" class="cp-q" data-act="why" aria-label="¿Qué es el análisis detallado?" aria-expanded="${!!C.why}" title="¿Qué es esto?">?</button></div>${C.why ? `<p class="cp-why">Si la descripción no le convence, INGA puede mirar este video por partes y hacer un análisis más profundo. Lo deja aquí como sugerencia y usted lo confirma o lo corrige. Es más costoso: tarda más, gasta tokens y envía imágenes a la IA conectada.</p>` : ""}`;
     box.hidden = !r && !(C.file && C.file.kind === "video");
     box.classList.toggle("editing", !!(r && ed));
     if (box.hidden) return;
-    if (!r) { box.innerHTML = `<div class="cp-head"><b>Comportamiento</b><span class="muted">Sin analizar</span></div>${deep}`; return; }
+    if (!r) { box.innerHTML = `<div class="cp-head"><b>Comportamiento</b><span class="muted">${mine ? "" : "Sin analizar"}</span></div>${mine ? busy
+      : ok ? `<button type="button" class="btn primary small" data-act="one">Analizar este video</button><p class="muted cp-note">Mirada rápida en este equipo. Gratis.</p>`
+      : `<p class="muted cp-note">Verifique la especie para poder analizarlo.</p>`}${deep}`; return; }
+    const again = mine ? busy : ok && !(sugBy(r) === "agente") ? `<button type="button" class="linkish cp-again" data-act="one" title="Mirada rápida en este equipo. Gratis.">Analizar otra vez</button>` : "";
     const secs = (r.movimiento || {}).segundos, sug = r.estado === "sugerido";
     const tag = (k) => `<span class="cp-chip on${C.key.includes(k) ? " key" : ""}">${esc(C.names[k])}</span>`;
     const detail = (x) => (x.detalle ? `<details class="cp-det"${sug || x === r.nueva ? " open" : ""}><summary>Detalle por momentos</summary><p>${esc(x.detalle)}</p></details>` : "");
     const pick = (k) => { const yes = ed.on.includes(k); return `<button type="button" class="cp-chip pick${yes ? " on" : ""}" data-k="${k}" aria-pressed="${yes}">${esc(C.names[k])}</button>`; };
-    box.innerHTML = `<div class="cp-head"><b>Comportamiento</b><span class="st ${sug ? "pendiente" : "aprobado"}">${sug ? (r.proveedor === "agente" ? "Sugerido por el agente" : "Sugerido por la IA") : `${r.estado === "corregido" ? "Corregido" : "Confirmado"}${r.persona ? " por " + esc(r.persona) : ""}`}</span></div>`
+    box.innerHTML = `<div class="cp-head"><b>Comportamiento</b><span class="st ${sug ? "pendiente" : "aprobado"}">${sug ? (r.proveedor === "agente" ? "Sugerido por INGA" : "Sugerido por la IA") : `${r.estado === "corregido" ? "Corregido" : "Confirmado"}${r.persona ? " por " + esc(r.persona) : ""}`}</span></div>`
       + (ed ? `<p class="muted">Marque lo que hace el animal y desmarque lo que no.</p>
       <div class="cp-chips">${Object.keys(C.names).map(pick).join("")}</div>
       <label class="cp-text">Descripción<textarea id="cpText" rows="3" maxlength="300">${esc(ed.text)}</textarea></label>
@@ -194,20 +219,31 @@
       <p>${esc(r.que_se_ve)}${secs ? ` <span class="muted">A la vista ${String(secs).replace(".", ",")} s.</span>` : ""}</p>${detail(r)}`
       + (C.del ? `<p>¿Eliminar este análisis? El video no se borra y podrá analizarse otra vez.</p>
       <div class="cp-acts"><button type="button" class="btn ghost small cp-del" data-act="remove">Sí, eliminar</button><button type="button" class="btn ghost small" data-act="cancel">Cancelar</button></div>`
-      : r.nueva ? `<div class="cp-new"><b>El agente hizo otro análisis</b><div class="cp-chips">${r.nueva.conductas.map(tag).join("") || `<span class="muted">Sin conductas marcadas.</span>`}</div>
+      : r.nueva ? `<div class="cp-new"><b>${r.nueva.proveedor === "agente" ? "INGA" : "La IA"} hizo otro análisis</b><div class="cp-chips">${r.nueva.conductas.map(tag).join("") || `<span class="muted">Sin conductas marcadas.</span>`}</div>
       <p>${esc(r.nueva.que_se_ve)}</p>${detail(r.nueva)}<div class="cp-acts"><button type="button" class="btn primary small" data-act="use">Usar este</button><button type="button" class="btn ghost small" data-act="keep">Conservar el anterior</button></div></div>`
-      : `<div class="cp-acts">${sug ? `<button type="button" class="btn primary small" data-act="save">Confirmar</button>` : ""}<button type="button" class="btn ghost small" data-act="edit">Corregir</button><button type="button" class="btn ghost small cp-del" data-act="ask">Eliminar</button></div>${deep}`));
+      : `<div class="cp-acts">${sug ? `<button type="button" class="btn primary small" data-act="save">Confirmar</button>` : ""}<button type="button" class="btn ghost small" data-act="edit">Corregir</button><button type="button" class="btn ghost small cp-del" data-act="ask">Eliminar</button></div>${again}${deep}`));
   }
   // Análisis a fondo de un solo video: se deja escrito el pedido al agente y la persona decide si lo envía (gasta tokens).
-  const known = (f) => (f.animals || []).every((a) => ["aceptado", "corregido"].includes(a.status) && !String(a.reviewer || "").startsWith("IA ·"));
+  const sugBy = (r) => (r.estado === "sugerido" ? r.proveedor : "");
+  async function one(b) {                                    // solo este video, con la IA de este equipo
+    const id = C.file.id;
+    if (C.engine && C.engine.bajando && C.engine.paso !== "Descargando") { toast("crAIX está preparando el análisis, una sola vez. Inténtelo en un minuto."); return watch(); }
+    if (C.engine && !C.engine.listo) { C.pick = "local"; toast("Primero descargue el análisis en este equipo. Es una sola vez."); return open(); }
+    b.disabled = true;
+    try { C.run = await post("iniciar", { opcion: "local", video: id }); note.hidden = true; C.running = true; line(); card(); watch(); }
+    catch (e) { b.disabled = false; toast(e.message, true); }
+  }
+  const known = (f) => (f.animals || []).every((a) => ["aceptado", "corregido"].includes(a.status));
   const deepen = (f) => window.craixAgente.escribir(`Analice a fondo el comportamiento en el video ${f.name} (id: ${f.id}). Mírelo completo, por tramos, y de cerca donde haga falta. `
     + "Diga qué hace el animal y en qué segundo, qué es seguro y qué es dudoso. "
-    + (known(f) ? "Al terminar, guárdelo como sugerencia en la tarjeta Comportamiento; yo lo confirmo. No cambie nada más." : "No cambie nada: todavía no he confirmado la especie."));
+    + (known(f) ? "Al terminar, guárdelo como sugerencia en la tarjeta Comportamiento; yo lo confirmo. No cambie nada más." : "No cambie nada: la especie todavía no está verificada."));
   $("smComp").addEventListener("input", (e) => { if (e.target.id === "cpText" && C.edit) C.edit.text = e.target.value; if (e.target.id === "cpMore" && C.edit) C.edit.more = e.target.value; });
   $("smComp").addEventListener("click", async (e) => {
     const b = e.target.closest("button"), r = C.file && C.videos[C.file.id];
     if (!b) return;
     if (b.dataset.act === "deep") return deepen(C.file);
+    if (b.dataset.act === "one") return one(b);
+    if (b.dataset.act === "halt") { b.disabled = true; b.textContent = "Deteniendo…"; try { await post("detener"); } catch (err) { toast(err.message, true); } return; }
     if (b.dataset.act === "why") { C.why = !C.why; card(); const q = $("smComp").querySelector(".cp-q"); q.focus(); const y = $("smComp").querySelector(".cp-why"); if (y) y.scrollIntoView({ block: "nearest" }); return; }
     if (!r) return;
     const k = b.dataset.k, act = b.dataset.act, focus = (s) => { const x = $("smComp").querySelector(s); if (x) x.focus(); };
@@ -259,7 +295,7 @@
   });
 
   // En «Comportamiento por confirmar», lo destacado va primero.
-  async function show(id) {                                  // el aviso de que el agente guardó un análisis
+  async function show(id) {                                  // el aviso de que INGA guardó un análisis
     if (currentView !== "viewSummary") showView("viewSummary", true);
     $("smCameraFilter").value = ""; $("smStateFilter").value = "todos";
     await window.summaryView.refresh(); window.summaryView.go(id); card();

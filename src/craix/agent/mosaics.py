@@ -94,7 +94,7 @@ def group_events(items: list[dict], minutes: float) -> list[list[dict]]:
 
 def match_taxon(tax, text: str):
     """Taxon que nombra exactamente el texto (cientifico, comun, local o uuid). None si no hay uno claro."""
-    from ..species.taxonomy import _fold
+    from ..species.taxonomy import HUMAN, _fold
     text = (text or "").strip()
     if text in tax.by_uuid or (";" in text and text.split(";", 1)[0] in tax.by_uuid):
         return tax.taxon(text)
@@ -102,9 +102,10 @@ def match_taxon(tax, text: str):
     if sci:
         return tax.taxon(sci)
     q = _fold(text)
-    hits = [h for h in tax.search(text, None, 40)
-            if q in {_fold(h["nombre_comun"]), _fold(h["nombre_cientifico"])}]
-    return tax.taxon(hits[0]["uuid"]) if len({h["uuid"] for h in hits}) == 1 else None
+    if q in ("humano", "persona", "homo sapiens") and HUMAN in tax.by_uuid:      # no es fauna y por eso no esta en las busquedas
+        return tax.taxon(HUMAN)
+    hits = {t.uuid: t for t, common, _ in tax._index if q and q in (common, _fold(t.nombre_cientifico))}
+    return next(iter(hits.values())) if len(hits) == 1 else None
 
 
 def _ranks(t) -> list[str]:
@@ -755,7 +756,7 @@ class Mosaics:
             return
         if len(opened) >= self._cap("cerca_max", 0.02, len(items)):
             raise AgentError(f"Tope de archivos sin revisar que la IA abre uno por uno: {len(opened)}. Lo que falta lo revisa la "
-                             "persona en «Revisar», o ella pulsa «Revisión completa con IA» en el panel del agente (alto gasto). "
+                             "persona en «Revisar», o ella pulsa «Revisión completa con IA» en el panel de INGA (alto gasto). "
                              "No busque otra via: siga con las especies.")
         st.update_table("miradas", {item: now()})
 
@@ -1280,5 +1281,5 @@ class Mosaics:
             raise AgentError("Ninguna prediccion pendiente cumple la regla. Solo aplica a especies que una persona ya "
                              "verifico al menos una vez en esta campaña; siga con get_review_mosaic.")
         return self.s.props.accept_species(folder, agent, [i["id"] for i in rule],
-                                           f"Por regla, SIN que el agente las mirara: especie ya verificada en la campaña, puntaje de "
+                                           f"Por regla, SIN que INGA las mirara: especie ya verificada en la campaña, puntaje de "
                                            f"SpeciesNet >= {self.cfg['regla_especie']}, un solo individuo, esperada en el pais y no amenazada.")

@@ -26,6 +26,7 @@ from . import geo as G
 from . import metrics as M
 from . import report as R
 from . import store
+from . import tablas as Tb
 from . import taxa as T
 from .timeutil import parse_local
 from . import catalogs as C
@@ -362,6 +363,22 @@ class EcologyService:
         if kind == "proyecto":
             C.remember(self.config_dir(), data)
         return item
+
+    @_whole
+    def fix_clock(self, folder: Path, ids: list[str], shown: str, real: str, author: str = "") -> dict:
+        """Corrige el reloj de varias instalaciones de una vez. shown: lo que marcaba la camara; real: la hora verdadera en ese momento. Iguales: quita
+        la correccion. Los archivos no cambian: la hora original se conserva y los analisis usan la corregida."""
+        a, b = parse_local(shown), parse_local(real)
+        if not a or not b:
+            raise ValueError("Escriba las dos horas: la que marcaba la cámara y la real.")
+        if not ids:
+            raise ValueError("Elija al menos una cámara.")
+        data = store.load(folder)
+        sec = int((b - a).total_seconds())
+        for i in dict.fromkeys(ids):
+            self._existing(data, "despliegues", i)["offset_reloj_s"] = sec
+        store.save(folder, data, f"Hora corregida en {len(set(ids))} instalación(es): {sec:+d} s", author)
+        return {"desfase_s": sec, "instalaciones": len(set(ids))}
 
     @staticmethod
     def _existing(data: dict, kind: str, item_id: str) -> dict:
@@ -1483,6 +1500,20 @@ class EcologyService:
             raise ValueError("Grupo de archivos no válido.")
         return [m["ruta"] for m in media if keep(m) and not m.get("duplicado_de")]
 
+    def analysis_tables(self, folder: Path, filters: dict | None = None, unit: str = "camara") -> dict:
+        """Un Excel con eventos independientes, esfuerzo, IAR, matriz de deteccion y curva de especies (ver tablas.py)."""
+        a = self.analyze(folder, filters, unit)
+        ds = self.dataset(folder)
+        obs = M.apply_filters(ds, filters or {})[1]
+        if not obs:
+            raise ValueError("No hay especies verificadas con estos filtros: no hay nada que llevar a las tablas.")
+        out = self._out_dir(folder, "tablas")
+        (out / Tb.NAME).write_bytes(X.to_xlsx_book(Tb.book(ds, obs, a)))
+        self._registry_event(folder, "exportacion", f"Tablas de análisis: {len(a['episodios']['lista'])} eventos, versión de datos {a['version_datos']}.",
+                             carpeta=out.name, version_datos=a["version_datos"])
+        return {"carpeta": str(out), "archivos": [Tb.NAME], "registros": len(obs), "eventos": len(a["episodios"]["lista"]),
+                "esfuerzo": a["tasas"]["calculable"], "falta": a["tasas"].get("falta", "")}
+
     def _out_dir(self, folder: Path, kind: str) -> Path:
         d = store.folder(folder) / "exportaciones" / f"{dt.datetime.now():%Y%m%d_%H%M%S}_{kind}"
         d.mkdir(parents=True, exist_ok=True)
@@ -1662,14 +1693,7 @@ class EcologyService:
         d.mkdir()
         (d / "reporte.html").write_text(html, encoding="utf-8")
         (d / "instantanea.json").write_text(json.dumps(_strip(snap), ensure_ascii=False, indent=1), encoding="utf-8")
-        tables = [("Eventos", ["id", "taxon", "estacion", "inicio", "fin", "archivos", "grupo_max_revisado"],
-                   [[e["id"], e["taxon"], e.get("estacion") or ",".join(e["camaras"]), e["inicio"], e["fin"], e["n_archivos"],
-                     e["grupo_max_revisado"]] for e in a["episodios"]["lista"]]),
-                  ("Tasas", ["taxon", "eventos", "tasa_100_dias"], [[r["taxon"], r["eventos"], r["tasa"]] for r in a["tasas"].get("filas", [])]),
-                  ("Historia", ["estacion", "ocasion", "inicio", "taxon", "valor", "motivo_na", "horas"],
-                   [[c["estacion_id"], c["ocasion"], c["inicio"], c["taxon_clave"], "NA" if c["valor"] is None else c["valor"],
-                     c["motivo_na"], c["horas_esfuerzo"]] for c in a["historia"]["celdas"]])]
-        (d / "tablas.xlsx").write_bytes(X.to_xlsx_book(tables))
+        (d / "tablas.xlsx").write_bytes(X.to_xlsx_book(Tb.book(ds, M.apply_filters(ds, filters or {})[1], a)))
         self._registry_event(folder, "informe", f"Informe generado: {len(a['episodios']['lista'])} encuentros, "
                              f"{a['inventario'].get('n_especies', 0)} especies, versión de datos {a['version_datos']}.",
                              carpeta=d.name, version_datos=a["version_datos"])

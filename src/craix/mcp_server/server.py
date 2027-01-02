@@ -21,9 +21,13 @@ from .client import CraixClient, CraixError
 FLOW = """\
 crAIX procesa fotos y videos de camaras trampa: MegaDetector detecta y cuenta, SpeciesNet identifica. Usted opera y \
 revisa; los modelos hacen el trabajo masivo. Responda en el idioma del usuario.
+En crAIX su papel se llama INGA, auxiliar biologo: la persona puede llamarle asi. Es una IA; no oculte que modelo es.
 
-FLUJO: open_project -> start_campaign_processing (devuelve un trabajo; NO consulte en bucle) -> revisar -> aprobacion \
-humana -> especies -> revisar -> generate_campaign_report.
+FLUJO: open_project -> start_detection (devuelve un trabajo; NO consulte en bucle) -> revisar -> aprobacion \
+humana -> start_species_classification -> revisar -> generate_campaign_report.
+- UN PASO A LA VEZ: haga solo el paso que le pidieron; al terminar, sugiera el siguiente y espere. No inicie especies, revisiones ni informes por su cuenta.
+- Si la persona pide varios pasos seguidos («cuando termine X empiece con Y, apruebe todo, identifique y luego revise»): run_app_action, accion programar_proceso, \
+con esos pasos exactos. Ella aprueba el plan una vez en crAIX y corre solo, en orden.
 - Esperas largas: ejecute en segundo plano el comando que devuelve el trabajo en `esperar_con`; termina solo cuando \
 hay algo que hacer.
 
@@ -61,7 +65,7 @@ formato). Lleva la plantilla, los datos y las fotos de crAIX: no lo redacte a ma
 - «Muestreme / busque / ¿hay paujiles?»: find_species PRIMERO, una llamada: busca en todas las campañas y le muestra las fotos a la persona. No \
 recorra carpetas, no lea los archivos de datos ni arme mosaicos con comandos.
 - Preguntas sobre los datos: query_campaign_data. Tablas sueltas (Excel, CSV): create_document, en el formato que pidan. \
-El archivo le sale a la persona en crAIX (panel del agente) con el boton Descargar: no le de rutas ni la mande a buscarlo, y no diga que es de \
+El archivo le sale a la persona en crAIX (panel de INGA) con el boton Descargar: no le de rutas ni la mande a buscarlo, y no diga que es de \
 un formato distinto al que creo.
 - Otros archivos: read_generated_file y edit_generated_file los consultan y \
 modifican en una version nueva. Filtre con columna/valor en vez de leer la tabla completa.
@@ -104,6 +108,7 @@ class Session:
 
 
 S = Session()
+PANEL = os.environ.get("CRAIX_PANEL") == "1"        # Claude Code abierto por crAIX: la persona ve el panel, no la consola
 Box = Annotated[list[float], Field(min_length=4, max_length=4)]
 Fmt = Literal["relativo", "pixeles", "esquinas_relativas", "esquinas_pixeles"]
 Phase = Literal["deteccion", "especies"]
@@ -119,7 +124,7 @@ def _agent(ctx: Context | None) -> dict:
     except (AttributeError, ValueError):
         pass
     return {"modelo": S.model, "cliente": f"{info.name} {info.version}" if info else "desconocido",
-            "identidad": "declarada por el agente"}
+            "identidad": "declarada por el agente", **({"panel": True} if PANEL else {})}
 
 
 async def _human(action: str, **body) -> dict:
@@ -151,8 +156,8 @@ VISUAL = {"view_media", "get_video_contact_sheet", "get_animal_crop", "get_simil
 
 
 async def _ask(ctx: Context, message: str, schema: type[BaseModel]):
-    """Pregunta a la persona por el cliente MCP; None si ese cliente no lo permite."""
-    if not ctx.session.check_client_capability(ClientCapabilities(elicitation=ElicitationCapability())):
+    """Pregunta a la persona por el cliente MCP; None si ese cliente no lo permite o si ella tiene los botones en el panel de crAIX."""
+    if PANEL or not ctx.session.check_client_capability(ClientCapabilities(elicitation=ElicitationCapability())):
         return None
     try:
         return await ctx.elicit(message, schema)
@@ -186,7 +191,7 @@ async def open_project(carpeta: str, modelo: str, ctx: Context) -> list:
     claude-opus-5-6); queda en la trazabilidad. Si la carpeta no esta autorizada, se le pregunta a la persona."""
     if not modelo.strip():
         raise CraixError("Indique su identificador de modelo.")
-    S.model = S.model or modelo.strip()[:80]
+    S.model = S.model if S.client and S.model else modelo.strip()[:80]
     path = carpeta.strip().strip('"')
     try:
         out = await _call("open_project", ctx, folder=path)
@@ -230,17 +235,18 @@ async def get_processing_configuration() -> list:
 
 @tool(WRITE)
 async def start_campaign_processing(ctx: Context, camaras: list[str] | None = None,
-                                    hasta: Literal["deteccion", "especies", "reporte"] = "reporte",
+                                    hasta: Literal["deteccion", "especies", "reporte"] = "deteccion",
                                     reanalizar: bool = False, pais: str | None = None, umbral: float | None = None) -> list:
-    """Flujo completo en segundo plano: MegaDetector (anota posibles omitidos en la misma pasada), espera de la revision, SpeciesNet,
-    espera de la verificacion y reporte. Avanza solo cuando las personas completan cada revision. Sin camaras: todas."""
+    """MegaDetector en segundo plano (anota posibles omitidos en la misma pasada). Sin camaras: todas. `hasta` especies o reporte hace que siga
+    solo despues de cada revision humana: uselo UNICAMENTE si la persona pidio que siguiera solo."""
     return _wait_hint(await _call("start_campaign_processing", ctx, camaras=camaras, hasta=hasta, reanalizar=reanalizar,
                                   pais=pais, umbral=umbral))
 
 
 @tool(WRITE)
 async def start_detection(ctx: Context, camaras: list[str] | None = None) -> list:
-    """Solo MegaDetector sobre los archivos pendientes, en segundo plano."""
+    """Solo MegaDetector sobre los archivos pendientes, en segundo plano. Si la persona pidio varios pasos seguidos, no empiece por aqui:
+    UN solo run_app_action(accion=programar_proceso) con todos los pasos y las camaras que dijo."""
     return _wait_hint(await _call("start_detection", ctx, camaras=camaras))
 
 
@@ -522,7 +528,7 @@ async def get_review_mosaic(fase: Look = "especies", camaras: list[str] | None =
     recorte de un evento (misma camara y prediccion, hora cercana) y `detalle` trae las predicciones de SpeciesNet. En deteccion, el recuadro marca
     lo que vio MegaDetector. conteo: un archivo por imagen; SOLO si la persona pide contar con la IA. Contestelo con resolve_review_mosaic.
     reservar: solo para el agente revisor-mosaico."""
-    if not S.model and not S.client:            # antes de gastar la imagen: sin identidad no se guarda lo que coincide
+    if not S.model and not S.client and not PANEL:            # antes de gastar la imagen: sin identidad no se guarda lo que coincide
         raise CraixError("Falta la identidad del modelo: abra el proyecto con open_project(modelo=…) y vuelva a pedir el mosaico.")
     if APART and not reservar and fase != "conteo":     # la instruccion sola no basta: a veces los miraba en la conversacion
         raise CraixError("En este crAIX los mosaicos no se miran en la conversacion. Lance con la herramienta Agent el agente revisor-mosaico "
@@ -783,6 +789,8 @@ async def request_human_approval(propuestas: list[str], ctx: Context) -> list:
              + (f"\n  CRITICA: {'; '.join(p['motivos_criticos'])}" if p["critica"] else "") for p in found]
     page = (client.base or "http://127.0.0.1:8765") + "/agente"
     ans = await _ask(ctx, f"{S.model} propone en crAIX:\n\n" + "\n\n".join(lines) + f"\n\nVer imagenes: {page}", Approval)
+    if ans is None and PANEL:
+        return ["La persona ya tiene estas propuestas con sus botones en el panel de crAIX. Dígale en una frase que las apruebe ahí y termine su turno; no se lo pida de otra forma."]
     if ans is None:
         raise CraixError(f"Este cliente no permite preguntarle a la persona. Pidale que las revise en {page}")
     if ans.action != "accept" or ans.data.decision not in ("aprobar", "rechazar"):
@@ -838,6 +846,18 @@ async def undo_review_decision(propuesta: str, ctx: Context) -> list:
 async def get_review_history(propuesta: str | None = None, limite: int = 50, desde: int = 0) -> list:
     """Bitacora: propuestas, aprobaciones, aplicaciones, deshacer y trabajos, de lo mas reciente a lo mas antiguo."""
     return await _call("get_review_history", propuesta=propuesta, limite=limite, desde=desde)
+
+
+@tool(READ)
+async def get_traceability(evento: str = "", persona: str = "", fase: Literal["", "deteccion", "especies", "propuestas", "comportamiento", "proceso", "documentos", "campana"] = "",
+                           camara: str = "", buscar: str = "", archivo: str = "", desde: str = "", hasta: str = "", solo_en_bloque: bool = False,
+                           solo_deshecho: bool = False, limite: int = 20, pos: int = 0) -> list:
+    """Trazabilidad: quien aprobo, corrigio o deshizo que, cuando, sobre que archivos y si fue en bloque. Lo mas reciente primero.
+    Cada hecho trae `enlace`: copielo tal cual para que la persona lo abra en su linea de tiempo. `evento`: el id de un hecho, para ver su lista de archivos.
+    persona: el nombre, «INGA» o «crAIX»; buscar: especie, archivo o propuesta; archivo: toda la historia de uno; desde y hasta: AAAA-MM-DD.
+    `resumen`: decisiones vigentes, cuantas de esas en bloque y cuantas deshechas, de todo lo que cumple el filtro."""
+    return await _call("get_traceability", evento=evento, persona=persona, fase=fase, camara=camara, buscar=buscar, archivo=archivo, desde=desde, hasta=hasta,
+                       solo_en_bloque=solo_en_bloque, solo_deshecho=solo_deshecho, limite=limite, pos=pos)
 
 
 @tool(READ)

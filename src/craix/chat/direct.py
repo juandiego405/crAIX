@@ -27,6 +27,7 @@ import uuid
 from pathlib import Path
 
 from ..agent import aids
+from ..agent.api import DIRECT
 from ..agent.mosaics import GUIDE, LOOK, UNKNOWN, look
 from ..agent.policy import AgentError
 from ..agent.store import AgentStore
@@ -131,7 +132,7 @@ class Direct:
     def start(self, folder: str, provider: str, model: str, stages: list[str], cameras: list[str] | None = None, zone: str | None = None,
               note: str = "", asked: bool = False) -> dict:
         """`asked`: solo lo que la persona rechazo y pidio mirar mas a detalle."""
-        self.svc.policy.require("propuesta", "Revisar con el agente")
+        self.svc.policy.require("propuesta", "Revisar con INGA")
         folder = self.svc.policy.folder(folder)
         stages = [s for s in STAGES if s in stages]
         if not stages:
@@ -143,7 +144,7 @@ class Direct:
             raise AgentError(f"IA desconocida: {provider}")
         with self._lock:
             if self.running():
-                raise AgentError("El agente ya está revisando. Espere o pulse «Detener».")
+                raise AgentError("INGA ya está revisando. Espere o pulse «Detener».")
             model = model or self.chat._default_model(provider)
             if getattr(self.chat._provider(provider, model, [], SYSTEM), "vision", True) is False:
                 raise AgentError("Ese modelo no puede ver imágenes. Elija otro.")
@@ -165,7 +166,7 @@ class Direct:
             raise AgentError(f"IA desconocida: {provider}")
         with self._lock:
             if self.running():
-                raise AgentError("El agente ya está revisando. Espere o pulse «Detener».")
+                raise AgentError("INGA ya está revisando. Espere o pulse «Detener».")
             model = model or self.chat._default_model(provider)
             if getattr(self.chat._provider(provider, model, [], SYSTEM), "vision", True) is False:
                 raise AgentError("Ese modelo no puede ver imágenes. Elija otro.")
@@ -281,9 +282,10 @@ class Direct:
 
     def _identify(self, folder: Path, run: dict) -> None:
         """SpeciesNet para las camaras ya revisadas que aun no lo tienen: es trabajo local, sin IA."""
-        cams = [c["camara"] for c in self.svc.stage3.cameras_status(folder) if c["lista"] and c["recortes"] > c["identificados"]
+        taken = self.svc.orch.covered(folder)
+        cams = [c["camara"] for c in self.svc.stage3.cameras_status(folder) if c["lista"] and c["recortes"] > c["identificados"] and c["camara"] not in taken
                 and (not run["camaras"] or c["camara"] in run["camaras"])]
-        if not cams or not self.svc.engine.available or self.svc.orch.active(folder) or self.svc.stage3.is_running() or self.svc.jobs.is_running():
+        if not cams or not self.svc.engine.available or self.svc.orch.busy() or self.svc.stage3.is_running() or self.svc.jobs.is_running():
             return
         run["titulo"] = "Identificando con SpeciesNet"
         job = self.svc.operate("start_species_classification", str(folder), {"camaras": cams, "agente": self._agent(run)})["datos"]["id"]
@@ -295,7 +297,7 @@ class Direct:
 
     @staticmethod
     def _agent(run: dict) -> dict:
-        return {"modelo": run["modelo"], "cliente": "Revisión directa de crAIX", "identidad": "asignada por crAIX"}
+        return {"modelo": run["modelo"], "cliente": DIRECT, "identidad": "asignada por crAIX"}
 
     def _stage(self, folder: Path, run: dict, stage: str, note: str, asked: bool) -> None:
         op = lambda name, **a: self.svc.operate(name, str(folder), a)                                                              # noqa: E731

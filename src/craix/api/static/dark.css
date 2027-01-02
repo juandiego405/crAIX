@@ -568,10 +568,10 @@ html[data-theme="dark"] .agent-ask { background: #17242a; color: #e6eef1; border
 html:has(body.dock-side) { overflow: hidden; }
 body.dock-side { width: calc(100vw - var(--dock)); overflow-x: auto; overflow-y: hidden; }
 body.dock-side > :is(header.topbar, nav.tabs, main) { zoom: var(--z); min-width: 1150px; }
-body.dock-side > header.topbar { grid-template-columns: minmax(0, 1fr) auto; } header.topbar { grid-template-columns: minmax(0, 1fr) auto minmax(auto, 1fr); } .topbar .brand { min-width: 0; } .topbar .camp-pill { min-width: 0; overflow: hidden; } .topbar .stage-pill { flex: none; } .topbar .camp-pill b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+header.topbar { grid-template-columns: minmax(0, 1fr) auto minmax(auto, 1fr); } .topbar .brand { min-width: 0; } .topbar .camp-pill { min-width: 0; overflow: hidden; } .topbar .stage-pill { flex: none; } .topbar .camp-pill b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 body.dock-side :is(#viewReview, #viewSummary) { grid-template-columns: 290px minmax(0, 1fr) 300px; } body.dock-side #viewSpecies { grid-template-columns: 260px minmax(0, 1fr) 260px; }
-body.dock-side :is(.company-logo, .stage-pill, .env) { display: none; } body.chat-open .agent-live { display: none; }
+body.dock-side :is(.stage-pill, .env) { display: none; } body.chat-open .agent-live { display: none; }
 body.dock-side #viewReview select { min-width: 0; } body.dock-side .toast { left: calc((100vw - var(--dock)) / 2); } body.dock-side .progress-row { flex-wrap: wrap; } body.dock-side .viewer:has(.hero-empty) { aspect-ratio: auto; height: 100%; }
 
 /* Repaso a mano */

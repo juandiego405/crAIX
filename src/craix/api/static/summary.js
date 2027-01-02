@@ -36,7 +36,7 @@
     try { data = await api("/api/summary/items", { method: "POST", body: { data_folder: ask } }); }
     catch (e) { if (seq === sm.seq) toast(e.message, true); return; }
     if (seq !== sm.seq || ask !== folder()) return;   // llego una respuesta vieja: se ignora
-    sm.files = data.files;
+    sm.files = data.files; sm.home = ask;
     sm.species = data.species;
     // Colores estables: la especie mas frecuente toma el primer color de la paleta.
     sm.colors = new Map();
@@ -718,6 +718,33 @@
   async function refresh() { try { await load(true); } catch (e) { /* silencioso */ } }
   function pause() { stopLoop(); const v = $("smStage").querySelector("video"); if (v) v.pause(); }
 
-  window.summaryView = { open, refresh, pause, reviewer: reviewerName, go: (id) => applyFilters(id),
+  /* Enlace a un archivo o recorte cuyas especies ya están verificadas: se abre aquí, en pausa en el instante pedido. Falso si todavía no le toca
+     (queda en «Identificar» o «Revisar») o si el enlace propone otra especie. */
+  async function visit(d, fresh = true) {
+    const id = String(d.recorte || d.id || "").replaceAll("\\", "/");
+    if (!id || !(stepState && stepState.summary && stepState.summary.unlocked)) return false;
+    const find = () => (sm.home === folder() ? sm.files.find((f) => f.verified && (f.id === id || f.animals.some((a) => a.crop === id))) : null);
+    if (!find() && (fresh || sm.home !== folder())) await load(true);
+    const f = find(), one = f && f.animals.find((a) => a.crop === id);
+    if (!f || (d.especie && !f.animals.some((a) => (!one || a === one) && key(a.species) === key(d.especie)))) return false;
+    if ($("viewSummary").classList.contains("impact-on")) showImpact(false);
+    $("smStateFilter").value = "todos"; $("smCameraFilter").value = ""; sm.spFilter = null; renderSpecies();
+    sm.selected = f.id;                                       // al entrar, la pestaña abre este y no el último que se miró
+    if (currentView !== "viewSummary") showView("viewSummary", true);
+    applyFilters(f.id);
+    const frame = d.cuadro || (one && one.frame_number), second = d.segundo != null ? d.segundo : frame && f.fps ? (frame - 1) / f.fps : null;
+    if (f.kind !== "video" || second == null) return true;
+    for (let k = 0; k < 20 && sm.selected === f.id; k++) {       // se insiste hasta que el video quede en ese instante
+      const v = $("smStage").querySelector("video");
+      if (v && v.readyState) {
+        if (v.paused && Math.abs(v.currentTime - Math.min(second, v.duration || second)) < 0.15 && k > 2) break;
+        v.pause(); if (Math.abs(v.currentTime - second) > 0.1) v.currentTime = second;
+      }
+      await new Promise((r) => setTimeout(r, 150));
+    }
+    return true;
+  }
+
+  window.summaryView = { now: () => sm.selected, open, visit, refresh, pause, reviewer: reviewerName, go: (id) => applyFilters(id),
     after: (id) => { const i = sm.filtered.findIndex((f) => f.id === id); return (sm.filtered[i + 1] || sm.filtered[i - 1] || {}).id; } };
 })();

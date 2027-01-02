@@ -386,3 +386,27 @@ def test_the_agent_uses_the_country_and_threshold_on_screen(env):  # noqa: F811
         if t["name"].startswith("start_"):
             assert not {"pais", "umbral"} & set(t["schema"]["properties"]), t["name"]
     assert env.http.post("/api/species/preferencias", json={"country": "Macondo", "threshold": 0.4}).status_code == 400
+
+
+def test_a_plan_can_end_with_the_ai_leaving_suggestions(env, monkeypatch):  # noqa: F811
+    """«…identifique las especies y luego revise para yo aprobar»: la revision corre sola, pero no aprueba."""
+    from types import SimpleNamespace
+    chat = env.svc.chat
+    ask = lambda ok=True, **d: env.op("run_app_action", ok, accion="programar_proceso", datos=d, agente=AGENT)                    # noqa: E731
+    env.op("set_campaign_zone", zona="Bajo Cauca")
+    assert "último paso" in ask(ok=False, pasos=["ia_especies", "aprobar_especies"])                       # con Claude Code no se sabe cuando termina
+    steps = ["aprobar_deteccion", "especies", "ia_especies"]
+    said = []
+    monkeypatch.setattr(chat.terminal, "say", lambda text, *a: said.append(text))
+    monkeypatch.setitem(chat.open_convs, "x", SimpleNamespace(id="x", running=True, folder=str(env.data), provider="claude", model="m", thread=None))
+    AI.asked = []
+    chat._provider = lambda provider, model, tools, system: AI(every("?"), tools)
+    p = ask(pasos=steps)
+    chat.open_convs.pop("x")
+    env.apply(p["id"])
+    j = env.wait(env.op("get_job_status")[-1]["id"], "terminado", "error")
+    assert j["estado"] == "terminado" and AI.asked and not said, j
+    assert all(i["status"] == "pendiente" for i in env.svc.species.list_items(env.data)["items"])
+    env.apply(ask(pasos=["ia_especies"])["id"])                                                            # plan de Claude: se escribe en su conversacion
+    assert env.wait(env.op("get_job_status")[-1]["id"], "terminado", "error")["estado"] == "terminado"
+    assert len(said) == 1 and "especies por confirmar" in said[0] and "No inicie nada más" in said[0]

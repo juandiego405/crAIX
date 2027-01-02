@@ -12,7 +12,7 @@
   };
   /* Ancho del panel (se arrastra el borde) y reducción proporcional del resto de la pantalla. */
   const grip = document.createElement("div"); let wide = +localStorage.getItem("craix.agente.ancho") || 0;
-  grip.className = "dock-grip"; grip.tabIndex = 0; grip.title = "Arrastre para cambiar el ancho"; grip.setAttribute("role", "separator"); grip.setAttribute("aria-orientation", "vertical"); grip.setAttribute("aria-label", "Ancho del panel del agente");
+  grip.className = "dock-grip"; grip.tabIndex = 0; grip.title = "Arrastre para cambiar el ancho"; grip.setAttribute("role", "separator"); grip.setAttribute("aria-orientation", "vertical"); grip.setAttribute("aria-label", "Ancho del panel de INGA");
   dock.append(grip);
   const fit = () => {
     const full = window.innerWidth, side = (!dock.hidden || document.body.classList.contains("help-open")) && full >= 1100, w = Math.round(Math.max(360, Math.min(wide || (full >= 1700 ? 520 : 420), Math.max(360, full - 700))));
@@ -28,11 +28,13 @@
   grip.addEventListener("pointerup", redraw);
   grip.addEventListener("keydown", (e) => { const d = { ArrowLeft: 24, ArrowRight: -24 }[e.key]; if (d) { size(fit() + d); redraw(); e.preventDefault(); } });
   window.addEventListener("resize", fit);
+  let asks = false;                   // INGA espera una respuesta y el panel está cerrado: se abre, porque sin ella el trabajo no sigue
+  window.addEventListener("message", (e) => { if (e.origin !== location.origin || !e.data || e.data.craix !== "pregunta") return; const was = asks; asks = !!e.data.si; if (asks && !was && dock.hidden) toggle(false); });
   const toggle = (review, set) => {
     if (!frame) {
       told = input.value.trim();
       frame = document.createElement("iframe");
-      frame.title = "Agente";
+      frame.title = "INGA";
       frame.src = "/chat?carpeta=" + encodeURIComponent(input.value.trim()) + (review ? "&revisar=1" : "") + (set ? "&ajustes=1" : "");
       dock.append(frame);
     }
@@ -43,6 +45,10 @@
     if (!dock.hidden) { tell(); frame.focus(); }
   };
   btn.addEventListener("click", () => toggle(false));
+  /* Burbuja: la misma INGA, siempre a la mano abajo a la derecha. */
+  const ball = document.createElement("button");
+  ball.type = "button"; ball.className = "inga-ball"; ball.title = "Hablar con INGA"; ball.setAttribute("aria-label", "Hablar con INGA");
+  ball.innerHTML = '<img src="/static/inga.svg" alt="">'; ball.onclick = () => toggle(false); document.body.append(ball);
   /* Abre el panel directamente en las decisiones pendientes. */
   window.craixAgente = { ajustes: () => { const had = !!frame; if (dock.hidden) toggle(false, true); if (had) frame.contentWindow.postMessage({ craix: "ajustes" }, location.origin); }, abierto: () => !dock.hidden, cerrar: () => { if (!dock.hidden) toggle(false); }, ajustar: () => { fit(); redraw(); },
     /* Deja un mensaje escrito en el chat, sin enviarlo. */

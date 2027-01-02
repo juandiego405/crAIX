@@ -28,6 +28,9 @@ def _isolated_config(tmp_path_factory, monkeypatch):
     monkeypatch.setattr(claude_app, "_start", lambda target: None)
     monkeypatch.setattr(claude_app, "_reveal", lambda path: None)
     monkeypatch.setattr(claude_app, "connected", lambda: False)
+    from craix.chat import conexiones
+    monkeypatch.setattr(conexiones, "claude_dirs", lambda: [])      # ni la configuracion de Claude o ChatGPT de quien ejecuta las pruebas
+    monkeypatch.setattr(conexiones, "codex_dir", lambda: cfg / "codex")
     from craix.lector import memoria
     monkeypatch.setattr(memoria, "ROOT", cfg / "lector")            # ni la memoria del lector
     monkeypatch.setattr(memoria, "SYNC_S", 9999)                    # sin copias tardias: las pruebas la llaman ellas mismas

@@ -66,7 +66,9 @@ class Voice:
     def name(self) -> str:
         """El grande tarda medio segundo con tarjeta grafica y se equivoca menos; sin ella, el pequeño responde en unos 2 s."""
         if not self.wanted:
-            self.wanted = "turbo" if _gpu() else "small"
+            best, other = ("turbo", "small") if _gpu() else ("small", "turbo")
+            here = lambda n: (ROOT / n / "model.bin").is_file()                                     # noqa: E731
+            self.wanted = other if here(other) and not here(best) else best                         # el que ya esta: nada que descargar
         return self.wanted
 
     def ready(self) -> bool:

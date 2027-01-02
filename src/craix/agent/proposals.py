@@ -290,7 +290,7 @@ class Proposals:
         return self._create(folder, "aprobar_deteccion", agent, reason, item="", camera="", data={"archivos": items},
                             original={"modelo": "MegaDetector", WITH: cats.count(WITH), WITHOUT: cats.count(WITHOUT)},
                             state=states, confidence=confidence, critical=crit,
-                            warnings=[f"{people} archivo(s) con personas, que el agente no pudo ver"] if people else [])
+                            warnings=[f"{people} archivo(s) con personas, que INGA no pudo ver"] if people else [])
 
     def _indexes(self, folder: Path) -> tuple[dict, dict]:
         return self.review._log(folder).latest_by_file(), {
@@ -314,11 +314,17 @@ class Proposals:
             out.append(f"primer registro de {taxon.nombre_cientifico} verificado en esta campaña")
         return out
 
+    @staticmethod
+    def _named(tax, label: str):
+        """Etiqueta, uuid o el nombre tal cual («Ave», «Dasyprocta punctata»), si nombra un solo taxon."""
+        from .mosaics import match_taxon
+        return tax.taxon(label or "") or match_taxon(tax, label)
+
     def species_fix(self, folder: Path, agent: dict, crop_id: str, label: str, reason: str, features: str = "",
                     confidence: float | None = None, blind: bool = False) -> dict:
         _, rec, a = self.find_crop(folder, crop_id)
         tax = self.engine.taxonomy()
-        taxon = tax.taxon(label or "")
+        taxon = self._named(tax, label)
         if taxon is None or taxon.uuid not in tax.by_uuid or taxon.nivel == "ninguno":
             raise AgentError("Use una etiqueta o uuid devuelto por search_species_taxonomy. Si la especie no existe en "
                              "el diccionario, use propose_new_species, o proponga el genero o la familia.")
@@ -375,7 +381,7 @@ class Proposals:
                       confidence: float | None = None, blind: bool = False, near: bool = False) -> dict:
         """La misma especie para varios recortes (p. ej. un evento): una sola decision para la persona."""
         tax = self.engine.taxonomy()
-        taxon = tax.taxon(label or "")
+        taxon = self._named(tax, label)
         if taxon is None or taxon.uuid not in tax.by_uuid or taxon.nivel == "ninguno":
             raise AgentError("Use una etiqueta o uuid de search_species_taxonomy, o propose_new_species si no existe.")
         listed = {i["id"]: i for i in self.species.list_items(folder)["items"]}
@@ -454,7 +460,7 @@ class Proposals:
                             state={c: [(listed[c]["prediction"] or {}).get("etiqueta"), None] for c in crops},
                             confidence=confidence, images=self._sample(folder, crops, listed),
                             critical=["amplia el diccionario de especies, que comparten todas las campañas"],
-                            warnings=["Verifique la ortografia del nombre cientifico: el agente pudo equivocarse."])
+                            warnings=["Verifique la ortografia del nombre cientifico: INGA pudo equivocarse."])
 
     def _has_person(self, folder: Path, item: str) -> bool:
         rec = self.ev.record(folder, folder / item)
@@ -550,11 +556,89 @@ class Proposals:
                and p["tipo"] in ("especie", "especie_lote", "aceptar_especies", "especie_nueva") and crops(p) <= done]
         return self.reject(folder, old, "crAIX", "La persona ya identificó esos recortes.", human=False) if old else []
 
-    def dropped(self, folder: Path, gone: set[str]) -> list[str]:
-        """La persona saco ese video: lo que la IA proponia solo sobre sus recortes ya no se pregunta."""
-        old = [p["id"] for p in AgentStore(folder).proposals().values() if p["estado"] == "pendiente"
-               and (c := {x for x in p["datos"].get("recortes") or [p["datos"].get("recorte")] if x}) and c <= gone]
-        return self.reject(folder, old, "crAIX", "La persona sacó ese video: no tiene animales.", human=False) if old else []
+    def follow(self, folder: Path, crops=(), back: bool = False, files: bool = False, why: str = "La persona ya lo decidió en la pantalla de crAIX.") -> list[str]:
+        """
+        La persona decidio en las pantallas de crAIX y no en la sugerencia: lo que la IA proponia sobre lo mismo se retira solo. No es
+        un rechazo: no vuelve en «Revisar los rechazados». De un lote sale solo lo decidido.
+        crops: recortes que la persona nombro, quito o saco; con `back` deshizo, y lo propuesto vuelve si todo quedo como estaba.
+        files: cambio algo de un archivo (aprobar, mover, contar, individuos): vale lo que siga partiendo del mismo estado.
+        """
+        crops, st, touched, gone, again = set(crops), AgentStore(folder), [], [], []
+        with st.lock:
+            rows = [p for p in st.proposals().values() if p["tipo"] != "accion" and (p["estado"] == "pendiente" or (p.get("cierre") or {}).get("sigue_a"))]
+            if not rows:
+                return []
+            log, recs = self._indexes(folder) if files else ({}, {})
+            listed = {i["id"]: i for i in self.species.list_items(folder)["items"]} if back and crops else {}
+
+            def intact(item: str, state) -> bool:
+                try:
+                    return self._same(self._file_state(folder, self.ev.path(folder, item), log, recs), state)
+                except ReviewError:                          # se movio o ya no esta
+                    return False
+
+            def unnamed(c: str, state) -> bool:
+                i = listed.get(c)
+                return bool(i) and self._same([(i["prediction"] or {}).get("etiqueta"), (i["final"] or {}).get("etiqueta") if i["status"] != "pendiente" else None], state)
+
+            for p in rows:
+                d, was = p["datos"], (p.get("cierre") or {}).get("sigue_a") if p["estado"] == "retirada" else ""
+                key = "archivos" if p["tipo"] == "aprobar_deteccion" else "recortes" if p["tipo"] in GROUPED and isinstance(d.get("recortes"), list) else ""
+                if key:
+                    every, now_in = (p.get("antes") or {}).get("todos") or d[key], set() if was else set(d[key])
+                    if key == "archivos":
+                        keep = [x for x in every if intact(x, p["huella"][x])] if files else d[key]
+                    elif back:
+                        keep = [x for x in every if x in now_in or (x in crops and unnamed(x, p["huella"][x]))]
+                    else:
+                        keep = [x for x in every if x in now_in and x not in crops]
+                    if not every or (files if key == "archivos" else bool(crops & set(every))) is False or set(keep) == now_in:
+                        continue
+                    if keep:
+                        self._keep(p, key, every, keep)
+                    alive, by = bool(keep), key
+                elif d.get("recorte") in crops and p["tipo"] in ("especie", "no_es_animal"):
+                    by = "recortes"
+                    alive = back and (not was or was == by) and (unnamed(d["recorte"], p["huella"]) if p["tipo"] == "especie" else d["recorte"] in listed)
+                elif files and p["tipo"] != "especie":
+                    by, alive = "archivos", intact(p["archivo"], p["huella"])
+                else:
+                    continue
+                if was and was != by:
+                    continue
+                if alive and was:
+                    p["estado"] = "pendiente"
+                    del p["cierre"]
+                    again.append(p)
+                elif not alive and not was:
+                    p["estado"], p["cierre"] = "retirada", {"quien": "crAIX", "fecha": now(), "motivo": why, "sigue_a": by}
+                    gone.append(p)
+                elif not key or not alive:
+                    continue
+                touched.append(p)
+            if touched:
+                st.save_proposal(*touched)
+            for p in gone:
+                st.log("retirada", "crAIX", propuesta=p["id"], motivo=why)
+            for p in again:
+                st.log("vuelve", "crAIX", propuesta=p["id"])
+        return [p["id"] for p in touched]
+
+    def _keep(self, p: dict, key: str, every: list[str], keep: list[str]) -> None:
+        """Deja el lote con esos elementos. `antes` guarda el lote completo y su imagen, que mostraba tambien lo ya decidido."""
+        d, full = p["datos"], len(keep) == len(every)
+        was = p.pop("antes", None) or {"todos": every, "evidencia": p["evidencia"]}
+        d[key], p["evidencia"] = keep, was["evidencia"] if full else {}
+        if not full:
+            p["antes"] = was
+        if key == "recortes" and isinstance((p["prediccion_original"] or {}).get("especies"), dict):
+            tax, tally = self.engine.taxonomy(), {}
+            for c in keep:
+                t = tax.taxon(p["huella"][c][0]) if p["huella"][c][0] else None
+                tally[t.nombre_comun if t else "sin identificar"] = tally.get(t.nombre_comun if t else "sin identificar", 0) + 1
+            p["prediccion_original"]["especies"] = tally
+            if "especies" in d:
+                d["especies"] = tally
 
     def add_species(self, folder: Path, common: str, scientific: str, near: str, person: str):
         """La persona agrega una especie desde la tarjeta: el grupo sale de su genero, si se conoce, o del que propuso la IA."""
@@ -595,7 +679,7 @@ class Proposals:
             if any(p["estado"] not in LIVE for p in found):
                 raise AgentError("Solo se rechazan propuestas pendientes o aprobadas sin aplicar.")
             if not human and any((p["validacion"] or {}).get("humana") for p in found):
-                raise AgentError("Una persona ya aprobo esa propuesta: el agente no puede retirarla.")
+                raise AgentError("Una persona ya aprobo esa propuesta: INGA no puede retirarla.")
             for p in found:
                 p["estado"] = "rechazada" if human else "retirada"
                 p["cierre"] = {"quien": who, "fecha": now(), "motivo": (reason or "").strip()}

@@ -1,6 +1,8 @@
-# El agente de crAIX
+# INGA: conectar, conversar y decidir
 
-El botón **Agente** (arriba a la derecha) abre un panel para pedirle a una IA que consulte la campaña, mire imágenes, proponga
+INGA es el auxiliar biólogo de crAIX; [aquí se explica quién es y cómo trabaja](inga.md).
+
+El botón **INGA** (arriba a la derecha) abre un panel para pedirle a una IA que consulte la campaña, mire imágenes, proponga
 correcciones y prepare archivos. También está en `http://127.0.0.1:8765/chat`. Es opcional: si no se usa, crAIX no se conecta a
 ninguna IA.
 
@@ -12,7 +14,7 @@ que cobra por uso. La etiqueta bajo el cuadro de texto dice siempre cuál está 
 | | ChatGPT | Claude (app) | Claude con clave de API | IA local (Ollama) | Claude Code |
 |---|---|---|---|---|---|
 | Costo | El de su plan | El de su plan | Por uso, aparte del plan | Ninguno | El de su plan |
-| Dónde se conversa | Panel del agente | App de Claude; crAIX muestra el trabajo en vivo | Panel del agente | Panel del agente | Panel del agente, con su terminal detrás |
+| Dónde se conversa | Panel de INGA | App de Claude; crAIX muestra el trabajo en vivo | Panel de INGA | Panel de INGA | Panel de INGA |
 | Inicio de sesión | Página de OpenAI | App de Claude | Clave de platform.claude.com | No usa | El oficial de Claude Code |
 | Imágenes | Salen hacia OpenAI | Salen hacia Anthropic | Salen hacia Anthropic | No salen del equipo | Salen hacia Anthropic |
 | Historial | Panel **Historial** | App de Claude | Panel **Historial** | Panel **Historial** | Claude Code |
@@ -32,7 +34,7 @@ código abierto y locales, y está en versión preliminar: antes de vender o dis
 ### Usar Claude en su app
 
 1. Instale la app de Claude y entre con su cuenta.
-2. En crAIX: **Agente → Continuar con Claude → Con mi plan**. Si Claude ya tiene crAIX, queda listo solo. Si no, pulse **Conectar**: se abren Claude y una
+2. En crAIX: **INGA → Continuar con Claude → Con mi plan**. Si Claude ya tiene crAIX, queda listo solo. Si no, pulse **Conectar**: se abren Claude y una
    carpeta con el archivo `crAIX.mcpb`. Arrástrelo a la ventana de Claude y pulse **Instalar**. También se puede desde Claude, en
    **Settings → Extensions → Advanced settings → Install Extension…**.
 3. Converse en la app de Claude, con crAIX abierto: el trabajo se ve en crAIX. Para conversar dentro de crAIX, elija otra opción en
@@ -44,18 +46,33 @@ Está en **Ajustes**. La conversación se ve como un chat: mensajes, pasos, foto
 oficial en su consola: lo que usted escribe se teclea ahí, y crAIX dibuja la respuesta leyendo el registro que Claude Code guarda en este
 equipo. Las respuestas aparecen por párrafos completos, no letra por letra.
 
-* **Cuando Claude pide elegir algo** (un permiso, una lista), se abre un recuadro con su consola. Se responde con el teclado o con los
-  botones ↑ ↓ Intro Esc. crAIX no elige por usted.
-* **Ver terminal**, bajo el cuadro de texto, muestra la consola completa.
+* **Su consola no se muestra nunca.** Cuando Claude Code pide permiso para algo, encima del cuadro de texto sale «INGA necesita su permiso»,
+  con lo que quiere hacer y los botones **Aprobar**, **Aprobar siempre** y **No**. Si el panel está cerrado, se abre. crAIX lee la pregunta de la
+  consola oculta y pulsa solo la opción que usted pulsó; si la pantalla cambió, no confirma y vuelve a mostrarla.
+* **Autorizar una carpeta nueva y aprobar sugerencias** también son botones del panel: dentro de crAIX, el servidor MCP no abre formularios en la consola
+  (`CRAIX_PANEL=1`). Lo que Claude quiera preguntar lo escribe en la conversación.
+* **Pasos en la conversación.** «Ajustando…» es un intento que INGA está corrigiendo; pasa a «Corregido» cuando lo logra. Solo si al final no lo consigue dice
+  «No se hizo», y al abrir el paso se ve el motivo.
 * **Historial**: abrir una conversación solo la lee, sin gastar. Al escribir, Claude la retoma.
-* El registro es un formato interno de Claude Code. Si una versión nueva lo cambia y algo no se ve, use **Ver terminal**.
+* El registro es un formato interno de Claude Code. Si una versión nueva lo cambia, algo podría no verse hasta actualizar crAIX.
 
-Si falta algo, el panel muestra el paso. La primera vez, Claude Code pregunta
-«Trust this folder?» por la carpeta `.craix\claude`, que crAIX creó vacía para esto: baje con ↓ hasta «Yes» y pulse Intro.
+Si falta algo, el panel muestra el paso. La primera vez sale
+«Permiso para empezar», por la carpeta `.craix\claude`, que crAIX creó vacía para esto: pulse **Aprobar**.
 
-## Revisión con el agente
+### Un pedido con varios pasos
 
-El botón **Revisar con el agente** hace siempre el mismo recorrido, sin conversar. Usted indica la zona (p. ej. «Bajo Cauca»), las
+«Procese estas 4 cámaras, apruebe las detecciones y deme las sugerencias de especies» queda como **un solo plan**, con esas cámaras y esos pasos. Usted lo aprueba
+una vez y corre completo:
+
+* La revisión de INGA puede ir en medio. crAIX espera a que termine, según el registro de Claude Code, y solo entonces sigue. Si INGA se detuvo, falló o no recibió el
+  pedido, el plan queda en pausa con el motivo: nunca aprueba una revisión a medias.
+* Un proceso viejo en pausa se cierra al empezar el plan; lo que ya había hecho se conserva. No se atraviesa con «¿Lo continuamos?».
+* Lo que tenga alerta no se aprueba solo ni detiene el resto: la tarjeta dice en qué cámara quedó algo para usted.
+* Desde la app de Claude, crAIX no sabe cuándo termina INGA: ahí su revisión solo puede ser el último paso.
+
+## Revisión con INGA
+
+El botón **Revisar con INGA** hace siempre el mismo recorrido, sin conversar. Usted indica la zona (p. ej. «Bajo Cauca»), las
 cámaras y qué revisar; antes de empezar ve cuántas imágenes gastará.
 
 1. **Detecciones dudosas**: hasta 16 por imagen; las que no se distinguen, 4 por imagen. Lo claro no se envía.
@@ -75,12 +92,12 @@ especies de la región, porque inclinaban la respuesta. Con poca confianza se le
 Un recorte donde SpeciesNet no ve un animal («en blanco») va en su propia casilla: nunca toma la especie de los demás de su evento. Si
 no hay animal, se propone quitar solo ese recorte.
 
-El país y el umbral son los que se ven en **Identificar especies**; el agente no los elige. Si una campaña quedó con el país mal escrito,
+El país y el umbral son los que se ven en **Identificar especies**; INGA no los elige. Si una campaña quedó con el país mal escrito,
 crAIX recalcula al abrirla las predicciones que nadie ha verificado, sin volver a correr SpeciesNet.
 
 **Solo le llega lo que no coincide.** Si la IA ve lo mismo que crAIX (un animal, la especie), queda aceptado y no
 hay nada que aprobar. La excepción son los archivos sin animales: que ni MegaDetector ni la IA vean algo no prueba que esté vacío (un colibrí
-se les escapa a los dos), así que siguen pendientes hasta que usted los mire. En las detecciones usted es más rápido; el fuerte del agente son las especies.
+se les escapa a los dos), así que siguen pendientes hasta que usted los mire. En las detecciones usted es más rápido; el fuerte de INGA son las especies.
 
 **Los que salen juntos.** Varios animales a la vez en un video casi siempre son de la misma especie. crAIX se lo dice a la IA, y los que ella no
 distingue solos van en la misma propuesta que sus compañeros, avisándolo. Si ve uno distinto, se conserva como distinto. Nada de esto se acepta
@@ -97,15 +114,18 @@ Lo aceptado por coincidencia queda a nombre de «IA · modelo», nunca de una pe
 
 Lo que usted rechaza no se vuelve a mirar ni se acepta en bloque, salvo que lo pida.
 
+**Si corrige en la pantalla de crAIX y no en la sugerencia**, la sugerencia se cierra sola y el panel sigue con la próxima. No cuenta como rechazo, así que no
+vuelve en «Revisar los rechazados». De un grupo sale solo lo que usted decidió. Con Ctrl+Z vuelven el registro y la sugerencia.
+
 crAIX dirige el recorrido (`chat/direct.py`) y la IA solo contesta sobre cada imagen: no recibe historial ni herramientas, por eso
 gasta menos que el chat y admite modelos más sencillos. Funciona con ChatGPT, clave de API u Ollama con un modelo que vea imágenes. En
 las modalidades de Claude Code se usa el mismo orden por medio del MCP. Si lo pide en el chat («revise las especies de la 40 y la 45»),
-el agente inicia este mismo recorrido con esas cámaras.
+INGA inicia este mismo recorrido con esas cámaras.
 
 ### La revisión no llena el chat
 
 Es el mismo chat, pero los mosaicos no pasan por su memoria: la conversación solo conserva que la revisión se hizo. Lo que la IA vio y por qué queda
-guardado en crAIX. Si usted pregunta después («¿por qué dijo puma en la 45?»), el agente lo ubica con `get_review_index` (por cámara,
+guardado en crAIX. Si usted pregunta después («¿por qué dijo puma en la 45?»), INGA lo ubica con `get_review_index` (por cámara,
 archivo, especie o propuesta) y trae solo ese detalle.
 
 * **ChatGPT, API y Ollama**: cada imagen es una consulta suelta (`chat/direct.py`).
@@ -116,15 +136,15 @@ archivo, especie o propuesta) y trae solo ese detalle.
 Un mosaico que mira un revisor no se entrega a otro durante 6 minutos; si algo se interrumpe, lo que falte sigue pendiente. El gasto real se
 ve con `scripts/medir_revision.py`, que solo lee los registros del equipo. **Falta medir** si con Claude Code acierta igual que antes.
 
-## La pantalla acompaña al agente
+## La pantalla acompaña a INGA
 
-Con **Seguir en pantalla** activo, crAIX muestra lo que el agente está mirando y el archivo o recorte de la propuesta abierta. Al aprobar,
+Con **Seguir en pantalla** activo, crAIX muestra lo que INGA está mirando y el archivo o recorte de la propuesta abierta. Al aprobar,
 rechazar o deshacer se actualizan de una vez los nombres, la lista y los contadores, y se abre solo el último recorte o archivo, aunque sean cien. Cuando no queda nada por decidir, **Revisar los rechazados** los abre uno por uno para resolverlos a mano; al terminar, crAIX vuelve a la primera especie para un **repaso rápido** de todas (A o Intro: está bien, siga), sin gastar IA. Al terminar una etapa pasa a la siguiente: Procesar → Revisar →
 Identificar especies → Resumen. No cambia de vista si hay una ventana abierta o si usted hizo clic o escribió mientras tanto.
 
 ## Decidir sobre las propuestas
 
-El agente propone y una persona decide. El aviso **El agente tiene N propuestas** sale en crAIX solo si algún agente trabajó en esa
+INGA propone y una persona decide. El aviso **INGA tiene N propuestas** sale en crAIX solo si algún agente trabajó en esa
 campaña desde que se abrió el programa, también cuando se conversa en la app de Claude. **Revisar** las muestra de a una: foto, qué
 cambia, por qué y la fiabilidad. Las que quedaron de antes están en **Ajustes → Decisiones**.
 
@@ -144,11 +164,11 @@ la campaña y las esperadas en el país; también se puede escribir otro nombre,
 (Intro elige, Intro asigna). Si no está en el diccionario, se agrega ahí mismo con el nombre común y el científico; la familia la pone crAIX.
 Lo demás que la IA proponía sobre esos recortes se retira solo. No gasta tokens. Queda como identificación suya, con lo que había propuesto la IA anotado, y se puede deshacer.
 
-Lo pendiente no frena el recorrido: las propuestas se acumulan en **Decisiones** y el agente sigue con lo demás. Ahí se marca cada una
+Lo pendiente no frena el recorrido: las propuestas se acumulan en **Decisiones** y INGA sigue con lo demás. Ahí se marca cada una
 (✓ aprobar, ✕ rechazar) y se aplican juntas. Las claras y las dudosas van en grupos separados; las ya decididas se pueden deshacer.
 SpeciesNet empieza con las cámaras que ya tienen completa su revisión, sin esperar a las otras.
 
-Los archivos que menciona el agente son enlaces: abren ese archivo en **Revisar**, en el segundo indicado. Los de una propuesta de especie abren **Identificar especies**, con el nombre propuesto en el recuadro (sin guardarlo). Las imágenes se abren a
+Los archivos que menciona INGA son enlaces: abren ese archivo en la etapa más adelantada en que está, en el segundo indicado: **Resumen** si sus especies ya están verificadas, **Identificar especies** si falta verificarlas o **Revisar** si aún no tiene. Los de una propuesta de especie abren **Identificar especies**, con el nombre propuesto en el recuadro (sin guardarlo). Las imágenes se abren a
 pantalla completa; otro clic las acerca.
 
 Las conversaciones con Claude Code también salen en el **Historial** y en el inicio («Siga donde iba»). Las guarda Claude Code; crAIX
@@ -195,7 +215,7 @@ Analítica: al servicio del mapa se le pide el área visible, nunca fotos ni reg
 
 ## Control de todo crAIX
 
-El agente puede hacer lo mismo que los botones: guardar coordenadas y fechas de las cámaras, instalaciones, fallas, sensibilidad, entregas,
+INGA puede hacer lo mismo que los botones: guardar coordenadas y fechas de las cámaras, instalaciones, fallas, sensibilidad, entregas,
 copias, tema… Lo que no cambia datos ocurre de una vez; lo que los cambia queda en la lista de abajo para aprobar y se puede deshacer.
 Las coordenadas que usted escribe en el chat sí las ve la IA; las que ya están guardadas no se le entregan: en tablas y archivos salen ocultas.
 No puede ver ni cambiar claves o cuentas, autorizar carpetas, cambiar sus propios permisos, aprobar por usted ni borrar fotos o videos.
@@ -214,12 +234,12 @@ queda de su plan».
 
 ## Preguntas, informes y tablas
 
-El agente puede consultar los datos de la campaña (archivos, identificaciones, especies, cámaras, decisiones, tablas ya generadas y
+INGA puede consultar los datos de la campaña (archivos, identificaciones, especies, cámaras, decisiones, tablas ya generadas y
 adjuntos), filtrarlos, agruparlos y hacer cuentas. Con eso responde preguntas y arma el documento que se le pida: «un Excel con los
 pecaríes de la 046 y sus conteos», «un Word con la actividad por hora y fotos de los felinos». Formatos: Excel, Word, PDF, página web y
 CSV; partes: textos, tablas, gráficas y fotos. Las cifras las pone crAIX desde los registros; los textos los escribe la IA.
 
-El archivo se ve en el mismo chat, con **Ver en grande** y **Descargar** (Excel, Word, PDF, página web, CSV e imágenes). Cuando se trabaja en la app de Claude, sale en el panel del agente, en
+El archivo se ve en el mismo chat, con **Ver en grande** y **Descargar** (Excel, Word, PDF, página web, CSV e imágenes). Cuando se trabaja en la app de Claude, sale en el panel de INGA, en
 «Archivo listo». También queda en `_craix_agente/exportados`. El PDF usa Edge o Chrome del computador, sin internet.
 
 Las conversaciones ya empezadas también reciben las herramientas nuevas.
@@ -230,8 +250,8 @@ El lápiz junto a cada mensaje permite cambiarlo sin escribirlo de nuevo. Al env
 conversación continúa desde ahí. Si la IA estaba trabajando, primero se detiene. Lo que ya se hizo en la campaña no se deshace: las
 propuestas siguen en **Decisiones** y los trabajos iniciados siguen su curso; crAIX se lo avisa a la IA para que no los repita.
 
-Con Claude Code lo hace el propio programa: el lápiz abre su lista de mensajes (`/rewind`) para elegir a cuál volver, y el texto queda en
-el cuadro para corregirlo. En la terminal, el botón es **Corregir un mensaje**.
+Con Claude Code, el lápiz pone el texto en el cuadro como una corrección, para cambiarlo y enviarlo; INGA tiene en cuenta lo nuevo, y lo anterior sigue en la
+conversación.
 
 ## Detener un proceso
 
@@ -267,15 +287,15 @@ gastar poco («Cuánto se ahorra»). En el chat de crAIX (API u Ollama):
 **Abrir otra campaña desde el chat.** Escriba la dirección en el mensaje: «quiero procesar esta campaña C:\Fotos\Tercer cambio». Sirve
 con o sin comillas y con cualquier IA del panel. crAIX la pone en el buscador de la carpeta madre, la autoriza, empieza una conversación nueva
 (la anterior queda en el historial) y envía su mensaje, sin gastar consultas en eso. Si no es claro que quiera cambiar de campaña, pregunta. Si la
-carpeta no existe o no tiene cámaras, lo dice. El agente no puede autorizar carpetas por su cuenta. Las rutas de red (`\\equipo\…`) se eligen con
+carpeta no existe o no tiene cámaras, lo dice. INGA no puede autorizar carpetas por su cuenta. Las rutas de red (`\\equipo\…`) se eligen con
 «Examinar».
 
 **Adjuntos.** Pegue con Ctrl+V, arrastre o use el clip. En cada uno elija **La IA la ve** (se envía la imagen y gasta tokens) o
 **Solo local** (MegaDetector y SpeciesNet la analizan en este equipo y la IA recibe solo el resultado). Los videos y documentos son
-siempre locales. Lo pegado o arrastrado se copia en `_craix_agente\adjuntos\`; lo elegido con el clip se usa donde está.
+siempre locales. Lo pegado o arrastrado se copia en `_craix_agente\adjuntos\`; lo elegido con **+** se usa donde está.
 
 **Dictar.** Pulse el micrófono, hable y vuelva a pulsarlo (Esc cancela; máximo 5 minutos). El texto queda en el cuadro para que lo revise: no
-se envía solo. Lo hace Whisper en este equipo: el audio no se guarda ni sale a internet. La primera vez descarga el modelo a
+se envía solo. Lo hace Whisper en este equipo: el audio no se guarda ni sale a internet. El programa que se entrega ya trae el modelo; si crAIX se instaló desde el código, la primera vez lo descarga a
 `models\whisper` (1,6 GB con tarjeta gráfica, 0,5 GB sin ella; `voz_modelo` en `config\settings.yaml`) y después funciona sin conexión.
 crAIX le enseña las palabras de `config\nombres_locales.csv` y los nombres de las cámaras: si escribe mal un nombre común, agréguelo ahí.
 
@@ -304,7 +324,7 @@ En la sección `chat` de `config/settings.yaml`:
 | `limite_usd` | Gasto aproximado por conversación antes de preguntar. Se revisa antes de cada consulta, así que puede pasarse un poco. |
 | `max_pasos` | Consultas seguidas a la IA por mensaje. |
 | `esfuerzo` | `low`, `medium` o `high`, solo Claude. |
-| `modelos_preferidos` | Con qué modelo se empieza si aún no eligió uno, por una parte de su nombre. La revisión con el agente usa el mismo del chat, salvo que elija otro. |
+| `modelos_preferidos` | Con qué modelo se empieza si aún no eligió uno, por una parte de su nombre. La revisión con INGA usa el mismo del chat, salvo que elija otro. |
 | `ollama_contexto` | Memoria de contexto del modelo local. |
 | `claude_resumir_desde` | Tamaño de la conversación, en tokens, al que Claude Code la resume solo. Mínimo 100000; con 0 decide él (cerca de 370 mil). |
 

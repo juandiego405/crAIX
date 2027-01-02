@@ -28,7 +28,7 @@ SOURCES = {
     "identificaciones": "una fila por recorte (un animal en un archivo), con su especie y quien la confirmo",
     "especies": "una fila por especie",
     "camaras": "una fila por camara",
-    "decisiones": "propuestas del agente y que decidio la persona",
+    "decisiones": "propuestas de INGA y que decidio la persona",
 }
 FORMATS = ("xlsx", "docx", "pdf", "html", "csv")
 CALC = ("contar", "distintos", "suma", "promedio", "minimo", "maximo")

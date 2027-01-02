@@ -298,6 +298,20 @@ def community(history: dict, taxa_ranks: dict, taxa_names: dict) -> dict:
             "aviso": "Índices derivados de detecciones (incidencia), no diversidad poblacional absoluta."}
 
 
+def odd_clocks(media: list[dict], now: dt.datetime | None = None) -> list[str]:
+    """Camaras cuya fecha no puede ser o no va con las demas: reloj sin poner (2000, 2010...) o adelantado. Solo avisa; no corrige nada."""
+    now = now or dt.datetime.now()
+    by: dict[str, list[dt.datetime]] = collections.defaultdict(list)
+    for m in media:
+        t = parse_local(str(m.get("fecha_corregida") or "")[:19])
+        if t and not m.get("fecha_estimada") and not m.get("duplicado_de"):
+            by[m["camara"]].append(t)
+    mid = {c: sorted(v)[len(v) // 2] for c, v in by.items()}
+    usual = sorted(mid.values())[len(mid) // 2] if len(mid) >= 3 else None
+    return sorted(c for c, v in by.items() if max(v) > now + dt.timedelta(days=1) or min(v).year < 2005
+                  or (usual and abs(mid[c] - usual) > dt.timedelta(days=300)))
+
+
 def quality(ds, media, obs, taxa_queue: list | None = None) -> dict:
     n = len(media)
     mids = {m["id"] for m in media}
@@ -319,6 +333,7 @@ def quality(ds, media, obs, taxa_queue: list | None = None) -> dict:
         "rango_superior": [o["id"] for o in obs if o["rango"] not in SPECIES_RANKS],
         "fechas_estimadas": [m["id"] for m in media if m.get("fecha_estimada") and m.get("fecha_camara")],
         "sin_fecha": [m["id"] for m in media if not m.get("fecha_camara")],
+        "reloj_dudoso": odd_clocks(media),
         "sin_zona_horaria": [m["id"] for m in media if m.get("fecha_camara") and not m.get("zona_ok")],
         "fuera_de_despliegue": [m["id"] for m in media if not m.get("despliegue_id")],
         "estaciones_sin_georreferencia": [s["id"] for s in stations if s["id"] not in geos],

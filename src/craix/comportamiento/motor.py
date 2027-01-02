@@ -1,8 +1,8 @@
 """
 Motor local para mirar videos: Qwen3.5 4B servido por llama.cpp (Vulkan: NVIDIA, AMD o Intel), sin instalar nada mas.
 
-Los archivos (3,4 GB) no vienen con crAIX: se bajan una vez a models/comportamiento, solo si la persona lo acepta, o se copian ahi a mano
-en un equipo sin internet. En los dos casos se comprueba su huella. Las imagenes no salen del equipo.
+Los archivos (3,4 GB) vienen con el programa que se entrega. Si crAIX se instalo desde el codigo, se bajan una vez a models/comportamiento, solo si la
+persona lo acepta. En los dos casos se comprueba su huella. Las imagenes no salen del equipo.
 
 El servidor escucha solo en 127.0.0.1, en un puerto libre y con una clave de un solo uso; se cierra al terminar y tambien si crAIX se cae.
 """
@@ -113,6 +113,7 @@ class Files:
         self._thread: threading.Thread | None = None
         self._error, self._step = "", ""
         self._seen: dict | None = None
+        self._checked = False
 
     def _good(self, name: str, sha: str) -> bool:
         """Comprobado antes y sin cambios desde entonces: leer 3 GB en cada arranque no hace falta."""
@@ -155,7 +156,38 @@ class Files:
     def busy(self) -> bool:
         return bool(self._thread and self._thread.is_alive())
 
+    def _adopt(self) -> None:
+        """Los archivos ya estan (venian con el programa o se copiaron a mano): se comprueban solos, sin internet y sin pedirle nada a la persona."""
+        with self._lock:
+            if self._checked or self.busy() or not all((ROOT / n).is_file() and (not size or (ROOT / n).stat().st_size == size) for n, _, size, _ in FILES):
+                return
+            self._checked = True
+            self._error, self._step = "", "Comprobando"
+            self._halt.clear()
+            self._thread = threading.Thread(target=self._check, name="craix-comportamiento-archivos", daemon=True)
+            self._thread.start()
+
+    def _check(self) -> None:
+        try:
+            for name, _, _, sha in FILES:
+                if not self._good(name, sha):
+                    if _sha(ROOT / name, self._halt) != sha:
+                        raise EngineError("El análisis en este equipo llegó dañado. Descárguelo de nuevo.")
+                    self._remember(name, sha)
+            self.unpack()
+        except Stopped:
+            self._checked = False
+        except EngineError as exc:
+            self._error = str(exc)
+        except (OSError, zipfile.BadZipFile) as exc:
+            log.warning(f"No se pudo comprobar el motor de comportamiento: {exc}")
+            self._error = "No se pudo preparar el análisis en este equipo."
+        finally:
+            self._step = ""
+
     def state(self) -> dict:
+        if not self.ready():
+            self._adopt()
         got = 0
         for name, *_ in FILES:
             for p in (ROOT / name, ROOT / (name + ".parte")):

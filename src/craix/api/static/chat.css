@@ -8,8 +8,8 @@ button { font-weight:600; cursor:pointer } button:hover:not(:disabled) { border-
 button.ok { background:#2b7254; border-color:#2b7254; color:#fff } button.no { color:var(--danger) } button.ghost { border:0; background:none }
 :focus-visible { outline:2px solid var(--green); outline-offset:2px }
 header { flex:none; background:var(--petrol); color:#fff; padding:10px 14px; display:flex; flex-wrap:wrap; gap:8px 10px; align-items:center }
-header .ave { flex:none; width:30px; height:30px; object-fit:contain; background:#fff; border-radius:50%; padding:2px }
-header h1 { font-size:15.5px; margin:0; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+header .ave { flex:none; width:38px; height:38px; border-radius:50%; box-shadow:0 0 0 1.5px rgba(255,255,255,.45) }
+header h1 { flex:none; font-size:16px; letter-spacing:.04em; line-height:1.2; margin:0 } header h1 small { display:block; max-width:110px; font-size:12px; font-weight:500; letter-spacing:0; opacity:.82; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
 .pill { font-size:12px; font-weight:600; border-radius:20px; padding:2px 10px; background:#1f6b4c; color:#fff } .pill::before { content:"● "; color:#8ff0c0 }
 .pill.wait { background:#6b5310 } .pill.wait::before { color:#ffd772 } .pill.bad { background:#7a2d20 } .pill.bad::before { color:#ffb3a6 }
 header nav { display:flex; flex-wrap:wrap; gap:6px; margin-left:auto }
@@ -29,11 +29,10 @@ main { flex:1; min-width:0; display:flex; flex-direction:column; position:relati
 .row { display:flex; flex-wrap:wrap; gap:8px; align-items:end } .row > label { flex:1; min-width:150px }
 .plain { list-style:none; margin:6px 0; padding:0 } .plain li { display:flex; gap:8px; align-items:center; padding:6px 0; border-bottom:1px solid var(--line) } .plain li > div { flex:1; min-width:0; overflow-wrap:anywhere } details summary { cursor:pointer; margin-top:8px }
 .pc { display:grid; grid-template-columns:repeat(auto-fit,minmax(130px,1fr)); gap:10px } .meter b { font-size:17px } .meter i,.bar i { display:block; height:6px; border-radius:4px; background:var(--line); overflow:hidden } .meter i u,.bar i u { display:block; height:100%; background:#2b7254 } .meter i u.hot { background:#c98a12 } .pc .task { grid-column:1/-1 }
-#xterm { flex:1; min-height:120px; padding:6px 4px 4px 10px; overflow:hidden }
 #log { flex:1; overflow-y:auto; padding:16px 14px; display:flex; flex-direction:column; gap:12px; min-height:0 }
 #log > * { max-width:min(840px,100%); width:100%; margin:0 auto; flex:none }
 .card,.agent { background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:13px 15px } .card h2 { font-size:14.5px; margin:0 0 2px }
-.agent { position:relative; padding-left:54px } .agent > .ave { position:absolute; left:12px; top:12px; width:32px; height:32px; object-fit:contain; border-radius:50%; background:#eaf4ef; padding:2px }
+.agent { position:relative; padding-left:54px } .agent > .ave { position:absolute; left:12px; top:12px; width:32px; height:32px; object-fit:contain; border-radius:50% }
 #log > .me { width:fit-content; max-width:min(620px,86%); margin-right:max(0px,calc((100% - 840px)/2)); margin-left:auto; background:#1d5c45; color:#fff; border-radius:14px 14px 4px 14px; padding:9px 14px; white-space:pre-wrap; overflow-wrap:anywhere }
 .me .files { display:flex; flex-wrap:wrap; gap:6px; margin-top:6px; font-size:12px } .me .files img { max-height:120px; border-radius:8px; cursor:zoom-in }
 .ai { overflow-wrap:anywhere } .ai > :last-child { margin-bottom:0 } .ai p,.ai ul,.ai ol,.ai h3,.ai blockquote { margin:0 0 8px } .ai h3 { font-size:14.5px } .ai ul,.ai ol { padding-left:22px } .ai blockquote { border-left:3px solid var(--line); padding-left:10px; color:var(--muted) }
@@ -55,9 +54,15 @@ dl { display:grid; grid-template-columns:max-content 1fr; gap:2px 12px; margin:8
 #made { background:var(--soft); border-radius:14px; padding:9px 12px; margin-bottom:8px } .madetop { display:flex; align-items:center } .madetop b { flex:1 } #made .file { margin:6px 0 0 }
 .file { display:flex; gap:10px; align-items:center } .file > div { flex:1; min-width:0; overflow-wrap:anywhere } .file a { text-decoration:none; background:#2b7254; color:#fff; border-radius:9px; padding:6px 12px; font-weight:600 }
 #down { position:absolute; bottom:130px; left:50%; transform:translateX(-50%); border-radius:20px; box-shadow:0 4px 14px rgba(0,0,0,.2) }
-#foot { background:var(--panel); border-top:1px solid var(--line); padding:10px 14px; flex:none } #foot > * { max-width:840px; margin-left:auto; margin-right:auto }
+#foot { padding:6px 14px 10px; flex:none } #foot > * { max-width:840px; margin-left:auto; margin-right:auto }
 #chips { display:flex; flex-wrap:wrap; gap:8px } .chip { display:flex; gap:8px; align-items:center; border:1px solid var(--line); border-radius:10px; padding:5px 8px; margin-bottom:8px; font-size:12.5px; max-width:100% } .chip img { width:44px; height:44px; object-fit:cover; border-radius:6px } .chip span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:180px } .chip select { padding:2px 4px; font-size:12px } .chip button { border:0; padding:2px 6px; background:none }
-#form { display:flex; gap:8px; align-items:end } #text { flex:1; min-width:0; resize:none; min-height:40px; max-height:180px } .icon { padding:9px 10px; line-height:0 } .icon svg { width:20px; height:20px } #send,#stop { min-height:40px }
+/* la barra de escribir: una sola caja, con el texto arriba y los botones abajo */
+#form { position:relative; border:1px solid var(--line); border-radius:20px; background:var(--panel); padding:8px 8px 8px 9px; box-shadow:0 2px 10px rgba(13,59,68,.07); cursor:text; transition:border-color .15s,box-shadow .15s } #form:focus-within { border-color:var(--green); box-shadow:0 0 0 3px color-mix(in srgb,var(--green) 16%,transparent) }
+#text { display:block; width:100%; resize:none; min-height:34px; max-height:180px; border:0; border-radius:0; background:none; padding:6px 7px; outline:0 } .tools { display:flex; gap:4px; align-items:center; margin-top:3px } .tools .gap { flex:1; align-self:stretch }
+.icon { padding:8px; line-height:0 } .icon svg { width:20px; height:20px } .tools .icon { border-color:transparent; background:none; border-radius:50%; color:var(--muted) } .tools .icon:hover,.tools [aria-expanded=true] { background:var(--soft); color:var(--green) } .tools .icon.rec { color:var(--danger) } #stop { min-height:36px; border-radius:18px }
+#form .orb:not(.on) { display:none } #form .orb { width:34px; height:34px } #form .orb img { width:24px; height:24px }
+#plusMenu { position:absolute; left:0; bottom:calc(100% + 8px); z-index:8; width:min(320px,100%); padding:6px; display:grid; border:1px solid var(--line); border-radius:16px; background:var(--panel); box-shadow:0 12px 34px rgba(0,0,0,.2); cursor:default } #plusMenu hr { margin:5px 8px }
+#plusMenu button { display:flex; gap:12px; align-items:center; border:0; background:none; border-radius:11px; padding:8px 10px; text-align:left; font-weight:400 } #plusMenu button:is(:hover,:focus-visible) { background:var(--soft); outline:0 } #plusMenu svg { width:20px; height:20px; color:var(--green) } #plusMenu span { min-width:0 } #plusMenu b { display:block; font-size:13.5px; font-weight:600 } #plusMenu small { display:block; color:var(--muted); font-size:12px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
 #info { display:flex; flex-wrap:wrap; gap:4px 12px; align-items:center; font-size:12px; color:var(--muted); margin-top:7px }
 .badge { font-size:12px; border-radius:20px; padding:2px 10px; background:var(--soft); border-color:transparent } .badge.paid { background:var(--warnbg); color:var(--warn) }
 #busy { color:var(--green); font-weight:600 }
@@ -73,19 +78,16 @@ header { flex-wrap:nowrap } header nav { flex-wrap:nowrap; gap:4px } header nav 
 .modes { display:grid; gap:8px } .modes button { display:grid; grid-template-columns:20px 1fr; gap:0 10px; align-items:center; text-align:left; font-weight:400; padding:11px 13px } .modes b { grid-column:2 } .modes small { grid-column:2; color:var(--muted) }
 .modes button::before { content:""; grid-row:1/3; width:16px; height:16px; border-radius:50%; border:2px solid var(--muted) } .modes [aria-checked=true] { border-color:var(--green); background:var(--soft) } .modes [aria-checked=true]::before { border:5px solid var(--green) }
 /* inicio */
-.hello { margin:auto !important; max-width:440px !important; text-align:center; padding:8px 0 } .hello .big { width:92px; height:92px; object-fit:contain; border-radius:50%; background:#eaf4ef; padding:6px } .hello h2 { font-size:21px; margin:10px 0 14px } .hello > p { margin:14px 0 0 }
+.hello { margin:auto !important; max-width:440px !important; text-align:center; padding:8px 0 } .hello .big { width:112px; height:112px; border-radius:50% } .hello .iam { margin:12px 0 0; color:var(--muted) } .hello .iam b { display:block; font-size:18px; color:var(--ink) } .hello .iam button { padding:0 } .hello h2 { font-size:21px; margin:10px 0 14px } .hello > p { margin:14px 0 0 }
 .sugs { display:grid; grid-template-columns:1fr 1fr; gap:10px } .sug { display:grid; justify-items:center; gap:8px; padding:18px 10px; border-radius:14px; transition:transform .12s,border-color .12s } .sug svg { width:24px; height:24px; color:var(--green) } .sug:hover { transform:translateY(-2px) } .sugs.off { display:none }
 #conn { margin-bottom:14px } #conn:empty { display:none } .step { background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:18px } .step b { font-size:16px } .step .acts { justify-content:center; margin-top:14px } .step .ok { padding:10px 22px; font-size:15px } button.link { border:0; background:none; color:var(--green) }
 .load { color:var(--muted) } .load::before { content:""; display:inline-block; width:13px; height:13px; margin-right:8px; vertical-align:-2px; border-radius:50%; border:2px solid var(--green); border-right-color:transparent; animation:spin 1s linear infinite }
-#send { padding:9px 11px; line-height:0 } #send svg { width:20px; height:20px } #info > span:empty { display:none }
+#send { width:36px; height:36px; padding:0; display:grid; place-items:center; border-radius:50%; line-height:0 } #send svg { width:20px; height:20px } #info > span:empty { display:none }
 /* conversación con Claude Code */
-#term { display:flex; flex-direction:column; background:#0b1417; color:#dfe9ec; flex:1; min-height:0 } .talking #log,.talking #form,.talking #chips,.talking #info { display:none } .talking #foot:not(:has(#msg:not(:empty),#pend:not([hidden]),#others:not([hidden]),#made:not([hidden]))) { display:none }
-.termbar,.quick { display:flex; gap:8px; align-items:center; padding:7px 10px; background:#122126; flex:none } .termbar span { flex:1; text-align:center; font-weight:600; font-size:13px } .quick { flex-wrap:wrap; gap:6px }
-.termbar button,.quick button,.tip button { background:#1d3138; color:#e6eef1; border-color:#34505a; padding:4px 11px; font-size:12.5px } .termbar button.no { color:#ffb3a6 } .quick button { border-radius:20px }
 .tip { display:flex; gap:10px; align-items:center; background:#3a2f14; color:#ffe2a0; padding:9px 12px; font-size:13px; flex:none } .tip div { flex:1 } kbd { border:1px solid currentColor; border-radius:4px; padding:0 5px; font:inherit }
 @media (prefers-reduced-motion:reduce) { .sug { transition:none } .load::before { animation:none } }
 /* el ave de crAIX: quieta junto a la barra; gira mientras hay algo en proceso */
-.orb { position:relative; flex:none; width:40px; height:40px; display:grid; place-items:center } .orb img { width:28px; height:28px; object-fit:contain; border-radius:50%; background:#eaf4ef; padding:2px }
+.orb { position:relative; flex:none; width:40px; height:40px; display:grid; place-items:center } .orb img { width:30px; height:30px; border-radius:50% }
 .orb::before { content:""; position:absolute; inset:1px; border-radius:50%; border:2.5px solid var(--line) } .orb.on::before { border-color:var(--soft); border-top-color:var(--green); border-right-color:var(--green); animation:spin .9s linear infinite } .orb.on img { animation:spin 2.4s cubic-bezier(.45,.05,.55,.95) infinite }
 .think { display:flex; align-items:center; gap:10px; color:var(--muted) }
 @media (prefers-reduced-motion:reduce) { .orb.on::before,.orb.on img { animation:fade 1.6s ease-in-out infinite } } @keyframes fade { 50% { opacity:.45 } }
@@ -101,7 +103,7 @@ button.gpt { display:inline-flex; gap:10px; align-items:center; justify-content:
 .plist { display:grid; gap:6px; margin-top:8px; max-height:min(34vh,290px); overflow-y:auto; overscroll-behavior:contain } .plist[hidden] { display:none } .prow { display:flex; flex-wrap:wrap; align-items:center; gap:6px; background:var(--panel); border-radius:11px; padding:5px 7px 5px 5px } .prow > .link { flex-basis:100%; text-align:left; padding:0 0 3px 57px; font-size:12.5px }
 .prow .open { flex:1; min-width:0; display:flex; align-items:center; gap:10px; border:0; background:none; padding:0; text-align:left; color:var(--ink) } .prow img { width:47px; height:38px; object-fit:cover; border-radius:7px; flex:none; background:#0b1114 } .prow .open span { flex:1; min-width:0; display:grid } .prow b { font-size:13.5px; line-height:1.25 } .prow small { color:var(--muted); font-size:12px; font-weight:400; overflow:hidden; text-overflow:ellipsis; white-space:nowrap } .prow .mk { width:32px; height:32px }
 .pcare { display:grid; gap:5px; margin-top:8px; padding:10px 12px; border-radius:11px; background:var(--warnbg); font-size:13px } .pcare .acts { display:flex; gap:8px; margin-top:3px } #pend .dwho { margin:8px 0 0 } #pend > .err:empty { display:none } .dmore { display:grid; gap:8px; margin-top:10px } .dmore button { display:inline-flex; gap:8px; align-items:center; justify-content:center }
-.dmore:empty { display:none } .face { display:grid; place-items:center; flex:none; width:32px; height:32px; border-radius:50%; background:var(--panel); color:var(--green) } .face svg { width:21px; height:21px } #pend span.face { min-width:0; flex:0 0 32px }
+.dmore:empty { display:none } .face { display:grid; place-items:center; flex:none; width:32px; height:32px; border-radius:50%; background:#143437; color:#fff } .face svg { width:26px; height:26px } #pend span.face { min-width:0; flex:0 0 32px }
 #deck { position:absolute; inset:0; z-index:5; overflow-y:auto; background:var(--bg); padding:12px 16px 20px } #deck > * { max-width:520px; margin-left:auto; margin-right:auto }
 .dtop { display:flex; gap:12px; align-items:center; margin-bottom:12px } .dtop b { font-size:13px; color:var(--muted); white-space:nowrap } .dbar { flex:1; height:6px; border-radius:4px; background:var(--line); overflow:hidden } .dbar i { display:block; height:100%; background:var(--green); border-radius:4px; transition:width .35s } .dtop button { line-height:0; padding:6px }
 .dacts { display:grid; grid-template-columns:1fr auto 1.4fr; gap:9px; margin-top:14px } .dacts button { display:inline-flex; gap:8px; align-items:center; justify-content:center; padding:12px 14px; font-size:15px; border-radius:13px } .dwho { display:block; width:100%; margin-top:14px; padding:10px 13px } #deck > .link { display:block; margin-top:10px }
@@ -149,10 +151,7 @@ em.alta,em.media,em.baja { font:700 12px/1 Inter,"Segoe UI",sans-serif; border-r
 #spend table { width:100%; border-collapse:collapse; margin:4px 0 8px } #spend th,#spend td { text-align:right; padding:3px 0 3px 8px; border:0; background:none; font-variant-numeric:tabular-nums } #spend th { font-weight:500; color:var(--muted) } #spend tr > :first-child { text-align:left; padding-left:0 }
 #spend .sum td,#spend .on td { font-weight:600; padding-top:7px } #spend .sub td { color:var(--muted) } #spend tr.sub > :first-child { padding-left:12px } #spend small { display:block; color:var(--muted) } #spend a { display:inline-block; margin-top:6px; color:var(--green) }
 main:has(#spend:not([hidden])) #down { display:none }
-/* Claude Code dibujado como chat: su consola sigue detrás y se asoma cuando hay que elegir algo */
-main > #foot { order:3 } #term.bg { position:absolute; inset:0; z-index:-1; visibility:hidden; pointer-events:none }
-#term.peek { order:2; flex:none; height:min(56vh,430px); margin:0 14px 10px; border-radius:14px; overflow:hidden; border:2px solid #d99a1c } #term.peek .quick,#term.peek #termStop,#term:not(.peek) #keys { display:none }
-.termbar #keys { flex:none; display:flex; gap:5px } .talking #seeTerm { display:none } #seeTerm { padding:0; font-size:12px }
+main > #foot { order:3 }
 /* elegir la especie en la propia decisión */
 .pick { margin-top:12px } .pick input { width:100%; padding:11px 13px; font-size:14.5px; border-radius:12px } .pick ul { list-style:none; margin:6px 0 0; padding:5px; max-height:250px; overflow-y:auto; overscroll-behavior:contain; background:var(--panel); border:1px solid var(--line); border-radius:12px } .pick ul[hidden] { display:none }
 .pick .sp { display:flex; flex-wrap:wrap; gap:1px 8px; align-items:baseline; width:100%; border:0; background:none; padding:7px 9px; text-align:left; border-radius:8px; color:var(--ink); font-weight:400 } .pick .sp.on,.pick .sp:hover { background:var(--soft) } .pick i { color:var(--muted); font-size:12.5px } .pick small { color:var(--muted); font-size:11.5px } .pick .lbl { padding:5px 9px; color:var(--muted); font-size:12px }
@@ -161,3 +160,10 @@ main > #foot { order:3 } #term.bg { position:absolute; inset:0; z-index:-1; visi
 /* dictado */ #hear { font-size:13px; color:var(--muted); margin:0 0 7px; font-variant-numeric:tabular-nums }
 #mic.rec { background:#c0392b; border-color:#c0392b; color:#fff; animation:oye 1.4s ease-out infinite } @keyframes oye { 0% { box-shadow:0 0 0 0 rgba(192,57,43,.45) } 100% { box-shadow:0 0 0 11px rgba(192,57,43,0) } }
 #mic.work svg { animation:fade 1.2s ease-in-out infinite } #mic.work:disabled { opacity:1; color:var(--green) } @media (prefers-reduced-motion:reduce) { #mic.rec { animation:none } }
+/* lo que INGA pregunta, con sus botones */
+#asks { display:grid; grid-template-columns:auto minmax(0,1fr); gap:4px 12px; margin:0 0 10px; padding:14px; border:1px solid var(--green); border-radius:14px; background:var(--panel); box-shadow:0 4px 18px rgba(12,48,38,.12) } #asks[hidden] { display:none }
+#asks b { display:block; font-size:15px } #asks .acts { grid-column:1/-1; display:flex; flex-wrap:wrap; gap:8px; margin-top:8px } #asks code,#asks pre { display:block; margin:6px 0 0; padding:7px 9px; max-height:130px; overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere; font-size:12px; background:var(--soft); border-radius:8px } #asks input { width:100%; margin-top:6px } #asks summary { cursor:pointer; font-size:12.5px; color:var(--muted); margin-top:4px }
+.steps .redo .ic { border-color:#d99a1c; color:#a8730c } .steps .off .ic { color:var(--muted) } .steps .redo .st { color:var(--muted) }
+
+/* Lo que se decidió en la pantalla de crAIX salió de aquí solo. */
+.dnote { margin: 0 0 10px; font-size: 12.5px; color: var(--muted); }

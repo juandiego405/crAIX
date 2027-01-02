@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>crAIX · Decisiones del agente</title>
+<title>crAIX · Decisiones de INGA</title>
 <link rel="icon" href="/static/favicon.png">
 <script>
 (function () { var t = null; try { t = localStorage.getItem("craix.theme"); } catch (e) { /* */ }
@@ -41,7 +41,7 @@ th,td { padding:5px 10px 5px 0; border-bottom:1px solid var(--line) } #auditBody
 <link rel="stylesheet" href="/static/visor.css">
 </head>
 <body>
-<header><h1>Decisiones del agente</h1><a href="/">Volver a crAIX</a></header>
+<header><h1>Decisiones de INGA</h1><a href="/">Volver a crAIX</a></header>
 <main>
   <div class="bar">
     <label>Carpeta madre<input id="folder" spellcheck="false" list="known"></label><datalist id="known"></datalist>
@@ -50,7 +50,7 @@ th,td { padding:5px 10px 5px 0; border-bottom:1px solid var(--line) } #auditBody
       <option value="aplicada">Aplicadas</option><option value="rechazada">Rechazadas</option><option value="">Todas</option></select></label>
     <button id="load">Actualizar</button>
     <button id="allow" hidden>Autorizar esta carpeta</button>
-    <label>Permisos del agente<select id="mode"><option value="consulta">Consulta: solo mira</option>
+    <label>Permisos de INGA<select id="mode"><option value="consulta">Consulta: solo mira</option>
       <option value="propuesta">Propuesta: usted aprueba y aplica</option><option value="ejecucion">Ejecución: aplica lo que usted aprobó</option></select></label>
   </div>
   <div id="msg" role="status"></div>
@@ -117,7 +117,7 @@ async function audit() {
   const why = [["aceptados_en_bloque", "aprobados en bloque"], ["propuestos_por_la_ia", "propuestos por la IA"], ["aceptados_por_la_ia", "aceptados por la IA"], ["sin_especie_o_fuera_del_pais", "sin llegar a especie o de especies que no viven en el país"], ["con_personas", "con personas"], ["sin_verificar", "sin verificar"]]
     .filter(([k]) => skip[k]).map(([k, t]) => `${skip[k]} ${t}`).join(", ");
   box.replaceChildren(el("p", `En esta campaña sirven ${a.recortes_que_sirven} recortes para medir: los que usted identificó uno por uno.` + (why ? ` No cuentan: ${why}.` : ""), "muted"));
-  if (!near.length) box.append(el("p", "Para medir: en crAIX, Agente → Revisión con el agente → Más opciones → «Medir cuánto acierta la IA».", "muted"));
+  if (!near.length) box.append(el("p", "Para medir: en crAIX, INGA → Revisión con INGA → Más opciones → «Medir cuánto acierta la IA».", "muted"));
   a.modelos.forEach(m => {
     box.append(el("h3", `${m.modelo} · ${m.ayudas_nombre.toLowerCase()}`)); const s = m.mismos_recortes;
     if (s) box.append(el("p", `En los mismos ${s.recortes} recortes, de cerca: ${s.sin_ayudas} aciertos sin ayudas y ${s.con_ayudas} con ellas.`));

@@ -1006,10 +1006,10 @@
       return op.request ? op.request.id : op.before[0].id;
     }
     for (const b of op.before) {             // deja cada recorte como estaba
-      if (b.status === "pendiente") await decideRaw({ id: b.id, action: "reabrir", reviewer: who });
+      if (b.status === "pendiente") await decideRaw({ id: b.id, action: "reabrir", reviewer: who, restoring: true });
       else {                                 // lo que aceptó la IA o se aceptó en bloque vuelve a serlo: deshacer no es confirmarlo
         const ai = (b.reviewer || "").startsWith("IA ·"), unseen = ai || ["aceptacion_en_bloque", "recuperada", "propuesta_agente", "confirmacion_rapida"].includes(b.origin);
-        await decideRaw({ id: b.id, action: "corregir", reviewer: ai ? b.reviewer : who, label: b.label, origin: unseen && b.origin ? b.origin : "deshacer", comment: b.comment });
+        await decideRaw({ id: b.id, action: "corregir", reviewer: ai ? b.reviewer : who, label: b.label, origin: unseen && b.origin ? b.origin : "deshacer", comment: b.comment, restoring: true });
       }
     }
     return op.before[0].id;
@@ -1259,7 +1259,7 @@
   $("spNext").addEventListener("click", (e) => { step(1); e.currentTarget.blur(); });
   $("spBulk").addEventListener("click", bulk);
   $("spExport").addEventListener("click", exportCsv);
-  $("spTrace").addEventListener("click", () => window.openTable("revision_especies"));
+  $("spTrace").addEventListener("click", () => window.traceView.abrir({ fase: "especies" }));
   $("spOkOpen").addEventListener("click", openConfirm);
   $("spOkClose").addEventListener("click", () => $("spOkDlg").close());
   $("spOkYes").addEventListener("click", () => answerConfirm(true));
@@ -1400,5 +1400,5 @@
   const place = () => ({ id: sp.selected, i: sp.filtered.findIndex((i) => i.id === sp.selected), n: sp.filtered.length });
   function leave() { if (!sp.items.length) return; $("spStatusFilter").value = "pendiente"; applyFilters(sp.selected); }
 
-  window.speciesView = { open, refresh, show, visit, visitFile, all, first, place, leave, config: () => config().catch(() => {}), marks: () => { if (sp.loaded && current()) renderIndividuals(current()); } };
+  window.speciesView = { now: () => (current() || {}).video_id, open, refresh, show, visit, visitFile, all, first, place, leave, config: () => config().catch(() => {}), marks: () => { if (sp.loaded && current()) renderIndividuals(current()); } };
 })();

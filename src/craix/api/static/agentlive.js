@@ -1,9 +1,10 @@
 /* Muestra en la interfaz lo que hace el agente, como si lo hiciera la persona: el procesamiento en vivo en «Procesar», el
    archivo o recorte que está mirando y los cambios aplicados. Consulta a crAIX cada segundo; no usa ninguna IA.
-   No interrumpe: si la persona está trabajando (usó el teclado o el ratón hace poco), solo avisa. */
+   Lo que la persona le pidió iniciar se abre de una vez. Lo demás no interrumpe: si está usando la pantalla, avisa y pasa cuando ella suelta. */
 "use strict";
 (function () {
   const QUIET = 7000;                         // ms sin tocar nada antes de mover la pantalla
+  let wanted = 0, due = null;                 // wanted: la persona acaba de pedir un proceso; due: etapa en vivo que espera a que suelte la pantalla
   let seq = -1, touched = 0, timer = null, known = "", spKnown = false, misses = 0;
   let follow = store.get("craix.agente.seguir") !== "no";
   const same = (a, b) => String(a || "").replace(/[\\/]+$/, "").replaceAll("/", "\\").toLowerCase() === String(b || "").replace(/[\\/]+$/, "").replaceAll("/", "\\").toLowerCase();
@@ -18,7 +19,7 @@
   const box = document.createElement("input"); box.type = "checkbox"; box.checked = follow;
   chk.append(box, " Seguir en pantalla");
   box.addEventListener("change", () => { follow = box.checked; store.set("craix.agente.seguir", follow ? "si" : "no"); });
-  bar.innerHTML = '<svg aria-hidden="true"><use href="#i-robot"/></svg>'; bar.append(text, go, chk); document.body.append(bar);
+  bar.innerHTML = '<svg aria-hidden="true"><use href="#i-inga"/></svg>'; bar.append(text, go, chk); document.body.append(bar);
   let hide = 0;
   function tell(msg, button, action) {
     text.textContent = msg; bar.hidden = false; go.hidden = !button; go.textContent = button || ""; go.onclick = action || null;
@@ -28,7 +29,7 @@
   /* Decisiones: solo se piden si un agente trabajó en esta campaña desde que se abrió crAIX. */
   const card = document.createElement("div"), count = $("agentCount"); let later = 0, asked = 0;
   card.className = "agent-ask"; card.hidden = true; card.setAttribute("role", "status");
-  card.innerHTML = '<span class="face"><svg aria-hidden="true"><use href="#i-robot"/></svg></span><div><b></b><small>El agente sigue trabajando mientras tanto</small></div><button type="button" class="later">Después</button><button type="button">Revisar</button>';
+  card.innerHTML = '<span class="face"><svg aria-hidden="true"><use href="#i-inga"/></svg></span><div><b></b><small>INGA sigue trabajando mientras tanto</small></div><button type="button" class="later">Después</button><button type="button">Revisar</button>';
   document.body.append(card);
   card.querySelector(".later").onclick = () => { later = Infinity; card.hidden = true; };           // no insiste: queda el número en «Agente»
   card.querySelector("button:last-child").onclick = () => { card.hidden = true; window.craixAgente.revisar(); };
@@ -66,10 +67,11 @@
     if (v && second) v.addEventListener("loadedmetadata", () => { v.currentTime = second; }, { once: true });
   }
 
-  /* Un enlace del agente deja el archivo en pausa en el instante indicado. Si es de un recorte ya identificado, en «Identificar», con la
-     especie propuesta en el recuadro; si no, en «Revisar». */
+  /* Un enlace del agente deja el archivo en pausa en el instante indicado, en la etapa más adelantada en que está: «Resumen» si sus especies ya
+     están verificadas; «Identificar», con la especie propuesta en el recuadro, si ya tiene; si no, «Revisar». Con `repaso` no se sale de la fase. */
   window.craixIr = async (d) => {
     touched = Date.now(); if (d.carpeta && !same(d.carpeta, $("folderInput").value.trim())) { await openFolder(d.carpeta); await loadReview(true, { soft: true }); }
+    if (!d.repaso && (d.recorte || /\/ROI_/i.test(d.id || "")) && await window.summaryView.visit(d)) return;
     if (window.speciesView && await window.speciesView.visit(d)) return;
     if (!rv.items.length) await loadReview(true, { soft: true });
     const id = String(d.id || "").replaceAll("\\", "/"), low = (x) => String(x).toLowerCase(), file = low(id.split("/").pop());
@@ -83,7 +85,7 @@
       return all.find(named) || all[0];
     };
     let it = search();
-    if (!it || (it.id !== id && !named(it))) {      // el agente también habla de otras campañas: se abre la que lo tiene
+    if (!it || (it.id !== id && !named(it))) {      // INGA también habla de otras campañas: se abre la que lo tiene
       const now = $("folderInput").value.trim(), other = (await api("/api/archivos/buscar", { method: "POST", body: { nombre: file, texto: hint, mensaje: d.mensaje || "", desde: d.desde || "", en_pantalla: now } }).catch(() => ({}))).lugar;
       if (other && (!it || other.camara_segura)) {
         if (typeof isRunning === "function" && lastJob && isRunning(lastJob.status)) { toast(`Ese archivo es de la campaña «${other.nombre}». Ábrala cuando termine el procesamiento.`, true); return; }
@@ -94,7 +96,8 @@
     }
     if (!it) { toast(`No encontré ${file} en las campañas de crAIX. Puede que se haya movido.`, true); return; }
     if (it.id !== id && !named(it)) { const n = rv.items.filter((i) => low(i.name) === file).length; if (n > 1) toast(`Hay ${n} archivos con ese nombre. Este es el de ${it.camera}.`); }
-    // con especie: en «Identificar», donde el recuadro dice el animal. Lo que es de detección (o aún no tiene especie) sigue en «Revisar».
+    if (d.fase !== "deteccion" && await window.summaryView.visit({ ...d, id: it.id })) return;
+    // con especie por verificar: en «Identificar», donde el recuadro dice el animal. Lo que es de detección (o aún no tiene especie) sigue en «Revisar».
     if (!/\/ROI_/i.test(id) && d.fase !== "deteccion" && window.speciesView && await window.speciesView.visitFile(it.id, d)) return;
     const second = d.segundo != null ? d.segundo : frame && it.kind === "video" ? (frame - 1) / (it.fps || 20) : null;
     if (currentView !== "viewReview") showView("viewReview", true);
@@ -117,6 +120,7 @@
     if (currentView === "viewSpecies" && window.speciesView) await window.speciesView.refresh();
     if (currentView === "viewSummary" && window.summaryView) await window.summaryView.refresh();
     if (currentView === "viewEco" && window.ecoView) window.ecoView.refresh();
+    if (currentView === "viewTrace") window.traceView.refresh();
   }
 
   /* Pasar a la etapa que sigue cuando la actual termina. Se queda quieto si la persona está usando la pantalla. */
@@ -175,32 +179,35 @@
     } else if (e.data.craix === "cambio") { clearTimeout(timer); tick(); }
   });
 
+  const stage = async (e) => (await window.summaryView.visit({ id: e.id, segundo: e.segundo, cuadro: e.cuadro }, false)) || reviewItem(e.id, e.segundo);
   async function handle(events) {
     const project = events.filter((e) => e.tipo === "proyecto").pop();
     if (project && !same(project.carpeta, $("folderInput").value.trim())) {
-      if (free()) { await openFolder(project.carpeta); tell(`El agente abrió la campaña «${short(project.carpeta)}»`); }
-      else tell(`El agente trabaja en «${short(project.carpeta)}»`, "Abrirla", () => openFolder(project.carpeta));
+      if (free()) { await openFolder(project.carpeta); tell(`INGA abrió la campaña «${short(project.carpeta)}»`); }
+      else tell(`INGA trabaja en «${short(project.carpeta)}»`, "Abrirla", () => openFolder(project.carpeta));
     }
     const mine = events.filter((e) => same(e.carpeta, $("folderInput").value.trim()));
     const file = mine.filter((e) => e.tipo === "archivo_creado").pop();
-    if (file) tell(`Archivo listo para descargar en el panel del agente: ${file.nombre.split("/").pop()}`);
+    if (file) tell(`Archivo listo para descargar en el panel de INGA: ${file.nombre.split("/").pop()}`);
     const seen = mine.filter((e) => e.tipo === "comportamiento").pop();
     if (seen) { await window.craixComp.load(); tell(`Análisis guardado como sugerencia: ${seen.nombre}`, "Ver y confirmar", () => window.craixComp.show(seen.id)); }
     const dark = events.filter((e) => e.tipo === "tema").pop(), view = mine.filter((e) => e.tipo === "ver").pop();
     if (dark && document.documentElement.getAttribute("data-theme") !== dark.tema) $("themeBtn").click();
     if (view && currentView !== view.vista) queue(() => showView(view.vista));      // lo pidió la persona: respeta las etapas bloqueadas
+    const begun = mine.filter((e) => e.tipo === "inicio").pop();
+    if (begun) { wanted = Date.now(); if (calm() && ["deteccion", "campana", "reanalisis"].includes(begun.clase) && currentView !== "viewProcess") showView("viewProcess", true); }
     const fresh = mine.filter((e) => e.tipo === "cambio");
     if (mine.length) turn++;
     if (fresh.length) land(fresh);
     const last = mine.filter((e) => ["archivo", "recorte", "mosaico", "propuesta"].includes(e.tipo)).pop();
     if (!last || seen) return;
     if (last.tipo === "archivo" && last.id) {
-      tell(`El agente mira ${short(last.id)}`, free() ? "" : "Ver", () => reviewItem(last.id, last.segundo));
-      if (free()) await reviewItem(last.id, last.segundo);
+      tell(`INGA mira ${short(last.id)}`, free() ? "" : "Ver", () => stage(last));
+      if (free()) await stage(last);
     } else if (last.tipo === "recorte" && last.id) {
-      tell(last.total > 1 ? `El agente compara ${last.total} recortes` : `El agente mira el recorte ${short(last.id)}`);
+      tell(last.total > 1 ? `INGA compara ${last.total} recortes` : `INGA mira el recorte ${short(last.id)}`);
       if (free()) { if (currentView !== "viewSpecies") showView("viewSpecies", true); await window.speciesView.show(last.id); }
-    } else if (last.tipo === "mosaico") { tell(`El agente mira ${last.representan} ${last.fase === "especies" ? "recorte(s)" : "archivo(s)"} en una sola imagen`); queue(() => walk(last)); }
+    } else if (last.tipo === "mosaico") { tell(`INGA mira ${last.representan} ${last.fase === "especies" ? "recorte(s)" : "archivo(s)"} en una sola imagen`); queue(() => walk(last)); }
     else if (last.tipo === "propuesta") bar.hidden = true;
   }
 
@@ -223,8 +230,11 @@
     timer = setTimeout(tick, misses > 3 ? 5000 : 1000);
   }
 
+  const now = () => free() || (calm() && Date.now() - wanted < 90000);          // cargar el modelo puede tardar
   async function jobs(a) {
     const d = a.deteccion, s = a.especies, here = $("folderInput").value.trim();
+    if (!d && !s) due = null;
+    if (due && free()) { const show = due; due = null; show(); }
     if (d && d.id !== known) {
       // Un trabajo que esta página no inició: lo pidió un agente (o se abrió en otra pestaña).
       const started = pollTimer !== null;
@@ -232,18 +242,17 @@
       if (!started) {
         if (!here) await openFolder(d.carpeta);
         if (same(d.carpeta, $("folderInput").value.trim())) {
-          if (free() || currentView === "viewProcess") watchDetection();
-          else { logSeq = 0; startPolling(); tell("El agente está procesando esta campaña", "Ver en vivo", () => watchDetection()); }
-          if (free()) tell("El agente está procesando: véalo en vivo");
-        } else tell(`El agente procesa «${short(d.carpeta)}»`, "Abrir y ver", async () => { await openFolder(d.carpeta); watchDetection(); });
+          if (now() || currentView === "viewProcess") { watchDetection(); tell("INGA está procesando: véalo en vivo"); wanted = 0; }
+          else { logSeq = 0; startPolling(); due = () => showView("viewProcess", true); tell("INGA está procesando esta campaña", "Ver en vivo", () => { due = null; watchDetection(); }); }
+        } else tell(`INGA procesa «${short(d.carpeta)}»`, "Abrir y ver", async () => { await openFolder(d.carpeta); watchDetection(); });
       }
     } else if (!d) known = "";
     if (s && !spKnown) {
       spKnown = true;
       if (same(s.carpeta, here) && window.speciesView) {
-        const show = () => { showView("viewSpecies", true); };
-        if (free()) show(); else if (currentView === "viewSpecies") window.speciesView.refresh();
-        tell("El agente está identificando especies", currentView === "viewSpecies" ? "" : "Ver", show);
+        const show = () => { due = null; showView("viewSpecies", true); };
+        if (currentView === "viewSpecies") window.speciesView.refresh(); else if (now()) { show(); wanted = 0; } else due = show;
+        tell("INGA está identificando especies", currentView === "viewSpecies" ? "" : "Ver", show);
       }
     } else if (!s && spKnown) { spKnown = false; if (currentView !== "viewSpecies") refreshSteps(); }
   }

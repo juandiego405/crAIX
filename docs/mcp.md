@@ -4,11 +4,31 @@ El servidor MCP de crAIX permite que un agente multimodal (Claude Code u otro cl
 detecciones, conteos y especies, y prepare reportes. MegaDetector y SpeciesNet siguen haciendo el trabajo masivo.
 El agente solo mira lo dudoso.
 
-Para conversar con una IA sin salir de crAIX, vea [chat.md](chat.md).
+Dentro de crAIX ese agente se llama **INGA**: [quién es](inga.md) y [cómo conversar](chat.md). Este documento es la parte técnica y usa «agente» para
+cualquier IA conectada.
 
 Es opcional. Si no lo conecta, crAIX no cambia ni usa ninguna API externa.
 
-## Conectar Claude Code
+## Conexión automática
+
+Con la cuenta abierta, crAIX se agrega solo (`src/craix/chat/conexiones.py`):
+
+| Programa | Cuándo | Qué se escribe |
+|---|---|---|
+| ChatGPT o la API dentro de crAIX | Siempre | Nada: INGA ya trae las herramientas |
+| Claude Code | Al iniciar sesión | `claude mcp add --scope user crAIX` |
+| App de Claude | Al elegir «Con mi plan» | `mcpServers.crAIX` en `claude_desktop_config.json` (también el de la versión de la tienda de Windows). Hay que reabrir Claude |
+| App de ChatGPT y Codex | Con el botón **Conectar** | `[mcp_servers.crAIX]` en `~/.codex/config.toml`. Hay que reabrir la app |
+
+Antes de escribir queda una copia `.antes_de_craix` al lado. Lo demás del archivo no cambia y, si no se entiende, no se escribe. Si la app de Claude no lo
+muestra, sigue la extensión `crAIX.mcpb`, que se arrastra a su ventana. Lo que se quita a mano de Claude Code no se vuelve a agregar solo.
+
+**Agentes en la nube.** El servidor es local y no se abre a internet. Claude Duet y las tareas programadas de Cowork corren en la nube: reciben archivos
+exportados. Un dot de ChatGPT puede crear tareas en el computador si la persona le da acceso y la app está abierta; no está comprobado con crAIX.
+
+La guía con dibujos está en **Ayuda → INGA → Usar crAIX desde Claude, ChatGPT y otras IA**.
+
+## Conectar Claude Code a mano
 
 1. Instale o actualice crAIX con `instalar.bat` (agrega el paquete `mcp`).
 2. Registre el servidor una sola vez, en PowerShell, con la ruta de su instalación:
@@ -23,7 +43,7 @@ Es opcional. Si no lo conecta, crAIX no cambia ni usa ninguna API externa.
 No hace falta abrir crAIX antes: si está cerrado, el servidor lo abre sin ventana y desligado de la consola. Si después
 abre crAIX desde su icono, verá ese mismo proceso.
 
-Para otros clientes MCP: transporte stdio, comando `python -m craix.mcp_server`.
+Para otros clientes MCP: transporte stdio, comando `python -m craix.mcp_server` (**INGA → Ajustes → Usar crAIX desde otras IA → Copiar el comando**).
 
 ## Permisos
 
@@ -33,7 +53,7 @@ Para otros clientes MCP: transporte stdio, comando `python -m craix.mcp_server`.
 | `propuesta` (predeterminado) | Además, iniciar procesamientos y registrar propuestas. Una persona aprueba y aplica. |
 | `ejecucion` | Además, aplicar y deshacer lo que una persona **ya aprobó**. |
 
-El modo se cambia en `http://127.0.0.1:8765/agente` (**Agente → Ajustes → Decisiones → Ver todas**) o en `agente.modo` de `config/settings.yaml`.
+El modo se cambia en `http://127.0.0.1:8765/agente` (**INGA → Ajustes → Decisiones → Ver todas**) o en `agente.modo` de `config/settings.yaml`.
 
 **Carpetas.** El agente solo entra a las campañas que ya se abrieron en crAIX y a las que una persona autorice: respondiendo la
 pregunta en la consola, en la página `/agente` o con `python -m craix.mcp_server autorizar "D:\campaña"`.
@@ -60,15 +80,22 @@ MADS, registros fuera del rango esperado, primer registro de una especie en la c
 también tenga permiso para ejecutar comandos en su equipo podría llamar a la interfaz local como lo haría un navegador, o editar
 archivos. Si necesita una garantía fuerte, no le autorice comandos sin revisarlos.
 
+Dentro del panel de crAIX no se pregunta en la consola: las dos cosas son botones.
+
 ## Ejemplos en la consola
 
 **Campaña completa**
 
 > Procesa la campaña de `D:\Camaras\Campaña_04`, revisa lo dudoso y prepara el reporte.
 
-`open_project` → `start_campaign_processing`: detección, que anota de una vez los posibles omitidos, y se detiene en
-`esperando_revision`. El agente revisa los prioritarios y registra propuestas. Cuando usted aprueba y no queda nada
-pendiente, SpeciesNet arranca solo. Luego espera la verificación de especies y genera el informe.
+`open_project` → `start_detection`. INGA hace un paso a la vez: al terminar, cuenta qué encontró y sugiere el siguiente.
+
+**Su propia receta**
+
+> Cuando termine esta campaña, empieza con «Campaña_05»: aprueba las detecciones, identifica las especies y revísalas para yo aprobar las sugerencias.
+
+`run_app_action` con `programar_proceso`: usted ve el plan, lo aprueba una vez y crAIX lo cumple en orden, sin gastar tokens entre pasos. Lo que se aprueba en el plan
+queda a su nombre; lo que tenga alerta espera por usted. Se puede detener en cualquier momento.
 
 **Animal que falta en un video**
 
@@ -276,8 +303,9 @@ modelo lo declara el propio agente.
 ## Todo crAIX y reportes
 
 - `get_review_index`: lo que la IA ya revisó, un renglón por mosaico o el detalle de uno. Solo texto.
+- `get_traceability`: quién aprobó, corrigió o deshizo qué, cuándo, sobre qué archivos y si fue en bloque. Filtra por persona, fase, cámara, archivo y fechas. Solo texto; vea [trazabilidad.md](trazabilidad.md).
 - `get_behavior_results`: lo que hacen los animales, según el análisis ya hecho en Resumen → Analizar comportamiento. Solo texto.
-- `propose_behavior`: guarda el análisis a fondo de un video como sugerencia en su tarjeta Comportamiento. Exige la especie confirmada por una persona.
+- `propose_behavior`: guarda el análisis a fondo de un video como sugerencia en su tarjeta Comportamiento. Exige la especie verificada, por una persona o por la IA.
 - `get_behavior_videos` y `save_behavior`: solo para los agentes que lanza Claude Code cuando la persona pulsa «Analizar» con su plan. Reparten
   los videos pedidos y guardan la respuesta como sugerencia.
 - `create_report`: reporte con la plantilla de crAIX (PDF, Word, página interactiva, imagen o Excel) en una sola llamada. Fechas, cámaras, especies,

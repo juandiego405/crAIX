@@ -7,7 +7,7 @@
   const name = (id) => String(id).split("/").pop();
   let dlg = null;
 
-  /* Ir a un archivo (y al instante exacto) en crAIX: «Identificar» si ya tiene especie, o «Revisar». */
+  /* Ir a un archivo (y al instante exacto) en crAIX: «Resumen» si ya está verificado, «Identificar» si ya tiene especie, o «Revisar». */
   window.irA = (lugar, carpeta) => {
     if (inside) { window.parent.postMessage({ craix: "ir", lugar: { ...lugar, desde: carpeta } }, here); return; }
     if (window.craixIr) { window.craixIr(lugar); return; }

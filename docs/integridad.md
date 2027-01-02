@@ -36,13 +36,30 @@ Todos estos errores son `StoreError`. La pantalla recibe el texto; el código HT
 
 La versión es una huella de lo que se ve: en especies, la decisión y lo que propone el modelo; en Revisar, la última línea de trazabilidad del archivo. Dos individuos distintos del mismo archivo no chocan, y elegir lo mismo que ya está tampoco. Sin `seen` (agente, versiones anteriores de la página) no se comprueba.
 
+## Dos computadores sobre la misma carpeta
+
+Un bloqueo del sistema no pasa de un equipo a otro. En una carpeta de red, OneDrive, Google Drive, Dropbox, Nextcloud o iCloud, el crAIX que
+edita deja un aviso en `_craix_en_uso/<equipo>.json` y lo renueva cada 45 segundos (`storage/compartida.py`).
+
+- Los demás ven «<equipo> la está editando: aquí solo puede mirar», y cualquier cambio se rechaza antes de escribir.
+- Al cerrar crAIX el aviso se quita. Si el equipo se apagó de golpe, deja de contar a los 10 minutos.
+- Si los dos empezaron antes de que la sincronización llevara el aviso, sigue el que empezó primero. Lo que el segundo alcanzó a guardar en esos
+  minutos puede quedar como copia en conflicto de OneDrive.
+- Los relojes de los equipos deben coincidir, con menos de 10 minutos de diferencia.
+- El nombre del equipo queda en ese archivo mientras edita. En una carpeta local no se crea nada.
+
+Es por turnos, no edición simultánea. Para trabajar a la vez, cada persona abre su propia carpeta con cámaras distintas.
+
+`tests/test_carpeta_compartida.py` simula los dos equipos; no se ha probado con dos computadores reales.
+
 ## Compatibilidad
 
 Las campañas que solo tienen JSON se convierten igual que antes, una sola vez aunque entren dos procesos. Las fichas sin `revision` cuentan como versión 0. No cambia el esquema de la base.
 
 ## Limitaciones
 
-- **Dos equipos sobre la misma carpeta de OneDrive o de red:** no comparten bloqueos. Tampoco dos usuarios de Windows en el mismo equipo.
+- **Dos usuarios de Windows en el mismo equipo**, en una carpeta local: no comparten bloqueos.
+- **OneDrive sin sincronizar o sin internet:** el aviso entre equipos no llega (ver abajo).
 - **Una versión anterior de crAIX abierta a la vez** no conoce el bloqueo.
 - **Sin aviso de pantalla desactualizada:** restaurar un respaldo (reemplaza todo a propósito y deja copia) y confirmar un traslado, que se rechaza si la cámara ya tiene otra instalación.
 - **El diario cubre las decisiones de Revisar y Especies.** Los archivos movidos en la detección usan `traslados`.

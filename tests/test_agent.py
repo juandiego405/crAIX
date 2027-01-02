@@ -117,6 +117,10 @@ class Env:
     def detect(self):
         j = self.op("start_detection", agente=AGENT)
         assert self.wait(j["id"], "terminado", "error")["estado"] == "terminado"
+        for _ in range(200):                             # «terminado» se escribe un instante antes de que el hilo cierre
+            if not self.svc.orch.active(self.data):
+                break
+            time.sleep(0.02)
 
     def records(self):
         return json.loads((self.data / "video_detections.json").read_text(encoding="utf-8"))
@@ -436,11 +440,10 @@ def test_species_candidates_explain_why_without_the_prediction(env):
 
 # ------------------------------------------------------------------ trabajos
 def test_campaign_waits_for_people_and_finishes(env):
-    j = env.op("start_campaign_processing", agente=AGENT)
+    j = env.op("start_campaign_processing", hasta="reporte", agente=AGENT)
     j = env.wait(j["id"], "esperando_revision", "error")
     assert j["etapa"] == "revision" and j["progreso"]["pendientes"] == 4
     assert not env.svc.busy()
-    assert "activo" in env.op("start_detection", ok=False, agente=AGENT)
     env.svc.review.approve_many(env.data, [i["id"] for i in env.op("list_processed_files")["items"]], "Ana")
     for _ in range(200):
         k = env.op("get_job_status", trabajo=j["id"])
@@ -450,6 +453,23 @@ def test_campaign_waits_for_people_and_finishes(env):
     assert k["estado"] == "esperando_revision", k
     env.svc.species.approve_many(env.data, env.crops("dos.jpg") + env.crops("uno_de_dos.mp4"), "Ana")
     assert env.wait(j["id"], "terminado", "error")["estado"] == "terminado"
+
+
+def test_a_job_that_waits_for_the_person_does_not_block_the_other_cameras(env):
+    """El trabajo ya termino de procesar y solo espera la revision: «Procesar las otras cámaras» debe arrancar."""
+    (env.data / "CAM2").mkdir()
+    video(env.data / "CAM2" / "nuevo.mp4", frame(("izq", 255)))
+    old = env.op("start_campaign_processing", camaras=["CAM1"], hasta="reporte", agente=AGENT)
+    env.wait(old["id"], "esperando_revision")
+    new = env.op("start_detection", agente=AGENT)
+    assert env.wait(new["id"], "terminado", "error")["estado"] == "terminado"
+    assert not any(c.pending_videos for c in env.svc.folders.scan(env.data))
+    assert env.op("get_job_status", trabajo=old["id"])["estado"] == "esperando_revision"             # sigue esperando: no se pierde
+    assert env.svc.orch.covered(env.data) == {"CAM1"}
+    whole = env.op("start_campaign_processing", hasta="reporte", agente=AGENT)                                        # este ya incluye lo del primero
+    assert env.op("get_job_status", trabajo=old["id"])["estado"] == "cancelado"
+    env.wait(whole["id"], "esperando_revision")
+    env.op("cancel_processing", trabajo=whole["id"])
 
 
 def test_pause_resume_failures_and_interrupted(env):
@@ -479,7 +499,7 @@ def test_pause_resume_failures_and_interrupted(env):
 
 
 def test_page_and_existing_undo_still_work(env):
-    assert "Decisiones del agente" in env.http.get("/agente").text
+    assert "Decisiones de INGA" in env.http.get("/agente").text
     p = env.missing()
     assert env.http.get("/api/agent/evidencia", params={"carpeta": str(env.data), "nombre": p["evidencia"]["contexto"]}).status_code == 200
     assert env.http.get("/api/agent/evidencia", params={"carpeta": str(env.data), "nombre": "../propuestas.json"}).status_code == 404
@@ -561,8 +581,12 @@ def test_card_without_data_does_not_invent_a_percentage(env):
 def test_next_step_offers_to_resume_a_paused_job(env):
     from craix.agent import cards
     env.svc.orch._save(env.data, {**env.svc.orch.load(env.data)[-1], "estado": "pausado"})
+    last = env.svc.orch.load(env.data)[-1]
     a = cards.next_step(env.svc, env.data)["acciones"]
-    assert a[0]["hacer"] == "reanudar" and a[0]["trabajo"] == env.svc.orch.load(env.data)[-1]["id"]
+    assert a[0]["hacer"] != "reanudar" and a[-1]["hacer"] == "reanudar" and a[-1]["enlace"] and a[-1]["trabajo"] == last["id"]      # hay algo mas util que hacer: no se atraviesa
+    env.svc.orch._save(env.data, {**last, "estado": "pausado", "tipo": "plan"})
+    a = cards.next_step(env.svc, env.data)["acciones"]
+    assert a[0]["hacer"] == "reanudar" and a[0]["trabajo"] == last["id"]
 
 
 def test_approve_all_applies_proposals_and_the_rest(env):
@@ -631,3 +655,63 @@ def test_empty_tray_points_to_the_campaign_with_decisions(env, tmp_path):
     st.save_proposal({**st.proposals()[p["id"]], "creada": "2020-01-01 00:00:00"})
     assert cards.pending(env.svc, other.resolve())["otras"] == [] and cards.elsewhere(other.resolve())           # lo viejo no insiste
     assert "otras" not in env.http.get("/api/agent/bandeja", params={"carpeta": str(env.data)}).json()
+
+
+def test_the_screen_is_told_when_the_person_asks_to_process(env):
+    """Sin este aviso la pantalla se quedaba donde estaba mientras INGA procesaba."""
+    seq = env.svc.activity.seq
+    j = env.op("start_detection", agente=AGENT)
+    env.wait(j["id"], "terminado", "error")
+    assert [(e["trabajo"], e["clase"]) for e in env.svc.activity.since(seq) if e["tipo"] == "inicio"] == [(j["id"], "deteccion")]
+
+
+def test_by_default_only_the_requested_step_runs(env):
+    """«Inicie con la campaña» es la deteccion: SpeciesNet no arranca solo despues de aprobar."""
+    j = env.op("start_campaign_processing", agente=AGENT)
+    assert env.wait(j["id"], "terminado", "error", "esperando_revision")["pasos"] == ["deteccion"]
+
+
+def plan(env, ok=True, **d):
+    return env.op("run_app_action", ok, accion="programar_proceso", datos=d, agente=AGENT)
+
+
+def test_a_plan_runs_the_steps_the_person_asked_for_in_order(env):
+    assert "orden" in plan(env, ok=False, pasos=["especies", "deteccion"])
+    assert "No existe el paso" in plan(env, ok=False, pasos=["borrar"])
+    assert "No encontré" in plan(env, ok=False, pasos=["deteccion"], campana="no existe")
+    p = plan(env, pasos=["deteccion", "aprobar_deteccion", "especies"])
+    assert p["estado"] == "pendiente" and p["critica"] and all(j["tipo"] != "plan" for j in env.op("get_job_status"))                      # nada empieza sin el boton
+    video(env.data / "CAM1" / "nuevo.mp4", frame(("izq", 255)))
+    env.apply(p["id"])
+    j = env.op("get_job_status")[-1]
+    assert j["tipo"] == "plan" and j["pasos"] == ["espera", "deteccion", "aprobar_deteccion", "especies"]
+    j = env.wait(j["id"], "terminado", "error")
+    assert j["estado"] == "terminado", j
+    assert not any(c.pending_videos for c in env.svc.folders.scan(env.data))
+    items = env.svc.review.list_items(env.data)["items"]
+    assert j["resultados"]["aprobar_deteccion"]["aprobados"] and all(i["status"] != "pendiente" for i in items)
+    assert j["resultados"]["especies"]["clasificados"]
+    assert all(i["status"] == "pendiente" for i in env.svc.species.list_items(env.data)["items"])            # no pidio aprobar especies
+
+
+def test_a_plan_never_approves_what_has_an_alert(env):
+    p = env.missing("uno_de_dos.mp4")
+    st = AgentStore(env.data)
+    st.save_proposal({**st.proposals()[p["id"]], "critica": True, "motivos_criticos": ["prueba"]})
+    env.apply(plan(env, pasos=["aprobar_deteccion"])["id"])
+    assert env.wait(env.op("get_job_status")[-1]["id"], "terminado", "error")["estado"] == "terminado"
+    assert st.proposals()[p["id"]]["estado"] == "pendiente"
+
+
+def test_a_plan_can_be_stopped_with_undo_and_does_not_restart_alone(env):
+    p = plan(env, pasos=["revision", "especies"])
+    env.apply(p["id"])
+    j = env.op("get_job_status")[-1]
+    for _ in range(200):
+        if env.op("get_job_status", trabajo=j["id"])["etapa"] == "revision":
+            break
+        time.sleep(0.05)
+    env.human("deshacer", propuestas=[p["id"]])
+    assert env.op("get_job_status", trabajo=j["id"])["estado"] == "cancelado"
+    AgentStore(env.data).update_table("trabajos", {"T-viejo": {**j, "id": "T-viejo", "estado": "esperando_revision"}})          # crAIX se cerro a mitad
+    assert env.op("get_job_status", trabajo="T-viejo")["estado"] == "interrumpido"

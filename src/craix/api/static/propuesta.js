@@ -13,10 +13,10 @@ function facts(p) {
   const ia = p.propuesta_ia, d = p.datos, o = p.prediccion_original || {}, rows = [];
   if (p.tipo === "accion") rows.push(...d.resumen);
   else if (p.tipo === "especie") rows.push(["SpeciesNet dijo", (o.nombre_comun || "sin identificar") + (o.puntaje != null ? ` (${Math.round(o.puntaje * 100)} %)` : "")],
-    ["El agente propone", `${d.nombre_comun} · ${d.nombre_cientifico} (${d.nivel})`], ["Rasgos que dice ver", d.rasgos_visibles || "no los indicó"]);
+    ["INGA propone", `${d.nombre_comun} · ${d.nombre_cientifico} (${d.nivel})`], ["Rasgos que dice ver", d.rasgos_visibles || "no los indicó"]);
   else if (p.tipo === "aceptar_especies") rows.push(["Predicciones", Object.entries(d.especies).map(([k, v]) => `${k}: ${v}`).join(" · ")]);
   else if (p.tipo === "especie_lote") rows.push(["SpeciesNet dijo", Object.entries(o.especies || {}).map(([k, v]) => `${k}: ${v}`).join(" · ")],
-    ["El agente propone", `${d.nombre_comun} · ${d.nombre_cientifico} (${d.nivel}) para ${d.recortes.length} recorte(s)`], ["Rasgos que dice ver", d.rasgos_visibles || "no los indicó"]);
+    ["INGA propone", `${d.nombre_comun} · ${d.nombre_cientifico} (${d.nivel}) para ${d.recortes.length} recorte(s)`], ["Rasgos que dice ver", d.rasgos_visibles || "no los indicó"]);
   else if (p.tipo === "especie_nueva") rows.push(["Agregar al diccionario", `${d.nombre_comun} · ${d.nombre_cientifico}`],
     ["Taxonomía", [d.clase, d.orden, d.familia, d.genero, d.especie].filter(Boolean).join(" › ")], ["Recortes que la usarían", d.recortes.length]);
   else if (p.tipo === "aprobar_deteccion") rows.push(["Archivos", d.archivos.length], ["Lista", d.archivos.join(" · ")]);
@@ -24,7 +24,7 @@ function facts(p) {
     rows.push(["MegaDetector dijo", `${o.clasificacion === "con_animales" ? "con animales" : "sin animales"}, ${o.individuos_modelo ?? 0} individuo(s), ${o.recortes} recorte(s)`]);
     if (d.conteo_propuesto != null) rows.push(["Conteo propuesto", d.conteo_propuesto]);
   }
-  if (ia) { const i = rows.findIndex(r => r[0] === "El agente propone"); if (i >= 0) { rows[i][0] = "La persona asignó"; rows.splice(i, 0, ["El agente había propuesto", [ia.nombre_comun, ia.nombre_cientifico].filter(Boolean).join(" · ")]); } }
+  if (ia) { const i = rows.findIndex(r => r[0] === "INGA propone"); if (i >= 0) { rows[i][0] = "La persona asignó"; rows.splice(i, 0, ["INGA había propuesto", [ia.nombre_comun, ia.nombre_cientifico].filter(Boolean).join(" · ")]); } }
   if (p.segundo != null) rows.push(["Momento", `segundo ${p.segundo} · cuadro ${p.cuadro}`]);
   if (p.clasificacion_preliminar) rows.push(["SpeciesNet (preliminar)", p.clasificacion_preliminar.recortes.map(r => r.prediccion).join(" · ")]);
   rows.push(["Justificación", p.justificacion]);
@@ -93,6 +93,7 @@ function proposalCard(p, folder) {
   (p.advertencias || []).forEach(w => c.append(el("div", w, "care")));
   const more = el("details"), dl = el("dl"); facts(p).slice(p.tipo === "accion" ? p.datos.resumen.length : 0).filter(([k]) => k !== "Justificación").forEach(([k, v]) => dl.append(el("dt", k), el("dd", v)));
   dl.append(el("dt", "Registro"), el("dd", `${p.id} · ${p.agente.modelo} · ${p.creada}`)); more.append(el("summary", "Detalles"), dl); c.append(more);
+  if (p.estado === "retirada" && p.cierre && p.cierre.sigue_a) c.append(el("span", "Ya lo decidió usted", "stamp aplicada"));
   if (STATE[p.estado]) c.append(el("span", STATE[p.estado] + (p.validacion ? " · " + p.validacion.responsable : ""), "stamp " + p.estado));
   return c;
 }

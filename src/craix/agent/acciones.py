@@ -28,7 +28,8 @@ from ..ecology import store as eco_store
 from ..storage.escritor import claim
 from ..species.taxonomy import _fold
 from . import files
-from .policy import AI_PREFIX, HIDDEN, AgentError
+from .campaign import FINAL, PLAN, REVIEW
+from .policy import AI_PREFIX, HIDDEN, AgentError, authorized_folders
 from .policy import without_places as _public
 from .store import AgentStore
 
@@ -275,6 +276,54 @@ def _forget_custom(ctx, folder, d, who):
     return {**ctx.post("/api/species/dictionary/delete", folder, {"uuid": d["uuid"]}, who), "_fila": row}
 
 
+SHORT = {"deteccion": "detectar", "ia_deteccion": "INGA revisa detecciones", "revision": "usted revisa", "aprobar_deteccion": "aprobar detecciones", "especies": "identificar especies",
+         "ia_especies": "INGA revisa especies", "revision_especies": "usted confirma especies", "aprobar_especies": "aprobar especies", "reporte": "informe"}
+
+
+def _plan(ctx, folder: Path, agent: dict, d: dict) -> tuple[dict, list, list[str], str]:
+    """(datos, resumen, alertas, titulo) de un plan: lo que la persona pidio encadenar, comprobado antes de mostrarselo."""
+    steps = d["pasos"] if isinstance(d["pasos"], list) else [x.strip() for x in str(d["pasos"]).split(",")]
+    if bad := [s for s in steps if s not in PLAN]:
+        raise AgentError(f"No existe el paso {', '.join(map(str, bad))}. Pasos: {', '.join(PLAN)}.")
+    if len(set(steps)) != len(steps):
+        raise AgentError("Hay pasos repetidos.")
+    if steps != sorted(steps, key=list(PLAN).index):
+        raise AgentError("El orden no funciona. El orden posible es: " + ", ".join(s for s in PLAN if s in steps) + ".")
+    where = folder
+    if name := str(d.get("campana") or "").strip():
+        known = [Path(f) for f in authorized_folders() if Path(f).is_dir()]
+        found = [f for f in known if _fold(f.name) == _fold(Path(name).name) and (len(Path(name).parts) < 2 or f == Path(name))]
+        if len(found) != 1:
+            raise AgentError(f"{'Hay varias campañas' if found else 'No encontré la campaña'} «{name}». Pida a la persona su dirección o que la abra una vez en crAIX.")
+        where = found[0]
+    have = [c.name for c in ctx.svc.folders.scan(where)]
+    if lost := [c for c in d.get("camaras") or [] if c not in have]:
+        raise AgentError(f"No existen esas camaras: {', '.join(lost)}. Hay: {', '.join(have)}")
+    chat, ai = getattr(ctx.svc, "chat", None), None
+    if looks := [s for s in steps if s in REVIEW]:
+        talk = next((c for c in list(chat.open_convs.values()) if c.running and c.folder == str(folder)), None) if chat else None
+        ai = [talk.provider, talk.model] if talk else None
+        term = getattr(chat, "terminal", None)
+        if not ai and steps[-1] != looks[0] and not (term and term.alive and term.session):       # desde la app de Claude, crAIX no sabe cuando termina de mirar
+            raise AgentError("En esta modalidad la revisión de INGA debe ser el último paso del plan. Deje lo demás para cuando la persona decida las sugerencias.")
+    rows = [[f"Paso {k}", PLAN[s]] for k, s in enumerate(steps, 1)]
+    rows += [["Campaña", where.name], ["Cámaras", ", ".join(d.get("camaras") or []) or "todas"], ["Empieza", "cuando termine lo que esté en curso"]]
+    care = ["aprueba a su nombre sin que usted lo vea antes; lo que tenga alerta queda para usted"] if {"aprobar_deteccion", "aprobar_especies"} & set(steps) else []
+    return {"pasos": steps, "camaras": d.get("camaras") or [], "carpeta": str(where), "ia": ai}, rows, care, f"Plan en «{where.name}»: " + " → ".join(SHORT[s] for s in steps)
+
+
+def _run_plan(ctx, folder, d, who):
+    job = ctx.svc.orch.start(ctx.svc.policy.folder(d["carpeta"]), "plan", d["camaras"] or None, {}, pasos=d["pasos"], ia=d["ia"], persona=who, algunas=bool(d["camaras"]))
+    return {"trabajo": job["id"], "carpeta_plan": d["carpeta"]}
+
+
+def _stop_plan(ctx, folder, d, who):
+    job = ctx.svc.orch.get(Path(d["carpeta"]), d["trabajo"])
+    if job["estado"] not in FINAL:
+        ctx.svc.orch.signal(Path(d["carpeta"]), d["trabajo"], "cancelar")
+    return {"detenido": d["trabajo"]}
+
+
 def _template(ctx, folder, d, who):
     crs = str(d.get("sistema") or "9377")
     name, blob = ctx.svc.eco.locations_template(folder, crs)
@@ -400,6 +449,8 @@ ACTIONS: dict[str, Action] = {
     # ---- archivos y entregas
     "exportar_entrega": Action("Entrega para el SiB Colombia, Darwin Core o Camtrap DP", NOW, "/api/eco/export", {
         "tipo*": "sib, dwca o camtrap", "filtros": FILTERS, "grano": "agregado (encuentros) o archivo", "generalizar": "grados para reducir la precision de las coordenadas"}),
+    "exportar_tablas_analisis": Action("Excel para R: registros con su evento independiente, esfuerzo, IAR, matriz de deteccion 1/0/NA para ocupacion, sitios y curva de "
+                                       "especies", NOW, "/api/eco/tables", {"filtros": FILTERS, "unidad": "camara o estacion"}),
     "crear_reporte_analitica": Action("Reporte de Analitica (web y tablas)", NOW, "/api/eco/report", {"filtros": FILTERS, "unidad": "camara o estacion"}),
     "exportar_timelapse": Action("Archivo para abrir la campaña en Timelapse", NOW, "/api/export/timelapse"),
     "crear_informe_ahorro": Action("Informe del tiempo ahorrado", NOW, "/api/analytics/report", {"camara": "", "desde": "AAAA-MM-DD", "hasta": "AAAA-MM-DD"}),
@@ -451,6 +502,12 @@ ACTIONS: dict[str, Action] = {
     "agregar_a_lista": Action("Agrega una institucion, red o responsable a las listas del equipo", ASK, "/api/eco/catalogs/add", {"tipo*": "instituciones, redes o responsables", "nombre*": ""}, title="Agregar a una lista"),
     "cargar_plantilla_sib": Action("Usa un Excel adjunto como plantilla oficial del SiB", ASK, "/api/eco/template", {"adjunto*": "A-…", "tipo*": "registros o eventos"}, build=_file, title="Cargar la plantilla del SiB"),
     "cargar_lista_amenazadas": Action("Usa un archivo adjunto como lista nacional de especies amenazadas", ASK, "/api/eco/sources/mads", {"adjunto*": "A-…"}, build=_file, title="Cargar la lista de especies amenazadas"),
+    "programar_proceso": Action("Encadena varios pasos, SOLO cuando la persona pida que sigan solos («cuando termine X empiece con Y, apruebe todo e identifique», «haga todo hasta las sugerencias»). Ella lo aprueba una vez y corre solo. "
+                                "Registrelo ANTES de iniciar nada, UNO solo con TODOS los pasos y exactamente las camaras que pidio; no lo reparta en procesos sueltos. "
+                                "Espera primero lo que este en curso", ASK, run=_run_plan, title="Plan", params={
+                                    "pasos*": "lista, en este orden y solo lo que pidio: " + "; ".join(f"{k} = {v}" for k, v in PLAN.items()),
+                                    "camaras": "vacio: todas", "campana": "nombre o direccion, si es otra"},
+                                inverse=lambda c, f, d, r: ("_detener_plan", {"trabajo": r["trabajo"], "carpeta": r["carpeta_plan"]})),
     # ---- revision y especies
     "deshacer_ultima_decision": Action("Deshace la ultima decision de la persona en «Revisar»", ASK, "/api/review/undo", inverse=lambda c, f, d, r: ("rehacer_decision", {}), title="Deshacer la última decisión"),
     "rehacer_decision": Action("Rehace lo que la persona acaba de deshacer en «Revisar»", ASK, "/api/review/redo", inverse=lambda c, f, d, r: ("deshacer_ultima_decision", {}), title="Rehacer la decisión"),
@@ -475,8 +532,9 @@ ACTIONS: dict[str, Action] = {
     # ---- internas: no se listan
     LOCATIONS: Action("", ASK, run=_save_rows, keeps="ficha", title="Guardar ubicaciones de cámaras"),
     "_restaurar_especie": Action("", ASK, run=_restore_custom),
+    "_detener_plan": Action("", ASK, run=_stop_plan),
 }
-INTERNAL = {LOCATIONS, "_restaurar_especie"}
+INTERNAL = {LOCATIONS, "_restaurar_especie", "_detener_plan"}
 NEVER = ("claves, cuentas e inicio de sesion; autorizar carpetas; el modo de autonomia y los limites del agente; aprobar propuestas; borrar fotos o videos; "
          "cambiar de campaña (la elige la persona arriba)")
 
@@ -700,6 +758,9 @@ class Actions:
 
     def propose(self, folder: Path, agent: dict, name: str, d: dict, reason: str) -> dict:
         a = ACTIONS[name]
+        if name == "programar_proceso":
+            d, rows, care, title = _plan(self, folder, agent, d)
+            return self._register(folder, agent, name, d, rows, reason, "", care, title=title)
         if a.build:
             a.build(self, folder, d)               # valida ahora; al aprobar se vuelve a armar con el estado de ese momento
         old = a.before(self, folder, d) if a.before else {}

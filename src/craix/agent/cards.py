@@ -153,7 +153,7 @@ def pending(svc, folder: Path) -> dict:
     """`activo`: algun agente trabajo en esta campaña desde que se abrio crAIX. Solo entonces se pide la decision en pantalla."""
     rows = [p for p in AgentStore(folder).proposals().values() if p["estado"] == "pendiente"]
     chat = getattr(svc, "chat", None)
-    active = any(r["carpeta"] == str(folder) for r in svc.activity.since(0)) or svc.orch.active(folder) or bool(
+    active = any(r["carpeta"] == str(folder) and r["tipo"] != "inicio" for r in svc.activity.since(0)) or svc.orch.active(folder) or bool(
         chat and any(c.thread and c.folder == str(folder) for c in list(chat.open_convs.values())))
     made = [r["nombre"] for r in svc.activity.since(0) if r["tipo"] == "archivo_creado" and r["carpeta"] == str(folder)]
     return {"archivos": list(dict.fromkeys(reversed(made)))[:3], "otras": elsewhere(folder, recent=True), "activo": active, "total": len({_key(p) for p in rows}), "propuesto": {c: p["datos"]["nombre_comun"] for p in rows if p["tipo"] in SPECIES
@@ -173,12 +173,13 @@ def _open_files(folder: Path, actions: bool = False) -> tuple[list[dict], set[st
 
 def rejected(svc, folder: Path) -> list[dict]:
     """Lo que la persona rechazo y nadie ha vuelto a decidir, para verlo a mano: archivos por revisar y despues recortes, en el orden de crAIX."""
-    crops, files = {}, set()
+    crops, files, made = {}, set(), {}
     for p in AgentStore(folder).proposals().values():
         if p["estado"] == "rechazada" and p["tipo"] != "accion":
             d = p["datos"]
             for c in d["recortes"] if isinstance(d.get("recortes"), list) else [d["recorte"]] if d.get("recorte") else []:
                 crops[c] = max(crops.get(c, ""), (p["cierre"] or {}).get("fecha") or "")
+                made[c] = max(made.get(c, ""), p["creada"])
             files |= {p["archivo"], *(d.get("archivos") or [])} - {None, ""}
     if not crops and not files:
         return []
@@ -190,7 +191,12 @@ def rejected(svc, folder: Path) -> list[dict]:
     except FileNotFoundError:                                # sin el modelo de especies
         rows = []
     return out + [{"fase": "especies", "id": i["id"], "visto": i["reviewed_at"]} for i in rows if i["id"] in crops and i["id"] not in touched
-                  and (i["status"] == "pendiente" or (i["reviewed_at"] or "") <= crops[i["id"]])]
+                  and (i["status"] == "pendiente" or ((i["reviewed_at"] or "") < made[i["id"]] if _person(i["reviewer"]) else (i["reviewed_at"] or "") <= crops[i["id"]]))]
+
+
+def _person(name: str | None) -> bool:
+    """Lo que una persona nombro despues de la propuesta ya quedo decidido, aunque rechazara la propuesta mas tarde."""
+    return bool(name) and not name.startswith(policy.AI_PREFIX)
 
 
 def held(folder: Path, phase: str, rows: list[dict]) -> dict[str, str]:
@@ -206,12 +212,15 @@ def held(folder: Path, phase: str, rows: list[dict]) -> dict[str, str]:
     return out
 
 
-def approve_all(svc, folder: Path, phase: str, person: str, channel: str, apply_many) -> dict:
+def approve_all(svc, folder: Path, phase: str, person: str, channel: str, apply_many, planned: list[str] | None = None) -> dict:
     """Lo que la persona confirma con «Aprobar todo», de una sola vez: aplica las propuestas (tambien las que tienen alerta, que se le
-    avisaron) y acepta el resto tal como lo dejo el modelo. Devuelve que quedo y por que."""
+    avisaron) y acepta el resto tal como lo dejo el modelo. Devuelve que quedo y por que.
+    `planned`: camaras de un plan aprobado de antemano. Ahi lo que tiene alerta no se aprueba: la persona aun no lo ha visto."""
     if phase not in ("deteccion", "especies"):
         raise AgentError("fase: deteccion o especies.")
     live, _ = _open_files(folder)
+    if planned is not None:
+        live = [p for p in live if not p["critica"] and p["camara"] in planned and (p["tipo"] in (*SPECIES, "especie_nueva", "aceptar_especies", "no_es_animal")) == (phase == "especies")]
     if ids := [p["id"] for p in live if p["estado"] == "pendiente"]:
         svc.props.approve(folder, ids, person, channel)
     out = apply_many(folder, [p["id"] for p in live], person) if live else {"aplicadas": [], "fallidas": []}
@@ -219,7 +228,7 @@ def approve_all(svc, folder: Path, phase: str, person: str, channel: str, apply_
     failed = [f for f in out["fallidas"] if proposals[f["id"]]["estado"] != "obsoleta"]
     _, touched = _open_files(folder)
     source = svc.review if phase == "deteccion" else svc.species
-    rows = [i for i in source.list_items(folder)["items"] if i["status"] == "pendiente"]
+    rows = [i for i in source.list_items(folder)["items"] if i["status"] == "pendiente" and (planned is None or i["camera"] in planned)]
     wait = held(folder, phase, rows)
     rest = [i["id"] for i in rows if i["id"] not in wait and not touched & {i["id"], i.get("video_id")}]
     done = source.approve_many(folder, rest, person) if rest else {"approved": 0}
@@ -270,15 +279,20 @@ def _next_step(svc, folder: Path) -> dict:
     steps = [{"id": i, "titulo": t, "estado": "hecho" if k < now else "actual" if k == now else "pendiente",
               "faltan": left[k] if (k == now and k < 4) or (k == 0 and now) else 0} for k, (i, t) in enumerate(STEPS)]
 
+    halted = bool(last and last["estado"] in ("pausado", "interrumpido") and last["tipo"] != "reanalisis")      # la segunda pasada es opcional
+    idle = halted and going and last["tipo"] in ("deteccion", "especies")      # un paso suelto en pausa no se atraviesa en lo que ya se puede hacer
+
     def say(msg, *acts):
-        if msg and going and waiting and now:
+        if msg and idle:
+            acts = (*acts, {"texto": "Continuar lo que quedó en pausa", "hacer": "reanudar", "trabajo": last["id"], "enlace": True})
+        elif msg and going and waiting and now:
             acts = (*acts, {**run(f"Procesar las otras cámaras ({waiting:,})".replace(",", "."), "start_detection"), "enlace": True})
         return {"pasos": steps, "mensaje": msg, "acciones": list(acts)}
 
     def everything(phase, rows, one, many, doubt):
         ready = [p for p in live if p["estado"] == "pendiente"]
         hard = sum(p["critica"] for p in live)
-        notes = [f"{num(len(ready), 'propuesta del agente', 'propuestas del agente')} se aplican"] if ready else []
+        notes = [f"{num(len(ready), 'propuesta de INGA', 'propuestas de INGA')} se aplican"] if ready else []
         weak = sum(p["confianza"] is not None and p["confianza"] < 0.6 for p in ready)
         notes += [f"{num(weak, 'de ellas es dudosa', 'de ellas son dudosas')} (fiabilidad menor de 60 %)"] if weak else []
         notes += ["Lo demás queda como lo clasificó " + ("MegaDetector" if phase == "deteccion" else "SpeciesNet")]
@@ -293,7 +307,7 @@ def _next_step(svc, folder: Path) -> dict:
     chat = getattr(svc, "chat", None)
     if chat and chat.direct.running(folder):
         return say("")                                       # su avance ya esta en pantalla
-    if svc.jobs.is_running() or svc.stage3.is_running() or (last and last["estado"] in ("en_cola", "en_curso")):
+    if svc.jobs.is_running() or svc.stage3.is_running() or any(j["estado"] in ("en_cola", "en_curso") for j in jobs):
         return say("")                                       # la tarjeta del trabajo ya dice que pasa y que se puede hacer
     live, touched = _open_files(folder)
     pend = [p for p in _open_files(folder, actions=True)[0] if p["estado"] == "pendiente"]
@@ -315,7 +329,7 @@ def _next_step(svc, folder: Path) -> dict:
     inbox += again
     quick = [{"texto": "Repaso rápido desde la primera especie", "hacer": "repaso", "todo": True}] if any(i["prediction"] for i in crops) else []
     later = f" Hay {num(cases, 'decisión suya que puede', 'decisiones suyas que pueden')} esperar." if pend else ""
-    if last and last["estado"] in ("pausado", "interrumpido") and last["tipo"] != "reanalisis":      # la segunda pasada es opcional
+    if halted and not idle:
         return say(f"El proceso quedó en pausa. ¿Lo continuamos?{later}", {"texto": "Continuar", "hacer": "reanudar", "trabajo": last["id"]}, *inbox, *bulk)
     if now == 0:
         return say(f"Hay {num(waiting, 'archivo', 'archivos')} sin procesar. ¿Busco los animales?{later}", run("Procesar ahora", "start_detection"), *inbox) if waiting else say("")

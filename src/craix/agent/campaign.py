@@ -4,6 +4,7 @@ cierre la consola. Las etapas las ejecutan JobManager y Stage3Runner, los mismos
 encadenan, se guarda el avance (_craix_agente/trabajos.json) y se espera a las personas donde el flujo lo exige.
 
   tipos: deteccion | reanalisis | especies | campana (deteccion -> reanalisis -> revision -> especies -> revision -> reporte)
+         plan: los pasos que la persona pidio, en su orden; lo aprueba una vez (accion «programar_proceso») y corre solo
   estados: en_cola | en_curso | esperando_revision | pausado | interrumpido | terminado | cancelado | error
 """
 
@@ -26,12 +27,19 @@ from .policy import AgentError
 from .store import AgentStore, now
 
 logger = get_logger(__name__)
+# Pasos de un plan -> como se le muestran a la persona. «espera» va siempre primero.
+PLAN = {"deteccion": "Buscar los animales (MegaDetector)", "ia_deteccion": "INGA revisa las detecciones dudosas", "revision": "Esperar a que usted revise las detecciones",
+        "aprobar_deteccion": "Aprobar las detecciones a su nombre", "especies": "Identificar las especies (SpeciesNet)", "ia_especies": "INGA revisa las especies y deja sugerencias",
+        "revision_especies": "Esperar a que usted confirme las especies", "aprobar_especies": "Aprobar las especies a su nombre", "reporte": "Hacer el informe"}
+REVIEW = {"ia_deteccion": "deteccion", "ia_especies": "especies"}
 STEPS = {"deteccion": ["deteccion"], "reanalisis": ["reanalisis"], "especies": ["revision", "especies"],
          "campana": ["deteccion", "reanalisis", "revision", "especies", "revision_especies", "reporte"]}
-ACTIVE = ("en_cola", "en_curso", "esperando_revision")
+WORKING = ("en_cola", "en_curso")
+WAITING = "esperando_revision"                          # ya proceso: solo mira si la persona termino, y no bloquea a los demas
 FINAL = ("terminado", "cancelado", "error")
 
 
+BUSY = "crAIX todavía está procesando esta campaña. Espere a que termine, o deténgalo para empezar otro."
 STOPPED = "La persona lo detuvo en crAIX. No lo retome sin que ella lo pida (resume_processing)."
 
 
@@ -40,6 +48,8 @@ class _Stop(Exception):
 
 
 class Orchestrator:
+    HEARD, QUIET = 120, 20                              # segundos: para que Claude reciba un pedido, y de calma para darlo por terminado
+
     def __init__(self, svc):
         self.svc = svc                                  # AgentService
         self.poll = 1.0
@@ -52,12 +62,17 @@ class Orchestrator:
     def busy(self) -> bool:
         """Trabajando de verdad (esperar a una persona no mantiene crAIX abierto)."""
         with self._lock:
-            return any(t.is_alive() and j["estado"] in ("en_cola", "en_curso") for _, j, t in self._live.values())
+            return any(t.is_alive() and j["estado"] in WORKING for _, j, t in self._live.values())
 
     def active(self, folder: Path) -> bool:
         """Hay un trabajo del agente vivo en esta carpeta, tambien si espera una revision."""
         with self._lock:
             return any(f == folder and t.is_alive() for f, _, t in self._live.values())
+
+    def covered(self, folder: Path) -> set[str]:
+        """Camaras cuyas especies ya identificara un trabajo vivo cuando la persona termine de revisarlas."""
+        with self._lock:
+            return {c for f, j, t in self._live.values() if f == folder and t.is_alive() and "especies" in j["pasos"][j["paso"]:] for c in j["camaras"]}
 
     def _save(self, folder: Path, job: dict) -> None:
         job["actualizado"] = now()
@@ -74,9 +89,9 @@ class Orchestrator:
             live = self._live.get(jid)
             if live and live[2].is_alive():
                 job = live[1]
-            elif job["estado"] == "esperando_revision":
+            elif job["estado"] == WAITING and job["tipo"] != "plan":
                 self._launch(folder, job)               # solo mira si la revision ya termino
-            elif job["estado"] in ACTIVE:
+            elif job["estado"] in (*WORKING, WAITING):   # un plan no arranca solo otro dia: ofrece continuar
                 job["estado"], job["mensaje"] = "interrumpido", "crAIX se cerro durante el trabajo; use resume_processing."
                 self._save(folder, job)
             out.append(job)
@@ -91,17 +106,25 @@ class Orchestrator:
     # ------------------------------------------------------------------ control
     def start(self, folder: Path, kind: str, cameras: list[str] | None, agent: dict, **options) -> dict:
         with self._lock:
-            for j in self.load(folder):
-                if j["estado"] in ACTIVE:
-                    raise AgentError(f"Ya hay un trabajo activo en esta carpeta: {j['id']} ({j['tipo']}, {j['estado']}).")
+            before = self.load(folder)
+            if kind != "plan" and any(j["estado"] in WORKING for j in before):      # un plan espera su turno
+                raise AgentError(BUSY)
             cams = [c.name for c in self.svc.folders.scan(folder)]
             unknown = set(cameras or []) - set(cams)
             if unknown:
                 raise AgentError(f"No existen esas camaras: {', '.join(sorted(unknown))}. Hay: {', '.join(cams)}")
             job = {"id": f"T-{uuid.uuid4().hex[:8]}", "tipo": kind, "estado": "en_cola", "camaras": cameras or cams,
-                   "opciones": options, "pasos": [s for s in STEPS[kind] if s not in options.get("omitir", [])],
+                   "opciones": options, "pasos": ["espera", *options["pasos"]] if kind == "plan" else [s for s in STEPS[kind] if s not in options.get("omitir", [])],
                    "paso": 0, "etapa": "", "mensaje": "", "terminado": None, "progreso": {}, "por_camara": [], "errores": [], "fallidos": [],
                    "resultados": {}, "agente": agent, "creado": now()}
+            for j in before:                            # lo que quedo en pausa no se atraviesa en lo que la persona acaba de pedir
+                if j["estado"] in ("pausado", "interrumpido") and (kind == "plan" or j["tipo"] in ("deteccion", "especies")):
+                    self.signal(folder, j["id"], "cancelar")
+            for j in before:                            # el que esperaba y queda cubierto por este se cierra: no se hace dos veces
+                if j["estado"] != WAITING or (j["tipo"] == "plan" and kind != "plan"):
+                    continue
+                if kind == "plan" or set(j["camaras"]) <= set(job["camaras"]) and set(j["pasos"][j["paso"]:]) <= set(job["pasos"]):
+                    self.signal(folder, j["id"], "cancelar")
             self._save(folder, job)
             AgentStore(folder).log("trabajo", agent.get("modelo") or "agente", trabajo=job["id"], tipo=kind,
                                    camaras=job["camaras"], opciones=options)
@@ -134,8 +157,8 @@ class Orchestrator:
             job = self.get(folder, jid)
             if job["estado"] not in ("pausado", "interrumpido", "error"):
                 raise AgentError(f"El trabajo esta «{job['estado']}»: no hay nada que retomar.")
-            if any(j["estado"] in ACTIVE for j in self.load(folder)):
-                raise AgentError("Ya hay otro trabajo activo en esta carpeta.")
+            if any(j["estado"] in WORKING for j in self.load(folder)):
+                raise AgentError(BUSY)
             job["estado"], job["mensaje"] = "en_cola", ""
             self._save(folder, job)
             self._launch(folder, job)
@@ -157,7 +180,13 @@ class Orchestrator:
             while job["paso"] < len(job["pasos"]):
                 self._check(job)
                 step = job["pasos"][job["paso"]]
-                if step.startswith("revision"):
+                if job["tipo"] == "plan" and step in ("deteccion", "especies"):
+                    self.svc.activity.note("inicio", folder, trabajo=job["id"], clase=step)       # la pantalla sigue cada paso
+                if step == "espera":
+                    self._wait_turn(folder, job)
+                elif step in REVIEW:
+                    self._step_ia(folder, job, step)
+                elif step.startswith("revision"):
                     getattr(self, "_wait_" + step)(folder, job)
                 else:
                     while not self._work.acquire(timeout=self.poll):
@@ -334,6 +363,97 @@ class Orchestrator:
             if k % 10 == 0:
                 self._save(folder, job)
         return found
+
+    # ---- pasos propios de un plan
+    def _wait_turn(self, folder: Path, job: dict) -> None:
+        """«Cuando termine lo que esta en curso»: en esta campaña o en otra."""
+        direct = lambda: (c := getattr(self.svc, "chat", None)) and c.direct.running()                                 # noqa: E731
+        job["estado"], job["etapa"], job["mensaje"] = WAITING, "espera", "esperando a que termine lo que está en curso"
+        self._save(folder, job)
+        while self.busy() or self.svc.jobs.is_running() or self.svc.stage3.is_running() or direct():
+            self._sleep(job)
+
+    def _step_ia(self, folder: Path, job: dict, step: str) -> None:
+        """INGA revisa y deja sugerencias; no aprueba. Con el plan de Claude, el pedido de la persona se escribe en su conversacion abierta."""
+        job["estado"], job["etapa"], job["mensaje"], job["progreso"] = "en_curso", step, "", {}
+        self._save(folder, job)
+        chat, ai = self.svc.chat, job["opciones"].get("ia")
+        cams = job["camaras"] if job["opciones"].get("algunas") else []
+        if not ai:
+            what = "las detecciones dudosas" if step == "ia_deteccion" else "las especies por confirmar"
+            self._ask_claude(folder, job, step, f"Siguiente paso del plan que aprobé en crAIX para la campaña {folder}: revise {what}"
+                             + (f" de {', '.join(cams)}" if cams else "") + " y deje las sugerencias en Decisiones. No inicie nada más.")
+            return
+        run = chat.direct.start(str(folder), ai[0], ai[1], [REVIEW[step]], cams)
+        try:
+            while chat.direct.running():
+                self._sleep(job)
+        except _Stop:
+            if chat.direct.run is run:
+                chat.direct.stop()
+            raise
+        if run["estado"] == "error":
+            raise RuntimeError(run["mensaje"])
+        if run["estado"] == "detenido":
+            raise _Stop(STOPPED)
+
+    def _ask_claude(self, folder: Path, job: dict, step: str, text: str) -> None:
+        """Escribe el pedido en la conversacion con Claude Code. Si el plan sigue despues, espera a que termine de mirar: se sabe por su registro."""
+        from ..chat.transcript import Transcript
+        term = self.svc.chat.terminal
+        sid = term.session if term.alive else ""
+        if not sid:
+            return term.say(text)
+        talk = Transcript(sid, term, follow=False)
+
+        def look() -> bool:
+            if not term.alive or term.session != sid:
+                raise _Stop("La conversación con INGA se cerró. Ábrala y pulse «Continuar».")
+            talk.refresh()
+            return talk.busy
+        job["mensaje"] = "esperando a que INGA termine lo anterior"
+        while look():                                   # escribir a mitad de un permiso seria contestarlo
+            self._sleep(job)
+        job["mensaje"], before = "", talk.asked[-1:]
+        term.say(text)
+        limit = time.monotonic() + self.HEARD
+        while talk.asked[-1:] == before:
+            look()
+            if time.monotonic() > limit:
+                raise _Stop("INGA no recibió el pedido. Pulse «Continuar» para intentarlo otra vez.")
+            self._sleep(job)
+        at = talk.asked[-1][1] if talk.asked else 0
+        if job["pasos"][-1] == step:                        # era lo ultimo: lo que sigue se ve en la conversacion
+            return
+        quiet = time.monotonic()
+        while time.monotonic() - quiet < self.QUIET:        # entre una tanda de revisores y otra, su turno se ve terminado
+            self._sleep(job)
+            if look() or self.svc.mosaics._held(folder):
+                quiet = time.monotonic()
+            for e in talk.events[at:]:
+                if e["tipo"] == "error" or (e["tipo"] == "aviso" and e["texto"].startswith("Detenido")):       # a medias no se aprueba nada
+                    raise _Stop("INGA no terminó de revisar. Pulse «Continuar» para que siga.")
+
+    def _left(self, folder: Path, job: dict) -> None:
+        """Lo que un plan no puede hacer solo no lo detiene: sigue con lo demas y lo deja dicho."""
+        for c in self.svc.stage3.cameras_status(folder):
+            if c["camara"] in job["camaras"] and c["pendientes_revision"]:
+                n = c["pendientes_revision"]
+                job.setdefault("avisos", []).append(f"{c['camara']}: {n} {'archivo espera' if n == 1 else 'archivos esperan'} su decisión; sus especies se identifican después.")
+
+    def _approve(self, folder: Path, job: dict, phase: str) -> None:
+        from . import cards
+        out = cards.approve_all(self.svc, folder, phase, job["opciones"]["persona"], "plan", self.svc.apply_many, planned=job["camaras"])
+        job["resultados"]["aprobar_" + phase] = {k: out[k] for k in ("propuestas", "aprobados", "quedan")}
+        self.svc.activity.note("cambio", folder, persona=True)
+
+    def _step_aprobar_deteccion(self, folder: Path, job: dict) -> None:
+        self._approve(folder, job, "deteccion")
+        if "especies" in job["pasos"]:
+            self._left(folder, job)
+
+    def _step_aprobar_especies(self, folder: Path, job: dict) -> None:
+        self._approve(folder, job, "especies")
 
     # ---- esperas humanas
     def _wait(self, folder: Path, job: dict, step: str, names: list[str], pending) -> None:

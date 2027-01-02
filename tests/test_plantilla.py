@@ -35,7 +35,7 @@ def full(env):  # noqa: F811
 def test_the_page_carries_the_real_numbers_and_never_runs_code(full):
     page, r = text(full, analisis="Dos <b>especies</b>.")
     assert r["cifras"]["archivos"] == 4 and r["cifras"]["con_animales"] == 2
-    assert "Dos &lt;b&gt;especies&lt;/b&gt;." in page and "Análisis del agente IA" in page
+    assert "Dos &lt;b&gt;especies&lt;/b&gt;." in page and "Análisis de INGA (IA)" in page
     assert "<script" not in page and "http" not in page.replace("http-equiv", "")                      # ni programas ni internet
     assert "modelo-prueba-1" in page and "sin confirmar" in page                                       # el modelo de verdad; las predicciones, aparte
     assert "Resumen de los datos" in text(full)[0]                                                      # sin texto de la IA no se firma como suyo
@@ -240,3 +240,12 @@ def test_a_finished_campaign_does_not_hide_decisions_left_in_another(full, monke
     monkeypatch.setattr(cards, "elsewhere", lambda here, recent=False: [{"carpeta": "C:/otra", "total": 1}])
     after = cards.next_step(full.svc, full.data)["mensaje"]
     assert before == "La campaña está completa. ¿Algo más?" and after == "Esta campaña está completa, pero 1 decisión lo espera en otra."
+
+
+def test_reports_name_the_organization_of_this_computer(full, monkeypatch):
+    from craix import organizacion
+    for name, shown in (("Corpo <Norte>", "• Corpo &lt;Norte&gt;</p>"), ("", "</p>")):
+        monkeypatch.setattr(organizacion, "current", lambda: {"nombre": name})
+        page = text(full, secciones=["especies"])[0]
+        assert shown in page.split('class="camp">')[1][:200] and "mineros" not in page.lower()
+    assert "GENERADO POR crAIX • CONSERVACIÓN &amp; BIODIVERSIDAD" in page

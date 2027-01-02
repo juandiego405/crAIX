@@ -21,10 +21,10 @@ async function startDirect(body) {
 async function directForm(a, box) {
   box = box || $("next") || $("nextHome"); if (!box) return;
   if (mode === "suscripcion") { if (!await send(a.pedir || "Revisa con crAIX lo que está pendiente: ayúdame con las detecciones dudosas y las especies por confirmar, y deja las propuestas en Decisiones.")) nextStep(); return; }
-  if (!PROV[mode]) { say("Conecte una IA en Ajustes para usar la revisión con el agente."); return; }
+  if (!PROV[mode]) { say("Conecte una IA en Ajustes para usar la revisión con INGA."); return; }
   if (a.solo_pedido) { try { await startDirect({ etapas: a.etapas, solo_pedido: true }); } catch (e) { say(e.message); } return nextStep(); }
   let s; try { s = await ask("directo?carpeta=" + encodeURIComponent($("folder").value)); } catch (e) { return say(e.message); }
-  if (s.corriendo) return say("El agente ya está revisando.");
+  if (s.corriendo) return say("INGA ya está revisando.");
   const f = el("form", null, "dform"), zone = el("input"), note = el("input"), model = el("select"), cams = el("div", null, "ticks"), parts = el("div", null, "ticks"), info = el("div", null, "err"), acts = el("div", null, "acts"), yes = el("button", "Comenzar", "ok"), no = el("button", "Volver");
   const field = (t, x) => { const l = el("label", t); l.append(x); return l; }, tick = (v, t, on) => { const l = el("label", null, "tick"), i = el("input"); i.type = "checkbox"; i.value = v; i.checked = on; l.append(i, el("span", t)); return l; };
   const chosen = x => [...x.querySelectorAll("input:checked")].map(i => i.value);
@@ -49,7 +49,7 @@ async function directForm(a, box) {
     catch (x) { info.textContent = x.message; yes.disabled = false; }
   };
   const more = el("details"); more.append(el("summary", "Más opciones"), field("Indicaciones", note)); auditBox(more, model);
-  acts.append(yes, no); f.append(el("b", "Revisión con el agente"), field("¿En qué zona están las cámaras?", zone), el("small", "Le ayuda a descartar especies que no viven ahí."));
+  acts.append(yes, no); f.append(el("b", "Revisión con INGA"), field("¿En qué zona están las cámaras?", zone), el("small", "Le ayuda a descartar especies que no viven ahí."));
   if (s.camaras.length > 1) f.append(el("span", "Cámaras", "lbl"), cams);
   f.append(el("span", "Qué revisar", "lbl"), parts, field("Modelo de IA", model), el("small", "Empieza con el mismo del chat. Los más grandes gastan más; los pequeños confunden más las especies parecidas."), more, info, acts); box.classList.add("sure"); box.replaceChildren(f); f.scrollIntoView({ block: "nearest" }); (zone.value ? yes : zone).focus({ preventScroll: true });
 }
@@ -75,7 +75,7 @@ function drawDirect() {
   t.append(el("b", live ? r.titulo : { terminado: made ? "Revisión terminada" : "No había nada más por mirar", detenido: "Revisión detenida", error: "La revisión se interrumpió" }[r.estado]),
     el("small", [r.mensaje, made, r.imagenes && plural(r.imagenes, "imagen", "imágenes"), r.tokens && `${short(r.tokens)} tokens`, r.usd && `≈ US$ ${r.usd.toFixed(2)}`, live && r.camaras.length && r.camaras.join(", "), r.modelo && modelName(r.modelo)].filter(Boolean).join(" · ")));
   b.type = "button"; b.onclick = async () => { b.disabled = true; if (live) { b.textContent = "Deteniendo…"; await api("directo/detener").catch(e => say(e.message)); return; } store.set("craix.directo.visto", r.id); box.hidden = true; if (n) deck(true); else if (audit && r.auditoria) window.open("/agente#auditoria", "_blank"); };
-  const o = el("span", null, "orb" + (live ? " on" : "")), i = el("img"); i.src = "/static/craix_ave.png"; i.alt = ""; o.append(i); box.className = r.estado; box.replaceChildren(o, t, b);
+  const o = el("span", null, "orb" + (live ? " on" : "")), i = el("img"); i.src = "/static/inga.svg"; i.alt = ""; o.append(i); box.className = r.estado; box.replaceChildren(o, t, b);
 }
 async function pollDirect() {
   clearTimeout(directTimer); const folder = $("folder").value, was = direct && direct.revision && direct.revision.estado === "en_curso" ? direct.revision.id : "";
@@ -97,11 +97,11 @@ function offerDetail(ids, after) {
       const r = await person("detalle", { propuestas: ids, motivo: note.value });
       if (!r.por_mirar) { info.textContent = "Usted ya revisó esos registros: no queda nada por mirar."; no.disabled = false; no.textContent = "Volver"; return; }
       if (PROV[mode] && !(direct && direct.corriendo)) await startDirect({ etapas: ["deteccion", "especies"], solo_pedido: true });
-      if (!PROV[mode]) say("Quedó anotado: el agente la mirará a detalle en su próxima revisión.");
+      if (!PROV[mode]) say("Quedó anotado: INGA la mirará a detalle en su próxima revisión.");
       after();
     } catch (x) { info.textContent = x.message; yes.disabled = no.disabled = false; }
   };
-  acts.append(yes, no); c.append(el("b", ids.length > 1 ? `${ids.length} rechazadas. ¿Quiere que el agente las mire más a detalle?` : "Rechazada. ¿Quiere que el agente la mire más a detalle?"),
+  acts.append(yes, no); c.append(el("b", ids.length > 1 ? `${ids.length} rechazadas. ¿Quiere que INGA las mire más a detalle?` : "Rechazada. ¿Quiere que INGA la mire más a detalle?"),
     el("small", (ids.length > 1 ? "Las" : "La") + " verá en grande y en varios momentos, sin repetir lo que usted descartó."), note, info, acts); return c;
 }
 /* La zona se pregunta al abrir la campaña y queda guardada en ella. */

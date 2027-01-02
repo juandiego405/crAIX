@@ -21,7 +21,9 @@ const store = {
   get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
   set(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* sin almacenamiento */ } },
 };
-async function api(path, opts = {}) {
+let flying = 0;                     // consultas sin terminar
+async function api(path, opts = {}) { flying++; try { return await api_(path, opts); } finally { flying--; } }
+async function api_(path, opts) {
   let res;
   try {
     res = await fetch(path, {
@@ -41,8 +43,14 @@ async function api(path, opts = {}) {
     throw new Error("Se conservó la decisión que ya estaba.");
   }
   if (!res.ok) throw new Error(data.detail || `Error ${res.status}`);
+  if (DECIDES.test(path)) { clearTimeout(tellInga); tellInga = setTimeout(ingaSabe, 350); }
   return data;
 }
+// Lo que se decide en cualquier pantalla le llega al panel de INGA: si sugería algo sobre eso, lo quita y sigue con lo otro.
+const DECIDES = /^\/api\/(species|review)\/(decision|approve-many|undo|redo|add-animals|remove-animal|restore-animal|discard-file|restore-file)$/;
+let tellInga = 0;
+// Espera a que esta pantalla termine de actualizarse: si no, su lista le ganaba a la sugerencia que sigue.
+function ingaSabe() { if (flying) { tellInga = setTimeout(ingaSabe, 150); return; } const f = document.querySelector("#chatDock iframe"); if (f) f.contentWindow.postMessage({ craix: "decidido", carpeta: $("folderInput").value.trim() }, location.origin); }
 
 // Cerrar sin elegir conserva lo que ya estaba.
 function askConflict(c) {
@@ -164,7 +172,44 @@ async function runDiagnosis() {
   } catch (e) { $("sysInfo").textContent = "No se pudo revisar: " + e.message; }
   $("sysRun").disabled = false;
 }
-function openDiagnosis() { $("sysDialog").showModal(); runDiagnosis(); }
+function openDiagnosis() { $("sysDialog").showModal(); loadOrg(); runDiagnosis(); }
+
+// ---------------------------------------------------------------- logo de la organización
+function showOrg(o) {
+  const head = document.querySelector(".company-logo"), name = o.nombre || "Logo de la organización";
+  for (const i of [head, $("orgPrev")]) { i.src = o.src; i.classList.toggle("plate", o.fondo); }
+  head.alt = name;
+  $("orgOwn").hidden = $("orgReset").hidden = !o.propio; $("orgUp").textContent = o.propio ? "Cambiar logo" : "Subir logo";
+  $("orgName").value = o.propio ? o.nombre : ""; $("orgTidy").checked = o.limpio;
+}
+async function saveOrg(body, msg) {
+  $("orgUp").disabled = true;
+  try { showOrg(await api("/api/organizacion", { method: "POST", body })); if (msg) toast(msg); } catch (e) { toast(e.message, true); loadOrg(); }
+  $("orgUp").disabled = false;
+}
+async function loadOrg() { try { showOrg(await api("/api/organizacion")); } catch (e) { /* el resto de la ventana sigue igual */ } }
+// El navegador la dibuja y la pasa a PNG: así también sirve un SVG, y nunca se guarda el archivo original.
+async function orgPng(file) {
+  const url = URL.createObjectURL(file), img = new Image();
+  try {
+    img.src = url; await img.decode();
+    const w = img.naturalWidth || 960, h = img.naturalHeight || 240, svg = /svg/i.test(file.type) || /\.svg$/i.test(file.name);
+    const k = svg ? Math.min(1920 / w, 960 / h) : Math.min(1, 1920 / w, 960 / h), c = document.createElement("canvas");
+    c.width = Math.max(1, Math.round(w * k)); c.height = Math.max(1, Math.round(h * k));
+    const g = c.getContext("2d"); g.imageSmoothingQuality = "high"; g.drawImage(img, 0, 0, c.width, c.height);
+    return c.toDataURL("image/png").split(",")[1];
+  } finally { URL.revokeObjectURL(url); }
+}
+$("orgLogo").addEventListener("click", openDiagnosis);
+$("orgUp").addEventListener("click", () => $("orgFile").click());
+$("orgFile").addEventListener("change", async () => {
+  const f = $("orgFile").files[0]; $("orgFile").value = "";
+  if (!f) return;
+  let imagen; try { imagen = await orgPng(f); } catch (e) { toast("Ese archivo no es una imagen que se pueda usar. Suba un PNG, JPG, WEBP o SVG.", true); return; }
+  await saveOrg({ imagen, nombre: "" }, "Logo cambiado.");
+});
+$("orgReset").addEventListener("click", () => { if (confirm("¿Quitar este logo y volver al original de crAIX?")) saveOrg({ quitar: true }, "Volvió el logo original."); });
+for (const id of ["orgName", "orgTidy"]) $(id).addEventListener("change", () => saveOrg({ nombre: $("orgName").value, limpio: $("orgTidy").checked }));
 $("env").addEventListener("click", openDiagnosis);
 $("env").addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openDiagnosis(); } });
 $("sysRun").addEventListener("click", runDiagnosis);
@@ -261,6 +306,17 @@ async function browse() {
   }
 }
 
+// Otro computador edita la misma carpeta (OneDrive, servidor, NAS): se dice antes de que la persona intente decidir algo.
+async function checkUse() {
+  const folder = $("folderInput").value.trim(), el = $("usePill");
+  let pc = null;
+  if (folder) try { pc = (await api(`/api/in-use?data_folder=${encodeURIComponent(folder)}`)).equipo; } catch (e) { /* se vuelve a mirar en un minuto */ }
+  if (folder !== $("folderInput").value.trim()) return;
+  el.hidden = !pc;
+  el.textContent = pc ? `${pc} la está editando: aquí solo puede mirar` : "";
+}
+setInterval(checkUse, 60000);
+
 async function scan(silent = false) {
   const folder = $("folderInput").value.trim();
   if (!folder) return;
@@ -271,6 +327,7 @@ async function scan(silent = false) {
     renderCameras();
     refreshSteps();
     loadCampaign(folder);
+    checkUse();
   } catch (e) {
     cameras = []; unread = []; notices = [];
     renderCameras();
@@ -325,6 +382,8 @@ $("campForm").addEventListener("submit", async (e) => {
   } catch (err) { $("campErr").textContent = err.message; $("campErr").hidden = false; }
 });
 window.addEventListener("craix:campaign", (e) => { const n = $("smEcoName"); if (n) n.textContent = e.detail.nombre; });
+/* Archivo abierto en la etapa actual: INGA lo ofrece en su menú «+». */
+window.craixViendo = () => (currentView === "viewReview" ? rv.selected : currentView === "viewSpecies" ? window.speciesView.now() : currentView === "viewSummary" ? window.summaryView.now() : "") || "";
 window.craixCampaign = { get: () => campaign, reload: () => loadCampaign($("folderInput").value.trim()), edit: openCampaignDialog };
 
 // Lo que se ve marcado es lo que se procesa, lo haya elegido la persona o el agente. Al terminar no se vuelve a marcar el resto.
@@ -958,7 +1017,7 @@ function renderReviewHero(force = false) {
 $("rvMedia").addEventListener("click", (e) => {
   const b = e.target.closest("[data-act]");
   if (!b) return;
-  if (b.dataset.act === "rv-log") openTable("revision");
+  if (b.dataset.act === "rv-log") traceView.abrir({ fase: "deteccion" });
   if (b.dataset.act === "rv-pend") {
     $("statusFilter").value = "pendiente"; $("cameraFilter").value = "";
     setReviewCat("todos");
@@ -982,10 +1041,15 @@ function showView(view, force = false) {
   $("viewSpecies").hidden = view !== "viewSpecies";
   $("viewSummary").hidden = view !== "viewSummary";
   $("viewEco").hidden = view !== "viewEco";
+  $("viewTrace").hidden = view !== "viewTrace";
   if (view !== "viewSummary" && window.summaryView) window.summaryView.pause();
   $("stagePill").textContent = { viewProcess: "Etapa 1 · Detección y separación", viewReview: "Etapa 2 · Revisión humana",
-    viewSpecies: "Etapa 3 · Identificación de especies", viewSummary: "Etapa 4 · Resumen", viewEco: "Analítica" }[view] || "";
-  if (view === "viewEco") {
+    viewSpecies: "Etapa 3 · Identificación de especies", viewSummary: "Etapa 4 · Resumen", viewEco: "Analítica", viewTrace: "Trazabilidad" }[view] || "";
+  if (view === "viewTrace") {
+    $("liveFrame").removeAttribute("src");
+    pauseReviewVideo();
+    window.traceView.open();
+  } else if (view === "viewEco") {
     $("liveFrame").removeAttribute("src");
     pauseReviewVideo();
     if (window.ecoView) window.ecoView.open();
@@ -1614,10 +1678,10 @@ $("rvBrowse").addEventListener("click", async () => {
   await browse();
   loadReview(false);
 });
-$("openLogBtn").addEventListener("click", () => openTable("revision"));
+$("openLogBtn").addEventListener("click", () => traceView.abrir({ fase: "deteccion" }));
 $("rvOpen").addEventListener("click", (e) => { if (reviewFolder()) openPath(reviewFolder()); e.currentTarget.blur(); });
 $("rvCompleteOpen").addEventListener("click", () => reviewFolder() && openPath(reviewFolder()));
-$("rvCompleteLog").addEventListener("click", () => openTable("revision"));
+$("rvCompleteLog").addEventListener("click", () => traceView.abrir({ fase: "deteccion" }));
 $("nextFromReview").addEventListener("click", () => showView("viewSpecies"));
 $("nextFromProcess").addEventListener("click", () => showView("viewReview"));
 $("nextFromProcessDlg").addEventListener("click", () => { $("detailDialog").close(); showView("viewReview"); });

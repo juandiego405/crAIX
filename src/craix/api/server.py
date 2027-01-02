@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import html as _html
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request
@@ -10,7 +11,7 @@ from fastapi.responses import HTMLResponse, FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from .. import __version__, compilacion
+from .. import __version__, compilacion, organizacion
 from ..paths import project_root
 from ..config import Settings
 from ..pipeline.jobs import JobBusyError, JobManager
@@ -84,6 +85,7 @@ class SpeciesDecision(BaseModel):
     origin: str = ""                 # top5 | busqueda | modelo
     comment: str = ""
     all_in_file: bool = False        # aplica la misma especie a todos los individuos del archivo
+    restoring: bool = False          # Ctrl+Z: deja el recorte como estaba, no es una decision nueva
     override: bool = False           # con all_in_file: tambien cambia los ya verificados con otra especie
     suggested: list[str] | None = None   # «Se parece a…»: lo que estaba a la vista al decidir
     seen: dict[str, str] | None = None   # recorte -> version que mostraba la pantalla
@@ -120,6 +122,13 @@ class RestoreAnimal(BaseModel):
     video_id: str
     animal: int
     reviewer: str = ""
+
+
+class Organization(BaseModel):
+    imagen: str = ""
+    nombre: str = ""
+    limpio: bool = True
+    quitar: bool = False
 
 
 class DetectorSettings(BaseModel):
@@ -274,7 +283,7 @@ def create_app(settings: Settings) -> FastAPI:
     import threading as _thr
 
     from ..lector import memoria
-    from ..storage import detections_json
+    from ..storage import compartida, detections_json, escritor
     if memoria.changed not in detections_json.on_save:
         detections_json.on_save.append(memoria.changed)
     _thr.Thread(target=memoria.sync_known, args=(settings.output["detections_json"],), name="craix-lector", daemon=True).start()
@@ -333,6 +342,10 @@ def create_app(settings: Settings) -> FastAPI:
         for name in ("tips.js", "overlay.js", "celebrate.js", "app.js", "species.js", "chatdock.js", "agentlive.js", "summary.js", "comportamiento.js", "analytics.js", "ecology.js", "styles.css", "dark.css"):
             stamp = int((STATIC_DIR / name).stat().st_mtime)
             html = html.replace(f'/static/{name}"', f'/static/{name}?v={stamp}"')
+        own = organizacion.current()              # ya en la pagina: el logo anterior no alcanza a verse
+        if own["propio"]:
+            html = html.replace('src="/static/mineros_logo.png" alt="Mineros Colombia" class="company-logo"',
+                                f'src="{organizacion.src(own)}" alt="{_html.escape(own["nombre"] or "Logo de la organización")}" class="company-logo{" plate" if own["fondo"] else ""}"')
         return HTMLResponse(html, headers={"Cache-Control": "no-cache"})
 
     # PyTorch tarda en importarse (sobre todo en Windows): se precarga en segundo plano al arrancar,
@@ -373,6 +386,12 @@ def create_app(settings: Settings) -> FastAPI:
         """La pestaña abierta avisa que sigue ahi (ver la ultima actividad arriba)."""
         return {"ok": True, "busy": busy()}
 
+    @app.get("/api/in-use")
+    def in_use(data_folder: str):
+        """Otro computador esta editando esta campaña (carpeta de OneDrive, servidor o NAS)."""
+        path = _folder(data_folder)
+        return {"equipo": compartida.other(path) if compartida.shared(path) else None}
+
     @app.post("/api/shutdown")
     def shutdown():
         """
@@ -383,6 +402,7 @@ def create_app(settings: Settings) -> FastAPI:
             raise HTTPException(409, "crAIX está procesando; espere a que termine para cerrarlo.")
         import os as _os
         detections_json.flush()
+        escritor.close()
         _threading.Timer(0.4, lambda: _os._exit(0)).start()
         return {"ok": True}
 
@@ -557,23 +577,37 @@ def create_app(settings: Settings) -> FastAPI:
         data["busy"] = _busy_with(_folder(req.data_folder))
         return data
 
+    def _follow(folder, **what):
+        """Lo que la persona decide en pantalla cierra (o, al deshacer, devuelve) lo que INGA sugeria sobre lo mismo."""
+        try:
+            app.state.agent.props.follow(folder, **what)
+        except Exception:                                # noqa: BLE001 - la decision ya quedo: esto solo ordena la bandeja
+            get_logger(__name__).exception("No se pudieron actualizar las sugerencias de INGA")
+
+    def _in_video(folder, video: str) -> dict:
+        return {i["id"]: i for i in species_review.list_items(folder)["items"] if i["video_id"] == video}
+
     @app.post("/api/review/decision")
     def review_decision(req: ReviewDecision):
         # Se puede revisar mientras crAIX procesa: la Etapa 1 solo toca archivos sin procesar (raiz de cada
         # camara) y video_detections.json se escribe con un bloqueo compartido.
         folder = _folder(req.data_folder)
         try:
-            return review.decide(folder, req.id, req.action, req.reviewer, req.comment, req.video_second,
-                                 req.bbox, req.crop_jpeg, req.count, req.crops, req.seen)
+            out = review.decide(folder, req.id, req.action, req.reviewer, req.comment, req.video_second,
+                                req.bbox, req.crop_jpeg, req.count, req.crops, req.seen)
         except ReviewError as exc:
             raise HTTPException(400, str(exc))
+        _follow(folder, files=True)
+        return out
 
     @app.post("/api/review/approve-many")
     def review_approve_many(req: ApproveMany):
         try:
-            return review.approve_many(_folder(req.data_folder), req.ids, req.reviewer, req.comment)
+            out = review.approve_many(_folder(req.data_folder), req.ids, req.reviewer, req.comment)
         except ReviewError as exc:
             raise HTTPException(400, str(exc))
+        _follow(_folder(req.data_folder), files=True)
+        return out
 
     @app.post("/api/review/undo-info")
     def review_undo_info(req: ReviewerRequest):
@@ -582,9 +616,11 @@ def create_app(settings: Settings) -> FastAPI:
     @app.post("/api/review/undo")
     def review_undo(req: ReviewerRequest):
         try:
-            return review.undo(_folder(req.data_folder), req.reviewer)
+            out = review.undo(_folder(req.data_folder), req.reviewer)
         except ReviewError as exc:
             raise HTTPException(400, str(exc))
+        _follow(_folder(req.data_folder), files=True)
+        return out
 
     @app.post("/api/review/redo-info")
     def review_redo_info(req: ReviewerRequest):
@@ -593,9 +629,11 @@ def create_app(settings: Settings) -> FastAPI:
     @app.post("/api/review/redo")
     def review_redo(req: ReviewerRequest):
         try:
-            return review.redo(_folder(req.data_folder), req.reviewer)
+            out = review.redo(_folder(req.data_folder), req.reviewer)
         except ReviewError as exc:
             raise HTTPException(400, str(exc))
+        _follow(_folder(req.data_folder), files=True)
+        return out
 
     # ------------------------------------------------------------------ tablas de registro
     TABLES = {
@@ -738,6 +776,30 @@ def create_app(settings: Settings) -> FastAPI:
     @app.get("/api/tracks/status")
     def tracks_status(data_folder: str, id: str):
         return refiner.status(_folder(data_folder), id)
+
+    @app.get("/api/organizacion")
+    def org():
+        o = organizacion.current()
+        return {**o, "src": organizacion.src(o)}
+
+    @app.get("/api/organizacion/logo.png")
+    def org_logo():
+        p = organizacion._path("logo.png")
+        if not p.is_file():
+            raise HTTPException(404, "Este equipo no tiene un logo propio.")
+        return FileResponse(p, media_type="image/png", headers={"Cache-Control": "no-cache", "X-Content-Type-Options": "nosniff"})
+
+    @app.post("/api/organizacion")
+    def org_save(req: Organization):
+        """Con `imagen` sube un logo; sin ella cambia el nombre o el aspecto; `quitar` vuelve al de siempre."""
+        try:
+            o = (organizacion.remove() if req.quitar else organizacion.save(req.imagen, req.nombre, req.limpio) if req.imagen
+                 else organizacion.change(req.nombre, req.limpio))
+        except organizacion.LogoError as exc:
+            raise HTTPException(400, str(exc)) from exc
+        except OSError as exc:
+            raise HTTPException(500, f"No se pudo guardar el logo: {exc}") from exc
+        return {**o, "src": organizacion.src(o)}
 
     @app.post("/api/settings/detector")
     def settings_detector(req: DetectorSettings):
@@ -982,6 +1044,13 @@ def create_app(settings: Settings) -> FastAPI:
                 out = species_review.decide(folder, req.id, req.action, req.reviewer, req.label, req.origin, req.comment, req.seen)
         except ReviewError as exc:
             raise HTTPException(400, str(exc))
+        if not req.reviewer.startswith("IA ·") or req.restoring:
+            crops = {req.id}
+            if req.all_in_file and req.action != "reabrir":
+                rows = {i["id"]: i for i in species_review.list_items(folder)["items"]}
+                me = rows.get(req.id) or {}
+                crops |= {k for k, i in rows.items() if i["video_id"] == me.get("video_id") and i["status"] != "pendiente" and i["final"] == me.get("final")}
+            _follow(folder, crops=crops, back=req.restoring or req.action == "reabrir")
         # Solo lo que una persona identifico a mano: ahi no se vio ninguna sugerencia ni se busco la especie.
         if req.origin not in ("confirmacion_rapida", "aceptacion_en_bloque", "recuperada", "propuesta_agente") and not req.reviewer.startswith("IA ·"):
             try:
@@ -1009,17 +1078,21 @@ def create_app(settings: Settings) -> FastAPI:
         """Individuos que el modelo no detectó: la persona los señala con un recuadro (a2, a3...)."""
         folder = _folder(req.data_folder)
         try:
-            return review.add_animals(folder, req.id, req.reviewer, req.crops or [], req.video_second, req.count, req.seen,
-                                      species_review.trace_added(folder, req.reviewer, req.comment))
+            out = review.add_animals(folder, req.id, req.reviewer, req.crops or [], req.video_second, req.count, req.seen,
+                                     species_review.trace_added(folder, req.reviewer, req.comment))
         except ReviewError as exc:
             raise HTTPException(400, str(exc))
+        _follow(folder, files=True)
+        return out
 
     @app.post("/api/species/remove-animal")
     def species_remove_animal(req: RemoveAnimal):
         try:
-            return species_review.remove_animal(_folder(req.data_folder), req.id, req.reviewer, req.reason, req.seen)
+            out = species_review.remove_animal(_folder(req.data_folder), req.id, req.reviewer, req.reason, req.seen)
         except ReviewError as exc:
             raise HTTPException(400, str(exc))
+        _follow(_folder(req.data_folder), crops={req.id}, files=True, why="La persona quitó ese individuo.")
+        return out
 
     @app.post("/api/species/discard-file")
     def species_discard_file(req: RemoveAnimal):
@@ -1027,38 +1100,41 @@ def create_app(settings: Settings) -> FastAPI:
         folder = _folder(req.data_folder)
         refiner.release()
         try:
-            crops = {i["id"] for i in species_review.list_items(folder)["items"] if i["video_id"] == req.id}
+            crops = set(_in_video(folder, req.id))
             res = species_review.unless_changed(folder, req.seen, "sacarlo: sin animales",
                                                 lambda: review.discard(folder, req.id, req.reviewer, req.reason))
         except ReviewError as exc:
             raise HTTPException(400, str(exc))
-        try:
-            app.state.agent.props.dropped(folder, crops)
-        except Exception as exc:                             # el video ya salio: esto solo limpia la bandeja
-            get_logger(__name__).warning(f"No se pudieron cerrar las propuestas de {req.id}: {exc}")
+        _follow(folder, crops=crops, files=True, why="La persona sacó ese video: no tiene animales.")
         return res
 
     @app.post("/api/species/restore-file")
     def species_restore_file(req: RemoveAnimal):
         refiner.release()
         try:
-            return review.undo_discard(_folder(req.data_folder), req.id, req.reviewer)
+            out = review.undo_discard(_folder(req.data_folder), req.id, req.reviewer)
         except ReviewError as exc:
             raise HTTPException(400, str(exc))
+        _follow(_folder(req.data_folder), crops=set(_in_video(_folder(req.data_folder), out["id"])), back=True, files=True)
+        return out
 
     @app.post("/api/species/restore-animal")
     def species_restore_animal(req: RestoreAnimal):
         try:
-            return species_review.restore_animal(_folder(req.data_folder), req.video_id, req.animal, req.reviewer)
+            out = species_review.restore_animal(_folder(req.data_folder), req.video_id, req.animal, req.reviewer)
         except ReviewError as exc:
             raise HTTPException(400, str(exc))
+        _follow(_folder(req.data_folder), crops={c for c, i in _in_video(_folder(req.data_folder), req.video_id).items() if i["animal"] == req.animal}, back=True, files=True)
+        return out
 
     @app.post("/api/species/approve-many")
     def species_approve_many(req: SpeciesMany):
         try:
-            return species_review.approve_many(_folder(req.data_folder), req.ids, req.reviewer)
+            out = species_review.approve_many(_folder(req.data_folder), req.ids, req.reviewer)
         except ReviewError as exc:
             raise HTTPException(400, str(exc))
+        _follow(_folder(req.data_folder), crops=set(req.ids))
+        return out
 
     @app.get("/api/species/search")
     def species_search(q: str, country: str = ""):
@@ -1147,6 +1223,16 @@ def create_app(settings: Settings) -> FastAPI:
     @app.post("/api/eco/entity")
     def eco_entity(req: EcoRequest):
         return _eco(lambda: eco.save_entity(_folder(req.data_folder), req.tipo or "", req.valores or {}, req.autor, req.seen))
+
+    @app.post("/api/eco/clock")
+    def eco_clock(req: EcoRequest):
+        """Corrige la hora de varias camaras. ids: instalaciones; valores: {camara: lo que marcaba, real: la verdadera}."""
+        v = req.valores or {}
+        return _eco(lambda: eco.fix_clock(_folder(req.data_folder), req.ids or [], str(v.get("camara") or ""), str(v.get("real") or ""), req.autor))
+
+    @app.post("/api/eco/tables")
+    def eco_tables(req: EcoRequest):
+        return _eco(lambda: eco.analysis_tables(_folder(req.data_folder), req.filtros, req.unidad))
 
     @app.post("/api/eco/entity/delete")
     def eco_entity_delete(req: EcoRequest):

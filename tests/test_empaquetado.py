@@ -73,3 +73,9 @@ def test_the_version_is_the_same_everywhere():
     import craix
     for f in ("pyproject.toml", "packaging/crAIX_setup.iss", "packaging/LEEME.txt", "README.md"):
         assert craix.__version__ in (ROOT / f).read_text(encoding="utf-8", errors="replace"), f
+
+
+def test_the_delivery_brings_every_model():
+    """Quien la recibe abre y usa: nada que descargar aparte."""
+    assert 'if not "%CRAIX_LIGERO%"=="1"' in BAT and "for %%M in (comportamiento whisper)" in BAT and "CRAIX_COMPLETO" not in BAT
+    assert BAT.index("Falta el modelo de comportamiento") < BAT.index("rmdir") and "Falta el modelo de dictado" in BAT

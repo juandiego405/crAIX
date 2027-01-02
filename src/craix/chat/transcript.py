@@ -37,8 +37,8 @@ class Transcript:
     closed = False
     running = False
 
-    def __init__(self, sid: str, terminal):
-        self.id, self.terminal = sid, terminal
+    def __init__(self, sid: str, terminal, follow: bool = True):
+        self.id, self.terminal, self.follow = sid, terminal, follow      # follow: es el que se ve en pantalla y sigue a Claude si cambia de conversacion
         self.edge, self._lock = threading.Lock(), threading.Lock()
         self._reset()
 
@@ -78,7 +78,7 @@ class Transcript:
                 self._end()
             if self.busy and not mine:              # se cerro a mitad de una respuesta
                 self._end()
-            if mine and (new := self.terminal.moved()):
+            if mine and self.follow and (new := self.terminal.moved()):
                 self.emit("sigue", id=new)
 
     def _read(self, path: Path) -> None:

@@ -23,7 +23,7 @@ from pathlib import Path
 
 import cv2
 
-from .. import __version__
+from .. import __version__, organizacion
 from ..ecology import taxa
 from .policy import AI_PREFIX, AgentError
 from .store import AgentStore
@@ -272,7 +272,7 @@ def _status(R: dict) -> str:
     if R["por_ia"]:
         out += f" {_n(R['por_ia'], 'archivo revisado', 'archivos revisados')} solo por la IA."
     if R["propuestas"]:
-        out += f" {_n(R['propuestas'], 'propuesta', 'propuestas')} del agente por decidir en la campaña."
+        out += f" {_n(R['propuestas'], 'propuesta', 'propuestas')} de INGA por decidir en la campaña."
     return out + f" {_n(R['n_camaras'], 'cámara', 'cámaras')} • {_n(R['dias'], 'día', 'días')} con archivos."
 
 
@@ -679,7 +679,12 @@ def _logo() -> bytes:
     return (STATIC / "icono_256.png").read_bytes()
 
 
-FOOT = "Informe automatizado generado por crAIX • Mineros Colombia • Conservación & biodiversidad"
+def _foot() -> str:
+    return " • ".join(x for x in ("Informe automatizado generado por crAIX", organizacion.label(), "Conservación & biodiversidad") if x)
+
+
+def _camp(R: dict) -> str:
+    return " • ".join(x for x in (f"Campaña: {R['campana']}", organizacion.label()) if x)
 
 
 def _tech(R: dict) -> str:
@@ -687,11 +692,11 @@ def _tech(R: dict) -> str:
 
 
 def _chips(R: dict) -> list[str]:
-    return [f"ID: {R['codigo']}", f"Período: {R['periodo']}", f"Agente crAIX v{__version__}", *([] if "filtros" in R["ocultar"] else R["filtros"])]
+    return [f"ID: {R['codigo']}", f"Período: {R['periodo']}", f"INGA · crAIX v{__version__}", *([] if "filtros" in R["ocultar"] else R["filtros"])]
 
 
 def _said(R: dict) -> tuple[str, str]:
-    return ("Análisis del agente IA", R["analisis"]) if R["analisis"] else ("Resumen de los datos", _summary(R))
+    return ("Análisis de INGA (IA)", R["analisis"]) if R["analisis"] else ("Resumen de los datos", _summary(R))
 
 
 def _name(R: dict, b: dict) -> str:
@@ -751,8 +756,8 @@ def page(R: dict, live: bool) -> str:
     chips = "".join(f"<span>{_e(c)}</span>" for c in _chips(R))
     return (f'<!doctype html><html lang="es"><head><meta charset="utf-8">{LOCKED}<meta name="viewport" content="width=device-width,initial-scale=1"><title>{_e(R["titulo"])}</title><style>{CSS % globals()}</style></head><body>'
             f'<div class="top"><div class="logo"><img src="{_src(_logo(), "png")}" alt=""></div><div><div class="name">crAIX</div><div class="sub">SISTEMA DE INTELIGENCIA ARTIFICIAL PARA BIODIVERSIDAD</div></div></div>'
-            f'<div class="head"><h1>{_e(R["titulo"])}</h1><p class="camp">Campaña: {_e(R["campana"])} • Mineros Colombia</p><div class="chips">{chips}</div></div><main>{"".join(out)}</main>'
-            f"<footer>{_e(FOOT).upper().replace('&AMP;', '&amp;').replace('CRAIX', 'crAIX')}<small>{_e(_tech(R))}</small></footer></body></html>")
+            f'<div class="head"><h1>{_e(R["titulo"])}</h1><p class="camp">{_e(_camp(R))}</p><div class="chips">{chips}</div></div><main>{"".join(out)}</main>'
+            f"<footer>{_e(_foot().upper()).replace('CRAIX', 'crAIX')}<small>{_e(_tech(R))}</small></footer></body></html>")
 
 
 # ------------------------------------------------------------------ Word
@@ -853,7 +858,7 @@ def _docx(R: dict, out: Path) -> None:
     def columns(name, rows, note=""):
         return para(pic(_bars(name, note, [(a, v) for a, v in rows], False), "png", 17), after=80)
 
-    body = [para(run(R["titulo"], 36, True, font="Cambria", caps=True), before=60, after=40), para(run(f"Campaña: {R['campana']} • Mineros Colombia", 22), after=80),
+    body = [para(run(R["titulo"], 36, True, font="Cambria", caps=True), before=60, after=40), para(run(_camp(R), 22), after=80),
             para(run("   |   ".join(_chips(R)), 18, color=MID), after=160)]
     boxes: list[str] = []
 
@@ -932,7 +937,7 @@ def _docx(R: dict, out: Path) -> None:
             else:
                 body.append(grid(p["columnas"], p["filas"]) if s == "tabla" or not p["filas"] else chart(*_shape(p)))
     flush()
-    body += [para(run(FOOT, 16), align="center", before=160, after=20), small(_tech(R), align="center", after=0)]
+    body += [para(run(_foot(), 16), align="center", before=160, after=20), small(_tech(R), align="center", after=0)]
     page_pics, pics = pics, []
     band = table([cell(para(pic(_badge(), "png", 2.5), align="center", after=0), 2300, DARK, True) + cell(
         para(run("crAIX", 60, True, "#ffffff"), after=0) + para(run("SISTEMA DE INTELIGENCIA ARTIFICIAL PARA BIODIVERSIDAD", 18, color="#a9d8c8"), after=0), 9606, DARK, True)], [2300, 9606], indent=-1000, gap=False)
@@ -994,7 +999,7 @@ def _excel(R: dict, out: Path) -> None:
             if s == "especies":
                 ready.append({"tipo": "grafico", "titulo": "Registros por especie", "columnas": ["Especie", "Registros"], "filas": [list(r) for r in _rows(R, s)[:30]], "forma": b.get("forma")})
             ready.append({"tipo": "grafico" if s in ("actividad", "tendencia", "camaras") else "tabla", "titulo": {"especies": "Especies"}.get(s, _name(R, b)), "columnas": cols, "filas": rows, "forma": b.get("forma")})
-    reports._xlsx(f"crAIX · {R['titulo']}", f"Campaña: {R['campana']} • Mineros Colombia · {_tech(R)}", ready, out, True)
+    reports._xlsx(f"crAIX · {R['titulo']}", f"{_camp(R)} · {_tech(R)}", ready, out, True)
 
 
 # ------------------------------------------------------------------ bloques: que lleva el reporte y en que orden

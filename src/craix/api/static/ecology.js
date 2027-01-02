@@ -80,6 +80,7 @@
     if (!E.a) body().innerHTML = `<p class="eco-empty">Calculando…</p>`;
     try {
       E.a = await post("/api/eco/analyze", { filtros: filters(), unidad: E.rateUnit });
+      XP.tb = XP.ct = null;                                  // se prepararon con los datos o filtros anteriores
       const o = E.a.opciones;
       fillSelect("efCamp", o.campanas.map((c) => [c.id, c.nombre || c.id]), "Todas");
       $("efCampWrap").hidden = !o.campanas.length;          // la carpeta madre ya es la campaña
@@ -181,12 +182,15 @@
     if (outd.length && outd.every((r) => r.motivo === "en_falla")) out.unshift({ id: "falla", icon: "warn", t: `Registros con la cámara sin funcionar (${outd.map((r) => r.camara).join(", ")})`, s: "No entran en los cálculos hasta corregir las fechas de la falla.", n: pl(outd.reduce((t, r) => t + r.registros, 0), "registro", "registros"), b: "Corregir", dep: outd[0].fallas[0].id });
     else if (outd.length) out.unshift({ id: "fuera", icon: "warn", t: `Fechas que dejan registros por fuera (${outd.map((r) => r.camara).join(", ")})`, s: "Esos registros no cuentan como encuentros ni salen en la entrega SiB hasta corregir la instalación o la falla.", n: pl(outd.reduce((t, r) => t + r.registros, 0), "registro", "registros"), b: "Corregir", dep: outd[0].instalaciones.length === 1 && outd.length === 1 ? outd[0].instalaciones[0].id : "" });
     else if (q.fuera_de_despliegue.length && !cov.esfuerzo.faltan.length) out.push({ id: "fueraarch", icon: "cal", t: "Archivos fuera de una instalación", s: "Su fecha no cae en ningún periodo operativo: revise las fechas o corrija la hora de la cámara.", n: pl(q.fuera_de_despliegue.length, "archivo", "archivos"), b: "Ver registros", ids: q.fuera_de_despliegue });
+    if ((q.reloj_dudoso || []).length) out.unshift({ id: "reloj", icon: "clock", t: `Revisar la hora de ${pl(q.reloj_dudoso.length, "cámara", "cámaras")}: ${q.reloj_dudoso.slice(0, 4).join(", ")}${q.reloj_dudoso.length > 4 ? "…" : ""}`, s: "Su fecha no va con las demás: el reloj pudo quedar sin poner.", b: "Corregir la hora" });
     if (q.fechas_estimadas.length) out.push({ id: "fechasest", icon: "cal", t: "Fechas estimadas", s: "Sin fecha en los metadatos: se usó la fecha de modificación del archivo.", n: pl(q.fechas_estimadas.length, "archivo", "archivos"), b: "Ver registros", ids: q.fechas_estimadas });
     return out;
   }
   async function doTask(id, ids, dep) {
     if (id === "fuera") return dep ? editEntity("despliegues", dep) : locFill("fechas");
     if (id === "zona") return go("config");
+    if (id === "reloj") return clockDialog(E.a.calidad.reloj_dudoso);
+    if (id === "reloj0") return clockDialog();
     if (id === "falla") return editEntity("fallas", dep);
     if (id === "despliegues" || id === "fechas" || id === "ubicar") return locFill(id === "ubicar" ? "ubicar" : "fechas");
     if (id === "procesar") return showView("viewProcess", true);
@@ -906,8 +910,14 @@
     const job = XP.job, run = job && job.estado === "procesando";
     const pct = job && job.total ? Math.round((job.hechos / job.total) * 100) : 0;
     const grp = [["animales", "Con animales"], ["personas", "Solo personas"], ["sin_animales", "Sin animales"], ["todos", "Todos los procesados"]];
-    const ct = XP.ct, tl = XP.tl;
+    const ct = XP.ct, tl = XP.tl, tb = XP.tb;
     return `<div class="eco-grid-3">
+      ${card("Tablas para R y Excel", `<p>Un solo Excel con los eventos independientes, el esfuerzo, el IAR (RAI), la matriz de detección para ocupación y la curva de especies.</p>
+        <dl class="eco-dl"><dt>Alcance</dt><dd>${scopeText()}</dd><dt>Evento nuevo</dt><dd>desde ${nf(E.a.episodios.politica.umbral_min)} min ${btn("Cambiar", 'data-policy="episodio"', "link")}</dd></dl>
+        ${tb ? `<p>${tb.esfuerzo ? chip("Tablas listas", "ok", "check") : chip("Sin esfuerzo", "warn", "warn")} <span class="muted">${pl(tb.registros, "registro", "registros")} · ${pl(tb.eventos, "evento", "eventos")}</span></p>
+          ${tb.esfuerzo ? "" : `<p class="eco-note">${ic("warn")}El IAR y la matriz quedaron vacíos: faltan las fechas de instalación y retiro.</p>`}
+          <a class="eb primary block" href="${fileUrl(rel(tb.carpeta) + "/tablas_analisis.xlsx")}">${ic("download")}Descargar tablas</a>`
+          : btn(XP.busy === "tb" ? "Preparando…" : "Preparar tablas", `id="xpTb" ${XP.busy ? "disabled" : ""}`, "primary block", "play")}`)}
       ${card("Camtrap DP", `<p>Paquete estándar internacional para datos de cámaras trampa (despliegues, archivos y observaciones). Lo leen camtrapR, Agouti, Wildlife Insights y GBIF.</p>
         <dl class="eco-dl"><dt>Alcance</dt><dd>${scopeText()}</dd><dt>Formato</dt><dd>Camtrap DP 1.0.2 (.zip)</dd></dl>
         ${ct ? `<p>${ct.camtrap && !ct.camtrap.despliegues ? chip("Sin despliegues completos", "warn", "warn") : ct.verificacion && ct.verificacion.ok ? chip("Paquete verificado", "ok", "check") : chip("Revisar", "warn", "warn")} <span class="muted">${ct.camtrap ? `${ct.camtrap.despliegues} despliegues · ${ct.camtrap.medios} archivos · ${ct.camtrap.observaciones} observaciones` : ""}</span></p>
@@ -932,6 +942,12 @@
   }
   function bindExport() {
     const again = () => { if (E.v === "reportes" && E.sub.reportes === "exportar") reportes(); };
+    if ($("xpTb")) $("xpTb").onclick = async () => {
+      XP.busy = "tb"; again();
+      try { XP.tb = await post("/api/eco/tables", { filtros: filters(), unidad: E.rateUnit }); toast("Tablas de análisis listas."); }
+      catch (e) { toast(e.message, true); }
+      XP.busy = ""; again();
+    };
     if ($("xpCt")) $("xpCt").onclick = async () => {
       XP.busy = "ct"; again();
       try { XP.ct = await post("/api/eco/export", { tipo: "camtrap", grano: "agregado", filtros: filters() }); toast("Paquete Camtrap DP listo."); }
@@ -1377,7 +1393,13 @@
       sm.className = "eco-warn-txt"; sm.textContent = `${v} no es una zona de ${regionName(cc)}: elija una de sus ${zones.length} zonas (aparecen primero en la lista).`;
     } else { sm.className = "muted"; sm.textContent = v && cc ? `Hora local de ${regionName(cc)}.` : ""; }
   }
-  const offsetTxt = (sec) => { const v = Number(sec || 0); if (!v) return "Sin corrección"; const a = Math.abs(v), h = Math.floor(a / 3600), m = Math.round((a % 3600) / 60); return `${v > 0 ? "+" : "−"}${h ? `${h} h ` : ""}${m ? `${m} min` : ""}`.trim(); };
+  const offsetTxt = (sec) => {
+    const v = Number(sec || 0); if (!v) return "Sin corrección";
+    const a = Math.abs(v), d = Math.floor(a / 86400), h = Math.floor((a % 86400) / 3600), m = Math.floor((a % 3600) / 60), s = a % 60;
+    return `${v > 0 ? "+" : "−"}${[d && `${nf(d)} d`, h && `${h} h`, m && `${m} min`, s && `${s} s`].filter(Boolean).join(" ")}`;
+  };
+  // +H:MM, y los segundos solo si los hay: así volver a guardar no los pierde
+  const offsetVal = (sec) => { const v = Number(sec || 0), a = Math.abs(v); return v ? `${v < 0 ? "-" : "+"}${Math.floor(a / 3600)}:${String(Math.floor((a % 3600) / 60)).padStart(2, "0")}${a % 60 ? `:${String(a % 60).padStart(2, "0")}` : ""}` : ""; };
   function sheetHTML() {
     const p = E.proj, pr = p.proyecto, per = E.a ? E.a.periodos : null;
     const hist = (p.historial || []).slice(-15).reverse();
@@ -1393,8 +1415,8 @@
         <h4>Periodo operativo por cámara</h4>
         ${table(["Cámara", "Sitio", "Instalación", "Retiro", "Corrección de hora", "Fallas", ""], per.operativo.flatMap((o) => (o.instalaciones.length ? o.instalaciones : [{}]).map((d, i) => [i ? "" : `<b>${esc(o.camara)}</b>`, esc(d.estacion || "—"), d.instalacion ? esc(fdate(d.instalacion, true)) : chip("Falta", "warn"), d.retiro ? esc(fdate(d.retiro, true)) : chip("Falta", "warn"), esc(offsetTxt(d.desfase_s)), p.fallas.filter((f) => f.despliegue_id === d.despliegue_id).map((f) => btn(`${f.inicio ? fdate(f.inicio) : "sin inicio"} → ${f.fin ? fdate(f.fin) : "sin fin"}`, `data-edit="fallas" data-id="${esc(f.id)}"`, "link")).join("<br>") || "0",
             d.despliegue_id ? `${btn(d.instalacion && d.retiro ? "Editar" : "Completar", `data-edit="despliegues" data-id="${esc(d.despliegue_id)}"`, "link")} ${btn("+ Falla", `data-edit="fallas" data-dep="${esc(d.despliegue_id)}"`, "link")}` : ""])))}
-        <div class="eco-row">${btn("Completar fechas en tabla", 'data-locfill="fechas"', "outline", "cal")}</div>
-        <p class="eco-note">${ic("info")}Una cámara puede estar operativa varios días antes de su primera foto: por eso crAIX no deduce estas fechas de los archivos. Si el reloj de una cámara estaba atrasado, corríjalo una vez en «Editar»: se conserva la hora original y los análisis usan la corregida.</p>`) : ""}
+        <div class="eco-row">${btn("Completar fechas en tabla", 'data-locfill="fechas"', "outline", "cal")}${btn("Corregir la hora", 'data-task="reloj0"', "outline", "clock")}</div>
+        <p class="eco-note">${ic("info")}Una cámara puede estar operativa varios días antes de su primera foto: por eso crAIX no deduce estas fechas de los archivos. Si el reloj de una cámara estaba mal, use «Corregir la hora»: se conserva la hora original y los análisis usan la corregida.</p>`) : ""}
       ${card("Sitios (estaciones)", table(["Sitio", "Localidad", "Coordenadas", "Origen", ""], p.estaciones.map((s) => { const g = p.georreferencias.filter((x) => x.estacion_id === s.id && x.estado === "confirmada").pop(); return [esc(s.nombre), esc([s.localidad, s.municipio, s.departamento].filter(Boolean).join(", ") || "—"), g ? fpair(g.lat, g.lon) : chip("Sin coordenadas", "warn"), g ? esc(SRC[g.fuente] || g.fuente || "") : "", btn("Editar", `data-edit="estaciones" data-id="${esc(s.id)}"`, "link")]; })) +
         `<div class="eco-row">${btn("Completar ubicaciones", 'data-locfill="ubicar"', "outline", "pin")}${btn("Agregar sitio", 'data-edit="estaciones"', "ghost", "plus")}</div>`)}
       ${card("Cámaras", `<div class="eco-row wrap">${p.equipos.map((e) => btn(esc(e.nombre) + (e.marca ? ` · ${esc(e.marca)}` : ""), `data-edit="equipos" data-id="${esc(e.id)}"`, "ghost", "cam")).join("")}</div>
@@ -1440,9 +1462,8 @@
       if (type === "estacion") return `<label>${label}<select name="${k}">${opt(p.estaciones, (s) => s.nombre || s.id, v)}</select></label>`;
       if (type === "campana") return `<label>${label}<select name="${k}">${opt(p.campanas, (c) => c.nombre || c.id, v)}</select></label>`;
       if (type === "offset") {
-        const v0 = Number(v || 0), sg = v0 < 0 ? "-" : "+", a0 = Math.abs(v0);
         return `<fieldset class="wide eco-offset"><legend>${label}</legend>
-          <div class="eco-2"><label>Desfase (horas:minutos)<input name="${k}" value="${v0 ? `${sg}${Math.floor(a0 / 3600)}:${String(Math.round((a0 % 3600) / 60)).padStart(2, "0")}` : ""}" placeholder="+1:30 · vacío = sin corrección"></label>
+          <div class="eco-2"><label>Desfase (horas:minutos)<input name="${k}" value="${offsetVal(v)}" placeholder="+1:30 · vacío = sin corrección"></label>
           <p class="muted small">Se suma a la hora que grabó la cámara. crAIX conserva la hora original y usa la corregida en los análisis.</p></div>
           <details class="eco-det mini"><summary><span>Calcularlo con una foto de referencia</span></summary><div class="eco-det-b eco-2">
             <label>La cámara marcaba<input type="datetime-local" data-off="cam"></label><label>La hora real era<input type="datetime-local" data-off="real"></label></div></details></fieldset>`;
@@ -1464,7 +1485,7 @@
         else if (type === "bool") vals[k] = el.checked;
         else if (type === "list") vals[k] = el.value.split(";").map((s) => s.trim()).filter(Boolean);
         else if (type === "number") vals[k] = el.value === "" ? null : Number(el.value);
-        else if (type === "offset") { const m = el.value.trim().replace("−", "-").match(/^([+-]?)(\d{1,3})(?::(\d{1,2}))?$/); vals[k] = !el.value.trim() ? 0 : m ? (m[1] === "-" ? -1 : 1) * (Number(m[2]) * 3600 + Number(m[3] || 0) * 60) : NaN; }
+        else if (type === "offset") { const m = el.value.trim().replace("−", "-").match(/^([+-]?)(\d{1,6})(?::(\d{1,2}))?(?::(\d{1,2}))?$/); vals[k] = !el.value.trim() ? 0 : m ? (m[1] === "-" ? -1 : 1) * (Number(m[2]) * 3600 + Number(m[3] || 0) * 60 + Number(m[4] || 0)) : NaN; }
         else if (type === "datetime") vals[k] = el.value ? el.value.replace("T", " ") : null;
         else vals[k] = el.value === "" ? (["equipo", "estacion", "campana", "despliegue", "tz"].includes(type) ? null : "") : el.value;
       });
@@ -1482,8 +1503,7 @@
     $("ecoEditForm").querySelectorAll("[data-off]").forEach((x) => x.addEventListener("change", () => {
       const cam = $("ecoEditForm").querySelector('[data-off="cam"]').value, real = $("ecoEditForm").querySelector('[data-off="real"]').value;
       if (!cam || !real) return;
-      const d = Math.round((new Date(real) - new Date(cam)) / 60000), a = Math.abs(d);
-      $("ecoEditForm").elements.offset_reloj_s.value = `${d < 0 ? "-" : "+"}${Math.floor(a / 60)}:${String(a % 60).padStart(2, "0")}`;
+      $("ecoEditForm").elements.offset_reloj_s.value = offsetVal(clockGap(cam, real));
     }));
     bindPickHints($("ecoEditForm"));
     const sug = $("ecoMuniSug");
@@ -1546,6 +1566,48 @@
       try { await post("/api/eco/policy", { nombre: "episodio", seen: pol, valores: { umbral_min: Number(f.umbral_min.value), modo: f.modo.value, integrar_pareadas: f.integrar_pareadas.checked } }); $("ecoEditDlg").close(); toast("Criterio guardado como nueva versión."); E.a = null; load(); }
       catch (e) { toast(e.message, true); }
     };
+    $("ecoEditDlg").showModal();
+  }
+  // hora real − hora de la cámara, en segundos. En UTC: si no, el horario de verano del computador movería una hora.
+  const clockGap = (cam, real) => Math.round((Date.parse(`${real}Z`) - Date.parse(`${cam}Z`)) / 1000);
+  // Corrige el reloj de varias cámaras de una vez, con lo que marcaba y la hora real. Los archivos no cambian.
+  function clockDialog(only = []) {
+    const per = E.a.periodos, seen = Object.fromEntries(per.observado.por_camara.map((c) => [c.camara, c]));
+    const deps = per.operativo.flatMap((o) => o.instalaciones.map((d) => ({ ...d, camara: o.camara, one: o.instalaciones.length === 1 })));
+    if (!deps.length) return toast("Aún no hay cámaras en esta campaña.", true);
+    $("ecoEditTitle").textContent = "Corregir la hora de las cámaras";
+    $("ecoEditForm").innerHTML = `
+      <label>La cámara marcaba<input type="datetime-local" step="1" name="cam" required></label>
+      <label>La hora real era<input type="datetime-local" step="1" name="real" required></label>
+      <p class="muted small wide">Tome la hora de una foto en la que sepa la hora verdadera, por ejemplo la de la instalación.</p>
+      <div class="wide eco-clock">${table([`<input type="checkbox" id="ecoClockAll" aria-label="Todas las cámaras">`, "Cámara", "Primera captura", "Quedaría", "Corrección actual"], deps.map((d) => [
+        `<input type="checkbox" name="dep" value="${esc(d.despliegue_id)}" aria-label="${esc(d.camara)}" ${only.includes(d.camara) ? "checked" : ""}>`,
+        `<b>${esc(d.camara)}</b>${d.one ? "" : `<br><small>${esc(d.estacion || fdate(d.instalacion))}</small>`}`,
+        d.one && seen[d.camara] ? esc(fdate(seen[d.camara].inicio, true)) : "—", `<span data-new="${esc(d.despliegue_id)}">—</span>`, esc(offsetTxt(d.desfase_s))]))}</div>
+      <p class="eco-note wide">${ic("info")}La hora original se conserva. Reemplaza la corrección que tuviera la cámara; para quitarla, escriba la misma hora en las dos casillas.</p>
+      <div class="eco-row end wide">${btn("Cancelar", "data-close")}<button type="submit" class="eb primary" id="ecoClockGo" disabled>Corregir la hora</button></div>`;
+    const f = $("ecoEditForm"), boxes = () => [...f.querySelectorAll('[name="dep"]')];
+    const draw = () => {
+      const cam = f.elements.cam.value, real = f.elements.real.value, gap = cam && real ? clockGap(cam, real) : null, on = boxes().filter((b) => b.checked);
+      deps.forEach((d) => {
+        const c = seen[d.camara], el = f.querySelector(`[data-new="${d.despliegue_id}"]`), yes = on.some((b) => b.value === d.despliegue_id);
+        el.textContent = yes && gap !== null && d.one && c
+          ? fdate(new Date(Date.parse(`${c.inicio.slice(0, 19)}Z`) + (gap - d.desfase_s) * 1000).toISOString(), true) : "—";
+      });
+      $("ecoClockAll").checked = on.length === deps.length;
+      $("ecoClockGo").disabled = gap === null || !on.length;
+      $("ecoClockGo").textContent = on.length ? `Corregir la hora de ${pl(on.length, "cámara", "cámaras")}` : "Corregir la hora";
+    };
+    f.oninput = draw;
+    $("ecoClockAll").onchange = (e) => { boxes().forEach((b) => { b.checked = e.target.checked; }); draw(); };
+    f.onsubmit = async (ev) => {
+      ev.preventDefault();
+      try {
+        const r = await post("/api/eco/clock", { ids: boxes().filter((b) => b.checked).map((b) => b.value), valores: { camara: f.elements.cam.value.replace("T", " "), real: f.elements.real.value.replace("T", " ") } });
+        $("ecoEditDlg").close(); toast(`Hora corregida: ${offsetTxt(r.desfase_s)}. La versión anterior quedó respaldada.`); E.a = null; E.proj = null; E.mapData = null; await load();
+      } catch (e) { toast(e.message, true); }
+    };
+    draw();
     $("ecoEditDlg").showModal();
   }
   function occasionDialog() {
@@ -2223,7 +2285,7 @@
     if (d.openrep) return window.open(fileUrl(`reportes/${d.openrep}/reporte.html`, true), "_blank");
     if (d.mapcfg) return mapConfigDialog();
     if (d.base) { if (E.map) { setBase(d.base); document.querySelectorAll(".eco-basesw button").forEach((x) => x.classList.toggle("on", x.dataset.base === d.base)); } if ($("ecoRecDlg").open) mapConfigDialog(); return; }
-    if (d.log) return openTable(d.log);
+    if (d.log) return window.traceView.abrir({ fase: d.log === "revision" ? "deteccion" : "especies" });
     if (d.copy) { try { await navigator.clipboard.writeText(d.copy); toast("Copiado."); } catch (err) { /* sin portapapeles */ } return; }
     if (d.tpldl) return downloadTemplate();
     if (d.ownlayer) return saveOwnLayer(d.ownlayer === "quitar");

@@ -6,7 +6,7 @@ const MODE = {
   local: ["IA de este equipo", "Gratis · chat aquí", "pc"] };
 const CLAUDE = { claude_app: ["Mi plan", "En la app de Claude"], api: ["API", "Chat aquí · pago por uso"], suscripcion: ["Claude Code", "Chat aquí · mi plan"] };
 let claudeOpen = false;
-let sub = null, subError = "", craixIn = true, term = null, fit = null, sock = null, termAlive = false, termSession = "", pcTimer = 0;
+let sub = null, subError = "", craixIn = true, term = null, sock = null, termAlive = false, termSession = "", pcTimer = 0;
 
 /* ---------------------------------------------------------------- pestañas del panel */
 function showTab(t) { if (t) { $("tab-" + t).open = true; $("tab-" + t).scrollIntoView({ block: "nearest" }); } }
@@ -37,7 +37,7 @@ function setMode(k) {
   mode = k; claudeOpen = false; if ($("next")) $("next").remove(); nextStep(); document.body.classList.toggle("sub", k === "suscripcion");
   document.body.classList.toggle("app", k === "claude_app"); drawModes();
   $("box-chatgpt").hidden = k !== "chatgpt"; $("box-claude_app").hidden = k !== "claude_app"; $("box-suscripcion").hidden = k !== "suscripcion"; $("box-api").hidden = k !== "api"; $("box-model").hidden = !PROV[k];
-  $("down").hidden = true; if (k !== "suscripcion") showTerm(false);
+  $("down").hidden = true; if (k !== "suscripcion") dropAsk();
   drawCost(); if (k === "suscripcion") { connect(); if (!sub) loadSub(false); } else showProvider();
   if (k === "chatgpt") loadGpt(); if (k === "claude_app") appCheck();
   drawChips(); badge(); drawConn();
@@ -62,8 +62,8 @@ function drawShrink() {
 function shrunk() { clearTimeout(shrinking); shrinking = 0; drawShrink(); if ($("msg").textContent.startsWith("Claude está resumiendo")) say(""); }
 $("shrink").onclick = async () => {
   if (!$("busy").hidden) return say("Claude está trabajando. Resuma cuando termine.");
-  if (menuOpen) { showTerm("peek"); return say("Primero responda lo que Claude pregunta."); }
-  shrinking = setTimeout(() => { shrunk(); say("Claude no avisó que terminó de resumir. Revise la terminal."); }, 180000); drawShrink(); say("");
+  if (menuOpen) return say("Primero responda la pregunta de arriba.");
+  shrinking = setTimeout(() => { shrunk(); say("Claude no avisó que terminó de resumir. Puede seguir conversando."); }, 180000); drawShrink(); say("");
   try { await api("terminal/mensaje", { texto: "/compact " + KEEP_THIS, sesion: convId }); } catch (e) { shrunk(); say(e.message); }
 };
 async function drawSpend() {
@@ -77,7 +77,7 @@ async function drawSpend() {
     if (!rows.length) return; const sum = rows.reduce((a, r) => ({ entrada: a.entrada + r.entrada, salida: a.salida + r.salida, consultas: a.consultas + r.consultas, usd: a.usd + r.usd }), { entrada: 0, salida: 0, consultas: 0, usd: 0 });
     line(n, sum, "sum"); rows.forEach(r => line(anyModel(r), r, "sub"));
   });
-  const cached = spent && spent.entrada && spent.cache ? ` En esta conversación, ${Math.round(100 * spent.cache / spent.entrada)} % de lo leído era repetido.` : "", note = el("small", (d.desde ? "" : "Aún no hay consumo anotado. ") + "En tokens. «Leídos» incluye la conversación, que se vuelve a enviar en cada consulta." + cached + " Se cuenta desde esta versión, con el chat y la revisión del agente. De Claude Code se cuenta todo lo hecho dentro de crAIX, también lo anterior; lo que use por fuera y la app de Claude no salen aquí."); box.replaceChildren(top, t, note);
+  const cached = spent && spent.entrada && spent.cache ? ` En esta conversación, ${Math.round(100 * spent.cache / spent.entrada)} % de lo leído era repetido.` : "", note = el("small", (d.desde ? "" : "Aún no hay consumo anotado. ") + "En tokens. «Leídos» incluye la conversación, que se vuelve a enviar en cada consulta." + cached + " Se cuenta desde esta versión, con el chat y la revisión de INGA. De Claude Code se cuenta todo lo hecho dentro de crAIX, también lo anterior; lo que use por fuera y la app de Claude no salen aquí."); box.replaceChildren(top, t, note);
   const left = { chatgpt: "https://chatgpt.com/settings/usage", suscripcion: sub && !sub.por_uso && "https://claude.ai/settings/usage" }[mode];
   if (left) { const a = el("a", "Ver cuánto queda de su plan"); a.href = left; a.target = "_blank"; a.rel = "noopener"; box.append(a); }
 }
@@ -151,11 +151,13 @@ $("gptOut").onclick = async () => {
 };
 
 /* ---------------------------------------------------------------- app de Claude: la conversación ocurre en la app oficial */
-let appWait = false, appTimer = 0;
+let appWait = false, appTimer = 0, appIn = false, appTry = false;       // appIn: crAIX ya está en la lista de Claude y falta reabrirlo
 const appOn = () => !!(state && state.claude_app && (state.claude_app_lista || store.get("craix.app.lista") === "si"));   // con Claude cerrado vale lo ya comprobado
 async function appCheck() {
   clearTimeout(appTimer); if (mode !== "claude_app") return;
-  try { const r = await ask("claude"); state.claude_app = r.instalada; state.claude_app_lista = r.conectada; if (r.conectada) { store.set("craix.app.lista", "si"); appWait = false; } } catch (e) { /* se reintenta */ }
+  try { const r = await ask("claude"); state.claude_app = r.instalada; state.claude_app_lista = r.conectada; appIn = r.agregada;
+    if (r.instalada && !r.conectada && !appIn && !appOn() && !appTry) { appTry = true; try { await api("conexiones", { nombre: "claude" }); appIn = true; drawConn(); } catch (e) { /* queda el archivo para arrastrar */ } }
+    if (r.conectada) { store.set("craix.app.lista", "si"); appWait = false; } } catch (e) { /* se reintenta */ }
   $("appAdd").hidden = appOn(); badge();
   if (!appOn()) appTimer = setTimeout(appCheck, 3000);
 }
@@ -172,8 +174,10 @@ async function loadSub(again) {
     : "No hay una sesión. Se inicia en la página oficial de Claude.";
   $("subIn").hidden = !s.instalado || s.sesion; $("subOut").hidden = $("subSwitch").hidden = !s.sesion;
   badge();
-  if (s.sesion) ask("mcp").then(r => { craixIn = r.craix; drawConn(); }).catch(() => {});
+  if (s.sesion) ask("mcp").then(async r => { craixIn = r.craix; if (!craixIn && store.get("craix.mcp.quitado") !== "si") await link(); drawConn(); }).catch(() => {});
 }
+/* Con la cuenta abierta, crAIX se conecta solo. El botón queda por si falla. */
+async function link() { try { await api("conexiones", { nombre: "claude_code" }); craixIn = true; store.set("craix.mcp.quitado", ""); } catch (e) { say(e.message); } }
 const btn = (t, fn, cls = "ok") => { const b = el("button", t, cls); b.type = "button"; b.onclick = fn; return b; };
 /* Una sola cosa por hacer a la vez: comprobar, instalar, iniciar sesión, enlazar crAIX o listo. */
 function drawConn() {
@@ -192,6 +196,7 @@ function drawConn() {
     else { ready = true; if (store.get("craix.gpt.visto") !== "si") step("Está usando su plan de ChatGPT", "", btn("Entendido", () => { store.set("craix.gpt.visto", "si"); drawConn(); })); else if (gptError) step("ChatGPT", gptError, btn("Comprobar de nuevo", () => loadGpt())); }
   } else if (mode === "claude_app") {
     if (state && !state.claude_app) step("Instale la app de Claude", "", btn("Descargar", () => window.open("https://claude.com/download", "_blank", "noopener")), btn("Ya la instalé", () => loadState().then(showProvider), ""), other);
+    else if (!appOn() && appIn && !appWait) step("Cierre Claude y ábralo de nuevo", "crAIX ya se agregó solo. En la barra de Windows, junto al reloj, haga clic derecho en Claude, elija salir y ábralo otra vez.", btn("Abrir Claude", () => api("claude/abrir").catch(e => say(e.message))), btn("No aparece en Claude", appAdd, "link"), btn("Ver la guía", guide, "link"));
     else if (!appOn()) step("Conecte Claude con crAIX", appWait ? "Arrastre el archivo crAIX a la ventana de Claude y pulse «Instalar»." : "", btn(appWait ? "Mostrar el archivo" : "Conectar", appAdd), other);
     else step("Claude está conectado", "Pídale lo que necesite en su app. El trabajo se ve aquí.", btn("Abrir Claude", () => api("claude/abrir").catch(e => say(e.message))), btn("Conversar aquí", () => setup(true), ""));
   } else if (mode === "suscripcion") {
@@ -202,8 +207,8 @@ function drawConn() {
     else if (!sub.sesion) step("Conecte su cuenta de Claude", "Se abre la página oficial en el navegador. Entre con su cuenta y vuelva aquí.", btn("Iniciar sesión", () => runTerm("entrar")), other);
     else {
       ready = true;
-      if (!craixIn) step("Un último paso", "Permita que Claude use las herramientas de crAIX.", btn("Conectar", async e => { e.target.disabled = true; try { await api("mcp/agregar", { nombre: "crAIX" }); craixIn = true; } catch (x) { say(x.message); } drawConn(); }));
-      else if (termAlive) c.append(btn("Volver a la conversación", () => { if (!termSession) return showTerm(true); showTerm(false); listen(termSession); }));
+      if (!craixIn) step("Un último paso", "Permita que Claude use las herramientas de crAIX.", btn("Conectar", async e => { e.target.disabled = true; await link(); drawConn(); }));
+      else if (termAlive) c.append(btn("Volver a la conversación", () => { if (termSession) listen(termSession); }));
       else recent(c);
     }
   } else if (mode === "api" && p && !p.clave) {
@@ -223,80 +228,122 @@ $("subIn").onclick = () => runTerm("entrar"); $("subSwitch").onclick = () => run
 $("subOut").onclick = () => { if (confirm("¿Cerrar la sesión de Claude Code en este equipo? También se cierra para las demás ventanas de Claude Code.")) runTerm("salir"); };
 $("subModel").value = store.get("craix.claude.modelo"); $("subModel").onchange = () => store.set("craix.claude.modelo", $("subModel").value);
 
-/* ---------------------------------------------------------------- terminal: Claude Code sin modificar, en una consola real */
-/* La conversación se ve como chat (los eventos los arma transcript.py) y la consola sigue detrás. view: true, a la vista completa;
-   "peek", un recuadro sobre el pie cuando Claude espera que se elija algo; false, detrás. */
-let view = false, menuOpen = false, menuSkip = false, scanTimer = 0, echo = 0;
-function showTerm(v) {
-  view = v; const t = $("term"); t.hidden = !v && (!termAlive || mode !== "suscripcion"); t.classList.toggle("bg", !v); t.classList.toggle("peek", v === "peek"); document.body.classList.toggle("talking", v === true);
-  $("termBack").textContent = v === "peek" ? "Ocultar" : "‹ Volver al chat"; if (v === "peek") $("termState").textContent = "Claude espera su respuesta";
-  if (!t.hidden) startTerm();
-  if (v) requestAnimationFrame(() => { size(); if (v === true) term.focus(); }); else drawConn();
-  if (v === true) termState(termKind); drawSee();
+/* ---------------------------------------------------------------- Claude Code, sin mostrar su consola */
+/* Claude Code corre sin modificar en una consola real que nadie ve: la conversación la arma transcript.py. Lo que pregunte allí (un permiso, una lista)
+   se lee de su pantalla y se muestra como una pregunta con botones. crAIX no elige: pulsa la opción que la persona pulsó, y solo si sigue siendo la misma. */
+const COLS = 140, ROWS = 50;          // ancha y fija: las opciones caben en un renglón
+let menuOpen = false, scanTimer = 0, echo = 0, termKind = "claude", later = "", asked = "", folderAsk = "";
+const talking = () => ["claude", "continuar"].includes(termKind);
+const press = d => { if (sock && sock.readyState === 1) sock.send(JSON.stringify({ t: "e", d })); };
+const wait = ms => new Promise(r => setTimeout(r, ms));
+function screenRows() {
+  const b = term.buffer.active, rows = [];
+  for (let i = 0; i < term.rows; i++) { const l = b.getLine(b.baseY + i); rows.push(l ? l.translateToString(true).replace(/[│┃|]\s*$/, "").replace(/^\s*[│┃|]/, " ").trimEnd() : ""); }
+  return rows;
 }
-function drawSee() { $("seeTerm").hidden = mode !== "suscripcion" || !termAlive; if (!termAlive && shrinking) shrunk(); else drawShrink(); }
-/* Un permiso o una lista de Claude Code se responde en su propia consola: crAIX no interpreta las opciones ni elige. */
-const MENU = /\b(enter to (confirm|select|submit|continue)|esc to (cancel|exit|reject|go back))\b/i;
+const MENU = /\b(enter to (confirm|select|submit|continue)|esc to (cancel|exit|reject|go back)|press enter)\b/i, CURSOR = /^(\s*[❯›]\s+)\S/, RULE = /^[\s─━╌╭╮╰╯═▔▁-]*$/;
+/* { lines, options: [{ text, on }] } de la lista en pantalla, o null. Las opciones son los renglones alineados con el que lleva «❯»; lo más adentro los continúa. */
+function readMenu(rows) {
+  const used = rows.map((r, i) => r.trim() ? i : -1).filter(i => i >= 0), foot = used.slice(-10).filter(i => MENU.test(rows[i])).pop();
+  if (foot === undefined) return null;
+  let at = -1; for (let i = foot - 1; i >= 0 && at < 0; i--) if (CURSOR.test(rows[i])) at = i;
+  if (at < 0) return { lines: text_(rows, 0, foot), options: [] };
+  const col = CURSOR.exec(rows[at])[1].length, depth = r => r.trim() ? r.search(/\S/) : -1, clean = r => r.trim().replace(/^[❯›]\s*/, "").replace(/^\d{1,2}\.\s+/, "").replace(/^[✔✓]\s*/, "");
+  let a = at, b = at; while (a > 0 && depth(rows[a - 1]) >= col) a--; while (b + 1 < foot && depth(rows[b + 1]) >= col) b++;
+  while (a < at && depth(rows[a]) > col) a++;
+  const options = [];
+  for (let i = a; i <= b; i++) if (i === at || depth(rows[i]) === col) options.push({ text: clean(rows[i]), on: i === at }); else options[options.length - 1].text += " " + rows[i].trim();
+  return { lines: text_(rows, 0, a), options };
+}
+/* Lo escrito justo encima de la lista, hasta la raya que abre el recuadro. */
+function text_(rows, from, to) { const out = []; for (let i = to - 1; i >= from && out.length < 14; i--) { if (!rows[i].trim()) continue; if (RULE.test(rows[i])) { if (out.length > 1) break; continue; } out.unshift(rows[i].trim()); } return out; }
 function scan() {
-  if (!term || mode !== "suscripcion") return;
-  const b = term.buffer.active, rows = []; for (let i = 0; i < term.rows; i++) { const l = b.getLine(b.baseY + i), s = l && l.translateToString(true).trim(); if (s) rows.push(s); }
-  const text = rows.join(" ").replace(/\s+/g, " "); menuOpen = termAlive && MENU.test(rows.slice(-8).join(" ").replace(/\s+/g, " "));
-  $("trust").hidden = !menuOpen || !/trust/i.test(text);
-  if (!menuOpen) { menuSkip = false; if (view === "peek") { showTerm(false); say(""); } }
-  else if (!view && !menuSkip && ["claude", "continuar"].includes(termKind)) { clearTimeout(echo); echo = 0; showTerm("peek"); }
+  if (!term || mode !== "suscripcion" || !termAlive) return;
+  const rows = screenRows(), text = rows.join("\n");
+  if (!talking()) return signIn(text);
+  const m = readMenu(rows); menuOpen = !!m;
+  if (!m) { if (asked) { dropAsk(); if (sent) waitEcho(45000); } if (later && rows.some(r => /^\s*[❯>]/.test(r))) { const t = later; later = ""; api("terminal/mensaje", { texto: t, sesion: termSession }).catch(e => { busy(false); say(e.message); }); } return; }
+  clearTimeout(echo); echo = 0;
+  const sign = JSON.stringify([m.lines, m.options.map(o => o.text)]); if (sign === asked) return;
+  asked = sign; drawAsk(m);
 }
-/* Lo enviado debe aparecer en la conversación; si no, se muestra la consola para que se vea qué pasó. */
-function waitEcho(ms) { clearTimeout(echo); echo = setTimeout(() => { echo = 0; busy(false); if (!termAlive || view) return; showTerm(true); say("Claude no recibió el mensaje. Revise la terminal."); }, ms); }
-function echoed() { clearTimeout(echo); echo = 0; }
-const TERM = { claude: "Conversación con Claude", continuar: "Conversación con Claude", entrar: "Iniciar sesión", salir: "Cerrar sesión" };
-let termKind = "claude";
-function termState(kind) { termKind = kind; $("termState").textContent = TERM[kind] || TERM.claude; $("quick").hidden = !["claude", "continuar"].includes(kind); }
-$("trustOk").onclick = () => { store.set("craix.claude.confianza", "si"); store.set("craix.claude.hubo", "si"); $("trust").hidden = true; size(); term.focus(); };
-$("keys").append(...[["↑", "\x1b[A", "Subir"], ["↓", "\x1b[B", "Bajar"], ["Intro", "\r", "Elegir"], ["Esc", "\x1b", "Cancelar"]].map(([t, d, name]) => { const b = el("button", t); b.type = "button"; b.title = name; b.setAttribute("aria-label", name); b.onclick = () => { if (sock && sock.readyState === 1) sock.send(JSON.stringify({ t: "e", d })); }; return b; }));
-$("seeTerm").onclick = () => showTerm(true);
-let held = "";                       // lo que llegó antes de mostrar la terminal
-function startTerm() {
-  if (!term) {
-    term = new Terminal({ fontFamily: "Consolas, monospace", fontSize: 13, cursorBlink: true, scrollback: 5000, theme: { background: "#0b1417", foreground: "#dfe9ec" } });
-    fit = new FitAddon.FitAddon(); term.loadAddon(fit); term.open($("xterm"));
-    let typed = false;               // Intro con algo escrito: una consulta. En los menús de Claude, no.
-    term.onData(d => {
-      if (d === "\r") { if (typed && !$("quick").hidden) sing(); typed = false; }
-      else if (d === "\x03") typed = false;
-      else if (d >= " " && d !== "\x7f" || d.startsWith("\x1b[200~")) typed = true;
-    });
-    term.onData(d => { if (sock && sock.readyState === 1) sock.send(JSON.stringify({ t: "e", d })); });
-    // Ctrl+C copia si hay texto seleccionado; Ctrl+V pega (los archivos pegados se adjuntan por ruta).
-    term.attachCustomKeyEventHandler(e => {
-      if (e.type !== "keydown" || !e.ctrlKey || e.altKey) return true;
-      if (e.key === "c" && term.hasSelection()) { navigator.clipboard.writeText(term.getSelection()); term.clearSelection(); return false; }
-      return e.key !== "v";
-    });
-    term.onWriteParsed(() => { if (!scanTimer) scanTimer = setTimeout(() => { scanTimer = 0; scan(); }, 300); });
-    new ResizeObserver(() => size()).observe($("xterm"));
-    if (held) term.write(held); held = "";
+function dropAsk() { asked = ""; if (!folderAsk) { $("asks").hidden = true; $("asks").replaceChildren(); } parentAsk(false); }
+function parentAsk(on) { if (parent !== window) parent.postMessage({ craix: "pregunta", si: on }, location.origin); }
+function askCard(title, text, ...btns) {
+  const acts = el("div", null, "acts"), t = el("div"); acts.append(...btns); t.append(el("b", title), ...[text].flat().filter(Boolean).map(x => typeof x === "string" ? el("div", x, "muted") : x));
+  $("asks").replaceChildren(orb(), t, acts); $("asks").hidden = false; parentAsk(true);
+}
+const YES = /^yes\b/i, ALWAYS = /(don.?t ask|always|all edits|during this session|allow all)/i, NO = /^no\b/i;
+/* El permiso se explica con el paso que está esperando: qué quiere hacer y, si es un comando o una dirección, cuál. */
+function drawAsk(m) {
+  const text = m.lines.join(" "), trust = /trust/i.test(text + m.options.map(o => o.text).join(" ")), yes = m.options.filter(o => YES.test(o.text)), no = m.options.find(o => NO.test(o.text));
+  const pick = (label, o, cls) => btn(label, () => answer(o), cls);
+  if (trust && yes.length) return askCard("Permiso para empezar", "Claude usará una carpeta propia de crAIX, que está vacía. Solo se pregunta una vez.", pick("Aprobar", yes[0], "ok"), ...(no ? [pick("No", no, "")] : []));
+  if (/text style|\/theme/i.test(text)) return askCard("Claude se usa por primera vez en este equipo", "Falta un paso corto para prepararlo.", btn("Continuar", () => { press("\r"); dropAsk(); }));
+  if (yes.length) {
+    const li = Object.values(tools).filter(x => x.className === "run").pop(), a = (li && li.args) || {}, what = li ? (TOOL[li.tool] || (li.tool.startsWith("propose_") ? "Registrar una propuesta" : li.tool.replaceAll("_", " "))) : "";
+    const exact = a.command || a.url || a.file_path || a.query || "", always = yes.find(o => ALWAYS.test(o.text)), once = yes.find(o => o !== always) || yes[0];
+    const more = el("details"); more.append(el("summary", "Ver detalle"), el("pre", m.lines.join("\n")));
+    return askCard("INGA necesita su permiso", [what ? `Para: ${what.toLowerCase()}.` : "", a.description || "", exact ? el("code", String(exact).slice(0, 400)) : "", more], pick("Aprobar", once, "ok"), ...(always && always !== once ? [pick("Aprobar siempre", always, "")] : []), ...(no ? [pick("No", no, "")] : []));
   }
-  connect(); size();
+  const lines = el("pre", m.lines.join("\n"));
+  if (m.options.length) return askCard("Claude necesita que elija", lines, ...m.options.slice(0, 8).map((o, i) => pick(o.text, o, i ? "" : "ok")), btn("Cancelar", () => { press("\x1b"); dropAsk(); }, "link"));
+  askCard("Claude necesita su confirmación", lines, btn("Continuar", () => { press("\r"); dropAsk(); }), btn("Cancelar", () => { press("\x1b"); dropAsk(); }, ""));
 }
-function size() {
-  if (!fit || $("term").hidden || !$("xterm").clientHeight) return;
-  fit.fit(); if (sock && sock.readyState === 1) sock.send(JSON.stringify({ t: "r", c: term.cols, f: term.rows }));
+/* Mueve la selección hasta lo que la persona pulsó y confirma solo si la pantalla lo muestra elegido. */
+async function answer(o) {
+  $("asks").querySelectorAll("button").forEach(b => { b.disabled = true; });
+  const now = () => { const m = readMenu(screenRows()); return m && { at: m.options.findIndex(x => x.on), to: m.options.findIndex(x => x.text === o.text) }; };
+  for (let k = 0; k < 12; k++) {
+    const m = now(); if (!m || m.to < 0) break;
+    if (m.at === m.to) { press("\r"); for (let i = 0; i < 15 && asked; i++) { await wait(200); scan(); } if (!asked) return; break; }
+    press(m.at < 0 || m.at < m.to ? "\x1b[B" : "\x1b[A"); await wait(220);
+  }
+  asked = ""; say("No se alcanzó a responder. Pulse otra vez."); scan();
+  if (!asked) { say(""); dropAsk(); }
 }
+/* INGA quiso abrir una carpeta nueva: el permiso lo guarda crAIX. */
+function folderDone() { if (folderAsk) { folderAsk = ""; dropAsk(); } }
+function askFolder(path) {
+  if (!path || folderAsk === path || mode !== "suscripcion" || !termAlive || termSession !== convId) return; folderAsk = path;
+  const close = folderDone;
+  askCard("¿INGA puede trabajar en esta carpeta?", el("code", path), btn("Aprobar", async () => {
+    try { const r = await fetch("/api/agent/persona/autorizar", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ carpeta: path, persona: $("who").value }) }); if (!r.ok) throw new Error((await r.json()).detail); close(); await talk("Ya autoricé esa carpeta. Siga."); } catch (e) { close(); say(e.message); }
+  }), btn("No", close, ""));
+}
+/* Inicio de sesión: ocurre en el navegador; aquí solo se acompaña. */
+function signIn(text) {
+  if (termKind !== "entrar") return;
+  const url = (/https:\/\/\S+/.exec(text.replace(/(\S{100,})\n\s*(?=\S)/g, "$1")) || [""])[0], code = /paste.{0,20}code/i.test(text), sign = "entrar" + !!url + code; if (sign === asked) return; asked = sign;
+  const k = el("input"); k.placeholder = "Código de la página"; k.setAttribute("aria-label", k.placeholder); k.autocomplete = "off";
+  const stop = btn("Cancelar", () => api("terminal/cerrar").then(() => { termAlive = false; dropAsk(); }).catch(e => say(e.message)), "");
+  askCard("Inicie sesión en su navegador", ["Se abrió la página oficial de Claude. Al terminar, esto sigue solo.", code ? el("div", "Si la página le da un código, péguelo aquí:", "muted") : "", code ? k : ""],
+    ...(code ? [btn("Enviar código", () => { const v = k.value.replace(/[\x00-\x1f\x7f]/g, "").trim(); if (v) { press(v); setTimeout(() => press("\r"), 200); } })] : []), ...(/^https:\/\/([\w-]+\.)*(claude\.(ai|com)|anthropic\.com)\//.test(url) ? [btn("Abrir la página otra vez", () => window.open(url, "_blank", "noopener"), code ? "" : "ok")] : []), stop);
+}
+/* Lo enviado debe aparecer en la conversación; si no, el texto vuelve al cuadro. */
+let sent = "";
+function back(msg) { busy(false); if (sent && !$("text").value.trim()) { $("text").value = sent; grow(); } say(msg); }
+function waitEcho(ms) { clearTimeout(echo); echo = setTimeout(() => { echo = 0; if (termAlive) back("INGA no recibió el mensaje. Envíelo otra vez."); }, ms); }
+function echoed() { clearTimeout(echo); echo = 0; sent = ""; }
 function connect() {
+  if (!term) {                       // sin dibujarse: solo interpreta lo que llega
+    term = new Terminal({ cols: COLS, rows: ROWS, scrollback: 500, allowProposedApi: true });
+    term.onData(press);              // respuestas de la consola a las consultas del programa
+    term.onWriteParsed(() => { if (!scanTimer) scanTimer = setTimeout(() => { scanTimer = 0; scan(); }, 300); });
+  }
   if (sock && sock.readyState < 2) return;
   sock = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + withPase("/api/agent/terminal"));
+  const size = () => { if (sock.readyState === 1) sock.send(JSON.stringify({ t: "r", c: COLS, f: ROWS })); };
   sock.onmessage = m => {
     const e = JSON.parse(m.data);
-    const put = d => { if (term) term.write(d); else held += d; }, clear = () => { if (term) term.reset(); held = ""; };
-    if (e.t === "s") put(e.d);
-    else if (e.t === "nueva") { clear(); termAlive = true; menuOpen = menuSkip = false; size(); drawSee(); }
-    else if (e.t === "estado") { clear(); termAlive = e.abierta; termSession = e.sesion || ""; if (e.abierta) { termState(e.modo); showTerm(["claude", "continuar"].includes(e.modo) ? view : true); size(); put(e.d); if (termSession && !source && mode === "suscripcion") listen(termSession); } else if (view) showTerm(false); drawConn(); drawSee(); }
+    if (e.t === "s") term.write(e.d);
+    else if (e.t === "nueva") { term.reset(); termAlive = true; menuOpen = false; dropAsk(); drawShrink(); }
+    else if (e.t === "estado") { term.reset(); termAlive = e.abierta; termSession = e.sesion || ""; if (e.abierta) { termKind = e.modo; size(); term.write(e.d); if (termSession && !source && mode === "suscripcion") listen(termSession); } drawConn(); drawShrink(); }
     else if (e.t === "fin") {
-      termAlive = false; put("\r\n\x1b[90mTerminó.\x1b[0m\r\n");
-      if (e.modo === "entrar" || e.modo === "salir") { showTerm(false); setup(false); loadSub(true); }
-      else if (echo) { echoed(); busy(false); showTerm(true); say("Claude se cerró antes de responder. Aquí se ve el motivo."); }
-      else if (view === "peek") showTerm(false); else drawConn();
-      drawSee();
+      termAlive = menuOpen = false; later = ""; folderAsk = ""; dropAsk(); if (shrinking) shrunk(); drawShrink();
+      if (e.modo === "entrar" || e.modo === "salir") { setup(false); loadSub(true); }
+      else if (echo) { clearTimeout(echo); echo = 0; const why = screenRows().filter(r => r.trim() && !RULE.test(r)).slice(-2).join(" ").trim().slice(0, 220); back("Claude se cerró antes de responder." + (why ? ` Dijo: «${why}»` : "")); }
+      drawConn();
     }
   };
   sock.onclose = () => { if (mode === "suscripcion") setTimeout(connect, 2000); };
@@ -313,22 +360,21 @@ async function recent(c) {
 function ago(t) { const d = new Date(t), m = (Date.now() - d) / 60000; return m < 2 ? "ahora" : m < 60 ? `hace ${Math.round(m)} min` : m < 1440 && d.getDate() === new Date().getDate() ? "hoy " + d.toTimeString().slice(0, 5) : d.toLocaleDateString("es-CO", { day: "numeric", month: "short" }); }
 function resume(x) {
   if (x.carpeta) { $("folder").value = x.carpeta; header(x.carpeta); refreshPending(); }
-  setup(false); showTerm(false); say(""); if (innerWidth < 821) history_(false);
+  setup(false); say(""); if (innerWidth < 821) history_(false);
   listen(x.id); if (window.histLoad) histLoad();            // se lee sin abrir Claude; al escribir, Claude la retoma
 }
 async function runTerm(kind, text = "", session = "") {
   if (termAlive && (!session || session !== termSession) && !confirm("Hay otra conversación abierta. ¿Cerrarla para seguir? Queda guardada en el historial.")) return false;
-  const talk_ = kind === "claude" || kind === "continuar"; setup(false); say(""); termState(kind); $("term").hidden = false; startTerm(); showTerm(!talk_ || (kind === "continuar" && !session)); if ($("term").hidden) { $("term").hidden = false; size(); }
+  setup(false); say(""); termKind = kind; connect();
   try {
-    const r = await api("terminal", { modo: kind, texto: text, sesion: session, carpeta: $("folder").value, modelo: $("subModel").value, sin_mcp: JSON.parse(store.get("craix.mcp.sin") || "[]"), columnas: term.cols, filas: term.rows });
-    termSession = r.sesion || ""; termAlive = true; drawSee();
-    if (talk_ && r.sesion) { if (r.sesion !== convId || !source) listen(r.sesion); if (r.enviado) { busy(true); waitEcho(45000); } else if (text) showTerm(true); }
-    if (text && r.enviado) sing();
-    if (text && !r.enviado) { await navigator.clipboard.writeText(text).catch(() => {}); say("Cuando Claude esté listo, pegue la instrucción con Ctrl+V y pulse Intro."); }
-    if (kind === "claude" && store.get("craix.claude.confianza")) store.set("craix.claude.hubo", "si");
-    if (window.histLoad) histLoad(); if (view === true) term.focus(); return true;
+    const r = await api("terminal", { modo: kind, texto: text, sesion: session, carpeta: $("folder").value, modelo: $("subModel").value, sin_mcp: JSON.parse(store.get("craix.mcp.sin") || "[]"), columnas: COLS, filas: ROWS });
+    termSession = r.sesion || ""; termAlive = true; drawShrink();
+    if (talking() && r.sesion && (r.sesion !== convId || !source)) listen(r.sesion);
+    if (text) { sent = text; if (!r.enviado) later = text; busy(true); waitEcho(45000); sing(); }      // un lanzador .cmd no recibe el texto al abrir: se escribe cuando esté listo
+    if (kind === "claude") store.set("craix.claude.hubo", "si");
+    drawConn(); if (window.histLoad) histLoad(); return true;
   } catch (e) {
-    showTerm(false); say(e.message.replace("CARPETA_NO_AUTORIZADA: ", "")); $("allow").hidden = !e.message.includes("CARPETA_NO_AUTORIZADA");
+    busy(false); say(e.message.replace("CARPETA_NO_AUTORIZADA: ", "")); $("allow").hidden = !e.message.includes("CARPETA_NO_AUTORIZADA");
     if (!$("allow").hidden) setup(true, "dir"); return false;
   }
 }
@@ -341,31 +387,33 @@ async function talk(text) {
   const done = () => { chips = []; drawChips(); return true; };
   const mine = started && convId.length === 36 ? convId : "";
   if (termAlive && mine && mine === termSession) {
-    if (menuOpen) { menuSkip = false; showTerm("peek"); say("Primero responda lo que Claude pregunta."); return false; }
-    const order = full.startsWith("/"); if (!order) busy(true); say("");
+    if (menuOpen) { say("Primero responda la pregunta de arriba."); return false; }
+    const order = full.startsWith("/"); if (!order) busy(true); say(""); sent = full;
     try { await api("terminal/mensaje", { texto: full, sesion: mine }); } catch (e) { busy(false); say(e.message); return false; }
-    if (order) { if (!view) showTerm("peek"); } else { sing(); waitEcho(15000); }
+    if (!order) { sing(); waitEcho(15000); }
     return done();
   }
   return await runTerm(mine ? "continuar" : "claude", full, mine) && done();
 }
-function termPaste(text) { if (!termAlive || !term) return false; term.paste(text); term.focus(); say("Pulse Intro para enviarlo."); setTimeout(() => say(""), 5000); return true; }
-/* Corregir un mensaje: Claude Code muestra los suyos y se elige a cuál volver; el texto queda listo para cambiarlo. */
-async function rewind(text) {
-  if (!$("busy").hidden) return say("Claude está trabajando. Pulse «Detener» antes de corregir un mensaje.");
-  if (!termAlive || termSession !== convId) return say("Para corregir un mensaje, primero siga la conversación con Claude: escriba algo y envíelo.");
-  try { await api("terminal/mensaje", { texto: "/rewind", sesion: convId }); } catch (e) { return say(e.message); }
-  if (text) { $("text").value = text; grow(); } say("Elija en el recuadro el mensaje al que quiere volver. Su texto queda en el cuadro para corregirlo y enviarlo.");
+/* Corregir un mensaje: vuelve al cuadro para cambiarlo y enviarlo como corrección. */
+function rewind(text) { $("text").value = "Corrijo lo que le pedí antes: " + text; grow(); $("text").focus(); say("Cambie lo que necesite y envíelo."); }
+async function newTalk() { if (termAlive) { if (!$("busy").hidden && !confirm("¿Cerrar esta conversación y empezar otra? Queda guardada en el historial.")) return; await api("terminal/cerrar").catch(e => say(e.message)); termAlive = false; } echoed(); dropAsk(); await fresh().catch(e => say(e.message)); $("text").focus(); }
+/* ---------------------------------------------------------------- usar crAIX desde otros programas de IA */
+const guide = () => { if (parent !== window) parent.postMessage({ craix: "ayuda", id: "conectar-ia" }, location.origin); else window.open("/", "_blank"); };
+$("appsSum").textContent = "Usar crAIX desde otras IA";
+async function loadApps() {
+  $("appsNote").textContent = "Pídale cosas a crAIX desde la app de Claude o de ChatGPT. Después de conectar, cierre ese programa y ábralo de nuevo.";
+  let r; try { r = await ask("conexiones"); } catch (e) { $("appsNote").textContent = e.message; return; }
+  const row = (name, text, b) => { const li = el("li"), d = el("div"); d.append(el("b", name), el("div", text, "muted")); li.append(d); if (b) li.append(b); return li; };
+  const copy = btn("Copiar el comando", async () => { try { await navigator.clipboard.writeText(r.comando); copy.textContent = "✓ Copiado"; } catch (e) { say(r.comando); } }, "");
+  $("appsList").replaceChildren(...r.apps.map(a => row(a.nombre, !a.instalada ? "No está en este equipo" : a.lista ? "✓ Conectado" : "Sin conectar", a.instalada && !a.lista ? btn("Conectar", async e => {
+    e.target.disabled = true; try { await api("conexiones", { nombre: a.id }); await loadApps(); } catch (x) { say(x.message); e.target.disabled = false; } }) : null)),
+    row("Otra IA de este computador", "Agréguela como servidor MCP local (STDIO) con este comando.", copy), row("Guía con dibujos", "Paso a paso para cada programa.", btn("Ver la guía", guide, "")));
 }
-async function newTalk() { if (termAlive) { if (!$("busy").hidden && !confirm("¿Cerrar esta conversación y empezar otra? Queda guardada en el historial.")) return; await api("terminal/cerrar").catch(e => say(e.message)); termAlive = false; } echoed(); showTerm(false); await fresh().catch(e => say(e.message)); $("text").focus(); }
-$("termBack").onclick = () => { if (view === "peek") menuSkip = true; showTerm(false); };
-$("termStop").onclick = () => api("terminal/cerrar").then(() => { termAlive = false; showTerm(false); }).catch(e => say(e.message));
-$("quick").append((() => { const b = el("button", "Decisiones"); b.type = "button"; b.id = "trayBtn"; b.hidden = true; b.onclick = () => deck(true); return b; })(), ...SUGS.map(([ic, t, text]) => { const b = el("button", t); b.type = "button"; b.onclick = () => text ? termPaste(text) : directForm({}); return b; }),
-  (() => { const b = el("button", "Corregir un mensaje"); b.type = "button"; b.title = "Claude Code le muestra sus mensajes para volver a uno y seguir desde ahí"; b.onclick = () => { if (termPaste("/rewind")) say("Pulse Intro, elija el mensaje con las flechas y vuelva a pulsar Intro."); }; return b; })(),
-  (() => { const b = el("button", "Adjuntar"); b.type = "button"; b.onclick = () => $("attach").click(); return b; })());
+$("tab-apps").ontoggle = e => { if (e.target === $("tab-apps") && $("tab-apps").open) loadApps(); };
 
 /* ---------------------------------------------------------------- MCP */
-const MSTATE = { conectado: "● Conectado", requiere_sesion: "Falta iniciar sesión (/mcp en la terminal)", error: "No responde", por_aprobar: "Por aprobar", desactivado: "Desactivado", sin_comprobar: "Se comprueba al empezar la primera conversación" };
+const MSTATE = { conectado: "● Conectado", requiere_sesion: "Falta iniciar sesión", error: "No responde", por_aprobar: "Por aprobar", desactivado: "Desactivado", sin_comprobar: "Se comprueba al empezar la primera conversación" };
 async function loadMcp(again) {
   $("mcpNote").textContent = "Consultando los servidores de Claude Code…";
   let r; try { r = await ask("mcp" + (again ? "?actualizar=true" : "")); } catch (e) { $("mcpNote").textContent = e.message; return; }
@@ -375,13 +423,13 @@ async function loadMcp(again) {
     const li = el("li"), d = el("div"), c = el("input"), x = el("button", "Quitar", "no"); c.type = "checkbox"; c.style.width = "auto"; c.checked = !off.has(s.nombre); c.setAttribute("aria-label", "Usar " + s.nombre);
     c.onchange = () => { c.checked ? off.delete(s.nombre) : off.add(s.nombre); store.set("craix.mcp.sin", JSON.stringify([...off])); };
     d.append(el("b", s.nombre), el("div", `${MSTATE[s.estado] || s.estado} · ${s.destino}`, "muted")); x.hidden = !/^[\w-]+$/.test(s.nombre);
-    x.onclick = async () => { if (!confirm(`¿Quitar «${s.nombre}» de Claude Code en este equipo?`)) return; try { await api("mcp/quitar", { nombre: s.nombre }); loadMcp(true); } catch (e) { say(e.message); } };
+    x.onclick = async () => { if (!confirm(`¿Quitar «${s.nombre}» de Claude Code en este equipo?`)) return; try { await api("mcp/quitar", { nombre: s.nombre }); if (s.nombre === "crAIX") store.set("craix.mcp.quitado", "si"); loadMcp(true); } catch (e) { say(e.message); } };
     li.append(c, d, x); return li;
   }));
   const again2 = el("li"), b = el("button", "Actualizar estado"); b.onclick = () => loadMcp(true); again2.append(b);
   if (!r.craix) { const add = el("button", "Conectar crAIX a Claude Code", "ok"); add.onclick = async () => { add.disabled = true; try { await api("mcp/agregar", { nombre: "crAIX" }); loadMcp(true); } catch (e) { say(e.message); add.disabled = false; } }; again2.append(add); }
   $("mcpList").append(again2);
-  $("toolSum").textContent = `Qué puede hacer el agente en crAIX (${r.herramientas.length})`;
+  $("toolSum").textContent = `Qué puede hacer INGA en crAIX (${r.herramientas.length})`;
   $("toolList").replaceChildren(...r.herramientas.map(t => { const li = el("li"), d = el("div"); d.append(el("b", t.nombre), el("div", t.descripcion, "muted")); li.append(d); return li; }));
 }
 $("mcpAdd").onclick = async () => { try { await api("mcp/agregar", { nombre: $("mcpName").value, destino: $("mcpTarget").value }); $("mcpName").value = $("mcpTarget").value = ""; say(""); loadMcp(true); } catch (e) { say(e.message); } };

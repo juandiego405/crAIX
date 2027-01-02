@@ -27,6 +27,16 @@ if exist "%STAGE%" if not exist "%STAGE%\crAIX_empaquetado.txt" (
 set "WORK=%LOCALAPPDATA%\crAIX_build"
 rem Version de SpeciesNet que se entrega: debe coincidir con species.model_dir de config\settings.yaml
 set "SPECIESNET=v4.0.3a"
+if not "%CRAIX_LIGERO%"=="1" (
+    if not exist "models\comportamiento\Qwen3.5-4B-Q4_K_M.gguf" (
+        echo [ERROR] Falta el modelo de comportamiento. Abra crAIX, Resumen, Analizar comportamiento, y descarguelo una vez en este equipo.
+        exit /b 1
+    )
+    if not exist "models\whisper\turbo\model.bin" if not exist "models\whisper\small\model.bin" (
+        echo [ERROR] Falta el modelo de dictado. Abra crAIX, INGA, pulse el microfono, y descarguelo una vez en este equipo.
+        exit /b 1
+    )
+)
 
 echo ==========================================================
 echo   crAIX - Genera el programa para entregar (sin codigo)
@@ -87,10 +97,10 @@ if exist "config\fuentes" xcopy /e /i /y /q "config\fuentes" "%STAGE%\crAIX\conf
 copy /y "models\md_v5a.0.0.pt" "%STAGE%\crAIX\models\" >nul
 rem Solo la version de SpeciesNet en uso (las anteriores quedan en este equipo para volver atras)
 xcopy /e /i /y /q "models\speciesnet\%SPECIESNET%" "%STAGE%\crAIX\models\speciesnet\%SPECIESNET%" >nul
-rem Entrega completa, para usar sin internet desde el primer dia: set CRAIX_COMPLETO=1 antes de ejecutar este archivo (unos 5 GB mas).
-if "%CRAIX_COMPLETO%"=="1" (
+rem La entrega lleva todos los modelos: quien la recibe abre y usa, sin descargar nada. Sin estos dos (unos 5 GB menos): set CRAIX_LIGERO=1.
+if not "%CRAIX_LIGERO%"=="1" (
     for %%M in (comportamiento whisper) do (
-        if exist "models\%%M" ( xcopy /e /i /y /q "models\%%M" "%STAGE%\crAIX\models\%%M" >nul ) else ( echo [AVISO] No esta models\%%M: la entrega no lo lleva. )
+        if exist "models\%%M" ( xcopy /e /i /y /q "models\%%M" "%STAGE%\crAIX\models\%%M" >nul )
     )
     del /q "%STAGE%\crAIX\models\comportamiento\motor.log" 2>nul
 )

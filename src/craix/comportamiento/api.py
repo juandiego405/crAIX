@@ -17,6 +17,7 @@ class Ask(BaseModel):
     opcion: str = ""
     modelo: str = ""
     ids: list[str] | None = None
+    video: str = ""                     # solo ese, desde su tarjeta
     cerrar: bool = False                # cerrar la conversacion con Claude que este abierta (queda en el historial)
 
 
@@ -27,7 +28,7 @@ class Decision(BaseModel):
     conductas: list[str] | None = None
     descripcion: str | None = None
     detalle: str | None = None
-    usar: bool = False                  # /elegir: dejar el analisis nuevo del agente en vez del ya revisado
+    usar: bool = False                  # /elegir: dejar el analisis nuevo en vez del ya revisado
     seen: str | None = None
 
 
@@ -62,7 +63,7 @@ def install(app, svc, guard) -> Behavior:
 
     @router.post("/iniciar")
     def start(a: Ask):
-        return run(lambda: b.start(a.carpeta, a.opcion, a.modelo, a.ids, a.cerrar))
+        return run(lambda: b.start(a.carpeta, a.opcion, a.modelo, a.ids, a.cerrar, a.video))
 
     @router.post("/detener")
     def stop():

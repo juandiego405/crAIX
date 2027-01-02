@@ -384,7 +384,9 @@ def deep(env, ok=True, **more):  # noqa: F811
 
 def test_the_agents_detailed_analysis_waits_in_the_card_for_the_person(ready):
     vid = ready.fid("uno_de_dos.mp4")
-    assert "confirmada por una persona" in deep(ready, ok=False)
+    assert "especie verificada" in deep(ready, ok=False)
+    confirm(ready, who="IA · modelo")                                   # la pantalla dice «Verificado»: el analisis que pide la persona se guarda
+    assert deep(ready)["guardado"] == vid and web(ready, "opciones")["pendientes"] == []
     confirm(ready)
     assert "no existen" in deep(ready, ok=False, si=["baila"]) and "300" in deep(ready, ok=False, que_se_ve="x" * 301)
     assert "2000" in deep(ready, ok=False, detalle="x" * 2001) and "Falta" in deep(ready, ok=False, que_se_ve=" ")
@@ -392,7 +394,7 @@ def test_the_agents_detailed_analysis_waits_in_the_card_for_the_person(ready):
     r = web(ready, "resultados")["videos"][vid]
     assert (r["estado"], r["proveedor"], r["detalle"]) == ("sugerido", "agente", "0–2 s: entra\n3 s: olfatea (dudoso)")
     assert "cabeza_al_suelo" in r["conductas"] and web(ready, "opciones")["pendientes"] == []
-    assert [e["id"] for e in ready.svc.activity.since(0) if e["tipo"] == "comportamiento"] == [vid]
+    assert [e["id"] for e in ready.svc.activity.since(0) if e["tipo"] == "comportamiento"] == [vid, vid]
     fixed = web(ready, "decidir", id=vid, persona="Ana", detalle="3 s: come")
     assert (fixed["estado"], fixed["detalle"], fixed["que_se_ve"]) == ("corregido", "3 s: come", r["que_se_ve"])
     assert web(ready, "decidir", id=vid, persona="Ana", detalle=r["detalle"])["estado"] == "confirmado"
@@ -423,3 +425,64 @@ def test_a_detailed_analysis_replaces_a_suggestion_but_never_a_persons_decision(
     assert (used["estado"], used["persona"], used["que_se_ve"], "nueva" in used) == ("confirmado", "Ana", "El venado olfatea el suelo.", False)
     assert choose(True).status_code == 400
     assert web(ready, "deshacer", persona="Ana")["video"] == both
+
+
+def test_one_video_from_its_card_never_replaces_what_a_person_reviewed(ready):
+    vid = ready.fid("uno_de_dos.mp4")
+    one = lambda ok=True: web(ready, "iniciar", ok=ok, opcion="local", video=vid)                                     # noqa: E731
+    now = lambda: web(ready, "resultados")["videos"][vid]                                                             # noqa: E731
+    assert "especie verificada" in one(ok=False)
+    confirm(ready, who="IA · modelo")                                   # basta que diga «Verificado»
+    one()
+    run = finish(ready)
+    assert (run["estado"], run["total"], run["video"]) == ("terminado", 1, vid) and now()["estado"] == "sugerido"
+    one()                                                               # otra vez: reemplaza la sugerencia
+    finish(ready)
+    assert "nueva" not in now()
+    mine = web(ready, "decidir", id=vid, persona="Ana", conductas=["corre"], descripcion="Corre.")
+    one()
+    finish(ready)
+    assert (now()["que_se_ve"], now()["estado"], now()["nueva"]["proveedor"]) == ("Corre.", "corregido", "local")
+    assert "por elegir" in one(ok=False)
+    r = ready.http.post(f"{API}/elegir", json={"carpeta": str(ready.data), "id": vid, "persona": "Ana", "usar": False, "seen": now()["version"]})
+    assert r.json()["datos"] == mine == now()
+    web(ready, "eliminar", id=vid, persona="Ana")
+    deep(ready)
+    assert "de INGA por confirmar" in one(ok=False) and now()["proveedor"] == "agente"
+
+
+def test_the_bar_of_one_video_moves_and_only_the_end_is_full(ready, monkeypatch):
+    b, clock = ready.svc.behavior, [1000.0]
+    monkeypatch.setattr("craix.comportamiento.servicio.time.monotonic", lambda: clock[0])
+    run, seen = {"id": "r", "video": "v", "estado": "en_curso", "titulo": "Abriendo el análisis", "hechos": 0, "omitidos": 0, "total": 1}, []
+    for title, waits in (("Abriendo el análisis", (0, 5, 20, 300)), ("Mirando los videos", (0, 2, 5, 600))):
+        run["titulo"] = title
+        for w in waits:
+            clock[0] += w
+            seen.append(b._share(run))
+    assert seen[0] == 0 and seen == sorted(seen) and len(set(seen)) >= 7 and seen[-2] < 0.99
+    assert b._share({**run, "estado": "terminado"}) == 1 and b._share({"hechos": 3, "omitidos": 1, "total": 8}) == 0.5
+
+
+def test_the_models_that_come_with_the_program_need_no_download(monkeypatch, tmp_path):
+    import hashlib
+    import zipfile
+    name = M.FILES[0][0]
+    with zipfile.ZipFile(tmp_path / name, "w") as z:
+        z.writestr("llama-server.exe", b"bueno")
+    (tmp_path / "m.gguf").write_bytes(b"modelo")
+    sha = lambda p: hashlib.sha256((tmp_path / p).read_bytes()).hexdigest()                                                         # noqa: E731
+    monkeypatch.setattr(M, "ROOT", tmp_path)
+    monkeypatch.setattr(M._NET, "open", lambda *a, **k: pytest.fail("no debe usar internet"))
+
+    def settle(f):
+        f.state()
+        f._thread.join(10)
+        return f.state()
+    monkeypatch.setattr(M, "FILES", ((name, "", 0, sha(name)), ("m.gguf", "", 6, sha("m.gguf"))))
+    assert settle(M.Files())["listo"]
+    (tmp_path / "comprobados.json").unlink()
+    (tmp_path / "m.gguf").write_bytes("dañad".encode())
+    monkeypatch.setattr(M, "FILES", ((name, "", 0, sha(name)), ("m.gguf", "", len("dañad".encode()), "0" * 64)))
+    s = settle(M.Files())
+    assert not s["listo"] and "dañado" in s["error"] and not s["bajando"] and (tmp_path / "m.gguf").exists()                       # avisa una vez, no repite ni borra

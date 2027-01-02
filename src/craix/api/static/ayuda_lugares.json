@@ -4,6 +4,7 @@
  "Identificar especies": {"vista": "viewSpecies", "sel": "[data-view=\"viewSpecies\"]"},
  "Resumen": {"vista": "viewSummary", "sel": "[data-view=\"viewSummary\"]"},
  "Analítica": {"vista": "viewEco", "sel": "[data-view=\"viewEco\"]"},
+ "Trazabilidad": {"vista": "viewTrace", "sel": "[data-view=\"viewTrace\"]"},
  "Mapa y cámaras": {"vista": "viewEco", "eco": "mapa", "sel": "#ecoNav [data-v=\"mapa\"]"},
  "Reportes": {"vista": "viewEco", "eco": "reportes", "sel": "#ecoNav [data-v=\"reportes\"]"},
  "Actividad": {"vista": "viewEco", "eco": "actividad", "sel": "#ecoNav [data-v=\"actividad\"]"},
@@ -22,7 +23,7 @@
  "Configurar identificación": {"tema": "pais"},
  "Diccionario de especies": {"tema": "agregar-especie"},
  "Analizar comportamiento": {"tema": "comportamiento"},
- "Análisis detallado con el agente": {"tema": "comportamiento-detalle"},
+ "Análisis detallado con INGA": {"tema": "comportamiento-detalle"},
  "Impacto de la IA": {"tema": "impacto"},
  "Completar ubicaciones": {"tema": "ubicaciones"},
  "Completar fechas en tabla": {"tema": "fechas-camaras"},
@@ -30,7 +31,7 @@
  "Generar reporte": {"tema": "informe"},
  "Plantillas SiB": {"tema": "sib"},
  "Tiempo humano": {"tema": "tiempo"},
- "Agente": {"tema": "agente"},
+ "INGA": {"tema": "agente"},
  "Excel": {"tema": "tabla-especies"},
  "CSV": {"tema": "tabla-especies"}
 }

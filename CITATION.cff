@@ -1,0 +1,18 @@
+cff-version: 1.2.0
+message: "Si usa crAIX en una publicación o informe, cítelo así. Cite también MegaDetector y SpeciesNet."
+title: "crAIX: cámaras trampa con IA"
+type: software
+authors:
+  - family-names: "Sánchez Cardona"
+    given-names: "Juan Diego"
+    affiliation: "Mineros Aluvial S.A.S. BIC"
+version: 0.4.2
+license: GPL-3.0-or-later
+repository-code: "https://github.com/juandiego405/crAIX"
+keywords:
+  - cámaras trampa
+  - fototrampeo
+  - MegaDetector
+  - SpeciesNet
+  - biodiversidad
+  - Colombia

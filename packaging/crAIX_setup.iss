@@ -3,7 +3,7 @@
 
 #define AppName "crAIX"
 #define AppVersion "0.4.2"
-#define AppPublisher "Mineros Aluvial S.A.S. BIC - Ecosistemas y Desarrollo Tecnologico"
+#define AppPublisher "Mineros Aluvial S.A.S. BIC"
 ; empaquetar.bat pasa la carpeta real con /DDistDir=... (fuera de OneDrive)
 #ifndef DistDir
   #define DistDir "..\dist"

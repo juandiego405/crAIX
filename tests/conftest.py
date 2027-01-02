@@ -5,6 +5,10 @@ from pathlib import Path
 
 import pytest
 
+from craix import idioma
+
+idioma._file = lambda: Path(__file__).with_name("sin_idioma.json")      # en español desde que se cargan las pruebas, no el de este equipo
+
 
 @pytest.fixture(autouse=True)
 def _isolated_config(tmp_path_factory, monkeypatch):

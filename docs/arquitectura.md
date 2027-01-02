@@ -1,4 +1,6 @@
-# Arquitectura de crAIX
+# Antecedentes de la arquitectura de crAIX
+
+> **Documento histórico.** Para la versión 0.4.2 consulta el [atlas de arquitectura](atlas.md) y el [catálogo de código](catalogo-tecnico.md). SpeciesNet ya está integrado en Stage3Runner y SQLite es el almacén operativo de la campaña. Las propuestas de esta página reflejan etapas anteriores.
 
 ## Situación anterior
 

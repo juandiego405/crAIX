@@ -746,7 +746,7 @@ El análisis de comportamiento en este equipo carga un modelo grande. Si dice qu
 busca: autor licencia creditos version citar gpl quien hizo institucion mineros
 ver: que-es, referencias
 
-**crAIX** es de Juan Diego Sánchez Cardona, de Mineros Aluvial S.A.S. BIC, Ecosistemas y Desarrollo Tecnológico.
+**crAIX** es de Juan Diego Sánchez Cardona, ingeniero mecatrónico del área de Tecnología de Mineros Aluvial S.A.S. BIC, con la colaboración del área de Ecosistemas.
 
 Es software libre con licencia GPL-3.0 o posterior: se puede usar, estudiar, modificar y compartir. Se ofrece sin garantía.
 

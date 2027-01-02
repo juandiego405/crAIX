@@ -2,13 +2,18 @@
 
 # crAIX: cámaras trampa con IA
 
-**Versión 0.4.2** · Código abierto ([GPL-3.0](LICENSE)) · En español · Funciona sin internet
+**Español** · [English](README.en.md)
+
+**Versión 0.4.2** · Código abierto ([GPL-3.0](LICENSE)) · Español, inglés, portugués y francés · Funciona sin internet
 
 crAIX lleva una campaña de fototrampeo desde las tarjetas de memoria hasta el informe: detecta y cuenta los animales, sugiere la especie, guía la revisión
-humana y calcula esfuerzo, eventos independientes, abundancia relativa, actividad y matrices de detección. Todo en su computador: las fotos no se suben a ninguna
-parte. Es para biólogos y equipos de monitoreo, sin programar.
+humana y calcula esfuerzo, eventos independientes, abundancia relativa, actividad y matrices de detección. Es para biólogos y equipos de monitoreo, sin programar.
 
-Autor: [Juan Diego Sánchez Cardona](https://www.linkedin.com/in/juan-diego-s%C3%A1nchez-cardona-973844229/) — Mineros Aluvial S.A.S. BIC, Ecosistemas y Desarrollo Tecnológico.
+El procesamiento principal se ejecuta en el equipo. Las opciones de IA remota pueden enviar texto e imágenes al proveedor elegido.
+
+**[Explorar la arquitectura](docs/atlas.md)** · [Catálogo de código, API y MCP](docs/catalogo-tecnico.md) · [Auditoría técnica](docs/auditoria-arquitectura.md)
+
+Autor: [Juan Diego Sánchez Cardona](https://www.linkedin.com/in/juan-diego-s%C3%A1nchez-cardona-973844229/), ingeniero mecatrónico del área de Tecnología de Mineros Aluvial S.A.S. BIC. Desarrollado con la colaboración del área de Ecosistemas de la compañía.
 
 ## Qué hace
 
@@ -34,7 +39,7 @@ Detalle y fórmulas en [`docs/analitica.md`](docs/analitica.md).
 - **Tablas para R y Excel**: un solo archivo con registros (cada uno con su evento), eventos, esfuerzo, IAR, matriz, covariables de sitio y curva de especies.
 - **Corrección del reloj**: si una o varias cámaras quedaron con la fecha mal, se escribe qué marcaban y qué hora era, y se corrigen todas a la vez. crAIX avisa
   cuando la fecha de una cámara no va con las demás. La hora original se conserva.
-- **Entregas**: plantillas del SiB Colombia, Darwin Core Archive, Camtrap DP (lo leen camtrapR, Agouti, Wildlife Insights y GBIF), Timelapse, informes y fotos.
+- **Entregas**: plantillas del SiB Colombia, Darwin Core Archive, Camtrap DP (el estándar que aceptan GBIF y camtrapR), Timelapse, informes y fotos.
 
 ### INGA, el auxiliar biólogo (opcional)
 
@@ -50,9 +55,7 @@ otro programa compatible con MCP.
 de 1.700 fotos por hora solo con procesador. Un video equivale a varias decenas de fotos.
 Se puede dejar trabajando de noche: si se detiene, sigue donde iba, y se puede revisar mientras procesa.
 
-**¿Las fotos van a la nube?** No. Detección, especies, conteo, comportamiento rápido y Analítica corren en su equipo. Solo si usted conecta INGA con Claude o
-ChatGPT, las imágenes que INGA mira van a ese proveedor: nunca las carpetas de personas, y en lo demás las personas detectadas se difuminan. Con un modelo local
-no sale nada.
+**¿Las fotos van a la nube?** Detección, conteo, SpeciesNet, memoria visual y Analítica procesan los datos localmente. Comportamiento ofrece un motor local y opciones remotas. Al elegir una IA remota para INGA o comportamiento, el proveedor puede recibir texto, adjuntos, cuadros o mosaicos. La sincronización de la carpeta de campaña depende de la configuración del equipo. Consulte los [límites de confianza](docs/atlas.md#limites).
 
 **¿Pueden trabajar varias personas?** Sí, de tres formas:
 
@@ -111,6 +114,7 @@ El botón **?** abre la ayuda completa, con buscador y ejemplos.
 | Documento | Contenido |
 |---|---|
 | **[Todo lo que hace crAIX](docs/funciones.md)** | Lista completa de funciones, y lo que no hace |
+| [crAIX y otras herramientas](docs/comparacion.md) | Comparación con AddaxAI, Timelapse, Camelot y Wildlife Insights |
 | [Manual de uso](docs/uso.md) | Cada etapa paso a paso, archivos que crea y configuración |
 | [Analítica](docs/analitica.md) | Esfuerzo, eventos, índices, mapas y exportación, con sus fórmulas |
 | [INGA](docs/inga.md) y [chat](docs/chat.md) | Qué puede pedirle, cómo conectarla y cuánto consume |
@@ -122,7 +126,8 @@ El botón **?** abre la ayuda completa, con buscador y ejemplos.
 | [Plantilla del SiB](docs/plantilla_sib.md) | Campos de la entrega para el SiB Colombia |
 | [Entregar crAIX](docs/entrega.md) | Armar el instalador y restablecer campañas de prueba |
 | [Referencia](docs/referencia.md) | Cada herramienta MCP y cada acción que INGA puede hacer |
-| [Arquitectura](docs/arquitectura.md) | Decisiones técnicas |
+| [Atlas de arquitectura](docs/atlas.md) | Diagramas, flujo de trabajo y enlaces al código |
+| [Antecedentes](docs/arquitectura.md) | Decisiones técnicas de las primeras versiones |
 
 ## Para desarrolladores
 

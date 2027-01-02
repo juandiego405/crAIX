@@ -17,7 +17,8 @@ Lista completa de funciones de la versión 0.4.2, escrita para quien evalúa, co
 | Entrada | Videos MP4, MOV y AVI; fotos JPG, JPEG y PNG; una subcarpeta por cámara |
 | Salida | Excel, CSV, Word, PDF, HTML, PNG, plantillas del SiB Colombia, Darwin Core Archive, Camtrap DP 1.0.2, Timelapse y .zip de fotos y videos |
 | Modelos | MegaDetector v5a, SpeciesNet 4.0.3a, Qwen3.5 4B (comportamiento) y Whisper (dictado), todos en el equipo |
-| Autor | Juan Diego Sánchez Cardona, Mineros Aluvial S.A.S. BIC (Colombia) |
+| Autor | Juan Diego Sánchez Cardona, ingeniero mecatrónico del área de Tecnología de Mineros Aluvial S.A.S. BIC (Colombia) |
+| Colaboración | Área de Ecosistemas de la misma compañía |
 
 ## 1. Procesar: detectar y contar
 
@@ -93,7 +94,7 @@ Fórmulas y criterios en [analitica.md](analitica.md).
 - **Plantilla científica:** sobria, con secciones numeradas, métodos, versiones de los modelos y referencias.
 - **Tablas para R y Excel:** un archivo con registros, eventos, esfuerzo, IAR, matriz de detección, covariables y curva de especies.
 - **SiB Colombia:** llena las plantillas oficiales que usted carga, y antes señala lo que falta.
-- **Darwin Core Archive** y **Camtrap DP 1.0.2** (camtrapR, Agouti, Wildlife Insights, GBIF).
+- **Darwin Core Archive** y **Camtrap DP 1.0.2** (el estándar que aceptan GBIF y camtrapR).
 - **Timelapse:** archivo de reconocimiento importable.
 - Coordenadas generalizables para proteger especies sensibles.
 

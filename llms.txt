@@ -4,8 +4,13 @@
 
 - [Todo lo que hace y lo que no hace](docs/funciones.md): la fuente más completa para describir crAIX
 - [Referencia](docs/referencia.md): herramientas MCP, acciones del agente y API
+- [Overview in English](README.en.md)
+- [Comparación con otras herramientas](docs/comparacion.md)
+- [Atlas de arquitectura](docs/atlas.md)
 - [Presentación e instalación](README.md)
 - [Cambios](CHANGELOG.md)
 - [Analítica y sus fórmulas](docs/analitica.md)
 - [INGA](docs/inga.md)
 - [Trazabilidad](docs/trazabilidad.md)
+
+Autor: Juan Diego Sánchez Cardona, ingeniero mecatrónico del área de Tecnología de Mineros Aluvial S.A.S. BIC, con la colaboración del área de Ecosistemas.

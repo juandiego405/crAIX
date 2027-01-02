@@ -1,6 +1,6 @@
 ﻿crAIX - Camaras trampa con IA
 Version 0.4.2
-Mineros Aluvial S.A.S. BIC - Ecosistemas y Desarrollo Tecnologico
+Mineros Aluvial S.A.S. BIC - Area de Tecnologia, con la colaboracion de Ecosistemas
 =====================================================================
 
 QUE HACE
@@ -86,7 +86,7 @@ PRUEBA RAPIDA DE INSTALACION
 
 AUTOR Y USO
   Autor: Juan Diego Sanchez Cardona
-  Mineros Aluvial S.A.S. BIC - Ecosistemas y Desarrollo Tecnologico
+  Mineros Aluvial S.A.S. BIC - Area de Tecnologia, con la colaboracion de Ecosistemas
 
   Este programa es de uso libre; las condiciones estan en LICENCIA, abajo.
   Los componentes de terceros que incluye (MegaDetector, YOLOv5, PyTorch, entre

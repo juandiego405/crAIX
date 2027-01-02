@@ -3,6 +3,7 @@
 import json
 import threading
 import time
+from pathlib import Path
 
 import pytest
 
@@ -486,3 +487,29 @@ def test_the_models_that_come_with_the_program_need_no_download(monkeypatch, tmp
     monkeypatch.setattr(M, "FILES", ((name, "", 0, sha(name)), ("m.gguf", "", len("dañad".encode()), "0" * 64)))
     s = settle(M.Files())
     assert not s["listo"] and "dañado" in s["error"] and not s["bajando"] and (tmp_path / "m.gguf").exists()                       # avisa una vez, no repite ni borra
+
+
+def test_the_installer_leaves_the_model_ready(monkeypatch, tmp_path, capsys):
+    import hashlib
+    import io
+    import zipfile
+    from craix.comportamiento import __main__ as installer
+    zipped = io.BytesIO()
+    with zipfile.ZipFile(zipped, "w") as z:
+        z.writestr("llama-server.exe", b"bueno")
+    web = {"http://x/motor.zip": zipped.getvalue(), "http://x/m.gguf": b"modelo"}
+
+    class Reply(io.BytesIO):
+        status, headers = 200, {}
+    monkeypatch.setattr(M, "ROOT", tmp_path / "comportamiento")
+    monkeypatch.setattr(M, "SPARE", 0)
+    monkeypatch.setattr(M, "FILES", tuple((u.rsplit("/", 1)[1], u, 0, hashlib.sha256(b).hexdigest()) for u, b in web.items()))
+    monkeypatch.setattr(installer.sys, "platform", "win32")
+    monkeypatch.setattr(M._NET, "open", lambda *a, **k: (_ for _ in ()).throw(M.urllib.error.HTTPError("http://x", 503, "", {}, None)))
+    assert installer.main(.01) == 1 and "no quedó instalado" in capsys.readouterr().out                     # sin internet: avisa y sigue
+    monkeypatch.setattr(M._NET, "open", lambda req, timeout=0: Reply(web[req.full_url]))
+    assert installer.main(.01) == 0 and M.Files().ready()
+    monkeypatch.setattr(M._NET, "open", lambda *a, **k: pytest.fail("ya estaba"))
+    assert installer.main(.01) == 0
+    bat = (Path(__file__).resolve().parents[1] / "instalar.bat").read_text(encoding="utf-8")
+    assert "-m craix.comportamiento" in bat and bat.index("crear_acceso_directo") < bat.index("-m craix.comportamiento")

@@ -14,6 +14,7 @@ import html
 import json
 import re
 
+import cv2
 import numpy as np
 from PIL import Image
 
@@ -245,20 +246,35 @@ def recolor(text: str) -> str:
 
 
 # ------------------------------------------------------------------ marca
+def _ink(a: np.ndarray, color: str) -> Image.Image:
+    """Oscurece las letras blancas, que sobre papel no se verian. Lo blanco rodeado por el dibujo (un ave, un rio) es parte de el y no se toca."""
+    rgb, clear = a[..., :3].copy(), a[..., 3] <= 128
+    n, parts = cv2.connectedComponents(((rgb.min(2) > 200) & ~clear).astype(np.uint8))
+    around, loose = np.ones((5, 5), np.uint8), []
+    for k in range(1, n):
+        part = (parts == k).astype(np.uint8)
+        zone = cv2.dilate(part, around) > 0
+        rim = zone & (part == 0)
+        if rim.any() and clear[rim].mean() > .5:
+            loose.append((part.sum(), zone & (rgb.min(2) > 150)))
+    if sum(x for x, _ in loose) > .04 * (~clear).sum():      # unas motas sueltas no son letras
+        for _, soft in loose:
+            rgb[soft] = _rgb(color) * 255 if color else 255 - a[soft][:, :3] * .84
+    return organizacion._image(rgb, a[..., 3])
+
+
 @functools.lru_cache(4)
 def _paper(v: int, own: bool, tidy: bool) -> bytes:
     with Image.open(_logo_file()) as f:
         img = f.convert("RGBA")
     rim = np.asarray(img)
-    rim = np.concatenate([rim[0], rim[-1], rim[:, 0], rim[:, -1]])
-    if own and tidy and np.median(rim[:, :3].min(1)) > 225:  # un fondo blanco sobra; uno de color es parte del logo
+    rim = np.median(np.concatenate([rim[0], rim[-1], rim[:, 0], rim[:, -1]]), axis=0)
+    if own and tidy:                                         # solo el simbolo: el fondo de un color, blanco o no, sobra
         img = organizacion.without_background(img)
     a = np.asarray(img, dtype=np.float32)
-    seen = a[..., 3] > 128
-    pale = (a[..., :3].min(2) > 200) & seen
-    if seen.mean() < .97 and seen.any() and pale.sum() > .04 * seen.sum():          # letras blancas: sobre papel no se verian
-        rgb = np.where((a[..., :3].min(2) > 150)[..., None], 255 - a[..., :3] * .84, a[..., :3])
-        img = organizacion._image(rgb, a[..., 3])
+    if (a[..., 3] > 128).mean() < .97:
+        plate = _hex(rim[:3] / 255) if rim[3] > 250 else ""  # lo blanco que iba sobre un fondo de color toma ese color
+        img = _ink(a, _darker(plate, 4.5) if plate and _lch(plate)[1] > .05 else "")
     box = img.getchannel("A").point(lambda x: 255 if x > 8 else 0).getbbox()
     return organizacion._png(img.crop(box) if box else img)
 
@@ -305,5 +321,5 @@ def signature() -> str:
     return (f'{f"<p>{html.escape(extra)}</p>" if extra else ""}<p class="made">{MADE} <img src="{_img(mark())}" alt=""> <b>crAIX</b></p>')
 
 
-CSS = """.mast{display:flex;justify-content:space-between;align-items:center;gap:24px;padding:20px 44px 16px;background:#fff}.mast img{max-height:74px;max-width:320px;object-fit:contain;display:block}.mast span{font-size:13.5px;text-align:right;max-width:380px}
+CSS = """.mast{display:flex;justify-content:space-between;align-items:center;gap:24px;padding:26px 44px 18px;background:#fff}.mast img{max-height:72px;max-width:300px;object-fit:contain;display:block}.mast span{font-size:13.5px;text-align:right;max-width:380px}
 .made{display:flex;align-items:center;justify-content:center;gap:5px;font-size:11.5px;margin-top:4px}.made img{width:18px;height:18px}"""

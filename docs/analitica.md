@@ -79,7 +79,9 @@ Archivos que se crean en `<carpeta madre>/_craix_analitica/`:
 * **individuos_video** = máximo de animales vistos a la vez en el archivo (revisado si una persona lo corrigió).
   * En un archivo con varias especies no se reparte entre taxones: queda pendiente.
   * Se informa aparte el máximo de recorridos solapados de cada taxón (derivado del modelo).
-* **Observación** = archivo × taxón, solo con recortes verificados por una persona.
+* **Observación** = archivo × taxón, solo con recortes aceptados o corregidos. `verificacion` dice quién: `persona`, `persona_e_ia`,
+  `ia` o `sin_nombre`. Por defecto cuentan todos; con **Más filtros › Especie confirmada por › Solo personas**, lo demás queda
+  pendiente: no cuenta como detección y en la matriz es NA, no 0. El filtro es de la especie, no de la revisión del archivo.
 * **Fecha**: la fecha de captura más el desfase del reloj del despliegue, unida a la zona horaria.
   * Si la fecha sale de la fecha de modificación del archivo, queda marcada como **estimada**.
 * **Manifiesto**: incluye todos los archivos originales, también los vacíos, las personas (según los registros de
@@ -311,7 +313,7 @@ escrito con otras mayúsculas, tildes o espacios se reconoce como el mismo sitio
 
     | Hoja | Contenido |
     |---|---|
-    | Registros | Una fila por especie y archivo, con su **evento** independiente, hora de la cámara y hora corregida |
+    | Registros | Una fila por especie y archivo, con su **evento** independiente, hora de la cámara, hora corregida y quién confirmó la especie |
     | Eventos | Inicio, fin, hora decimal (para `overlap` o `activity`), archivos y tamaño de grupo |
     | Esfuerzo | Horas y días-cámara por instalación, sin fallas |
     | IAR | Eventos por 100 días, de la campaña y por sitio, con los ceros |
@@ -319,10 +321,11 @@ escrito con otras mayúsculas, tildes o espacios se reconoce como el mismo sitio
     | Esfuerzo por ocasión, Ocasiones, Sitios | Covariables de detección, fechas, coordenadas, altura, hábitat y cebo |
     | Curva de especies | Rarefacción |
 
-  * **Camtrap DP** con los filtros actuales.
+  * **Camtrap DP** con los filtros actuales. `classificationMethod`: `human` si una persona confirmó la especie en el registro,
+    `machine` si solo la aceptó la IA, y vacío si no consta quién.
   * **Timelapse**: `timelapse_reconocimiento_crAIX.json` en la carpeta de la campaña (formato de salida de
     MegaDetector, el mismo de AddaxAI; rutas relativas a esa carpeta; videos con `frame_rate`,
-    `frames_processed` y `frame_number` desde 0). Especie verificada = confianza 1. En Timelapse:
+    `frames_processed` y `frame_number` desde 0). Especie confirmada por una persona = confianza 1; aceptada por la IA = puntaje de SpeciesNet (0,5 si no lo hay). En Timelapse:
     Recognitions › Import recognition data.
   * **Fotos y videos (.zip)**: una carpeta por cámara; con animales, solo personas, sin animales o todos; con
     o sin recuadros y nombres de la especie. Los videos se vuelven a codificar (H.264 con audio si está

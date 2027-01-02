@@ -123,3 +123,13 @@ def test_video_without_ffmpeg_uses_opencv(processed, tmp_path, monkeypatch):  # 
     cap = cv2.VideoCapture(str(v))
     assert cap.isOpened() and int(cap.get(cv2.CAP_PROP_FRAME_COUNT)) > 0
     cap.release()
+
+
+def test_timelapse_is_sure_only_when_a_person_confirmed():
+    from craix.exports.timelapse import _sure
+    model = {"etiqueta": "a", "puntaje": 0.8, "top5": {"clases": ["a", "b"], "puntajes": [0.8, 0.1]}}
+    assert _sure({"etiqueta": "a", "revisor": "Ana"}, model) == 1.0
+    assert _sure({"etiqueta": "a", "revisor": "IA · Demo"}, model) == 0.8
+    assert _sure({"etiqueta": "b", "revisor": "IA · Demo"}, model) == 0.1
+    assert _sure({"etiqueta": "c", "revisor": "IA · Demo"}, model) == 0.5                                # la IA puso otra: no hay puntaje
+    assert _sure({"etiqueta": "a", "revisor": ""}, model) == 0.8                                         # no consta quien

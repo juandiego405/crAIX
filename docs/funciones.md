@@ -58,7 +58,7 @@ Lista completa de funciones de la versión 0.4.2, escrita para quien evalúa, co
 
 ### Comportamiento
 
-- Un modelo local mira los videos y sugiere estas conductas: lleva algo en la boca, con cría, interactúan, come o bebe, busca en el suelo, corre, en rama o tronco, vuela,
+- Un modelo multimodal local (Qwen3.5 4B, instalado por defecto en Windows) mira los videos sin internet y sugiere estas conductas: lleva algo en la boca, con cría, interactúan, come o bebe, busca en el suelo, corre, en rama o tronco, vuela,
   se rasca, acicala o marca, mira a la cámara, varios animales y se desplaza.
 - Se hace para un video o para todos. También hay un análisis detallado por momentos con INGA.
 - Todo queda como sugerido hasta que una persona lo confirma o corrige.

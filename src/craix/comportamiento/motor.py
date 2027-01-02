@@ -1,8 +1,8 @@
 """
 Motor local para mirar videos: Qwen3.5 4B servido por llama.cpp (Vulkan: NVIDIA, AMD o Intel), sin instalar nada mas.
 
-Los archivos (3,4 GB) vienen con el programa que se entrega. Si crAIX se instalo desde el codigo, se bajan una vez a models/comportamiento, solo si la
-persona lo acepta. En los dos casos se comprueba su huella. Las imagenes no salen del equipo.
+Los archivos (3,4 GB) vienen con el programa que se entrega. Si crAIX se instalo desde el codigo, instalar.bat los baja una vez a
+models/comportamiento (menos con CRAIX_LIGERO=1); tambien se pueden bajar despues desde la pagina. Siempre se comprueba su huella. Las imagenes no salen del equipo.
 
 El servidor escucha solo en 127.0.0.1, en un puerto libre y con una clave de un solo uso; se cierra al terminar y tambien si crAIX se cae.
 """

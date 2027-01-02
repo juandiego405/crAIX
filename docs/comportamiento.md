@@ -1,6 +1,9 @@
 # Analizar comportamiento
 
-En **Resumen → Analizar comportamiento**, una IA mira los videos y sugiere qué hace cada animal: lleva algo en la boca, está con cría,
+crAIX trae un **modelo multimodal local** para analizar el comportamiento en video: Qwen3.5 4B, ejecutado con llama.cpp en el propio equipo, sin costo ni
+internet. Se instala por defecto en Windows.
+
+En **Resumen → Analizar comportamiento**, la IA mira los videos y sugiere qué hace cada animal: lleva algo en la boca, está con cría,
 interactúa, come o bebe, busca en el suelo, corre, está en una rama, vuela, se rasca, mira a la cámara o se desplaza.
 
 - En **Analizar comportamiento** solo entran los **videos con la especie confirmada por una persona**. Lo que aceptó la IA no basta. El análisis
@@ -28,7 +31,7 @@ interactúa, come o bebe, busca en el suelo, corre, está en una rama, vuela, se
 
 | | Costo | Qué sale del equipo |
 |---|---|---|
-| En este equipo | Gratis; viene incluido (3,4 GB, una sola descarga si se instaló desde el código) | Nada |
+| En este equipo | Gratis; se instala por defecto (3,4 GB) | Nada |
 | Claude | Del cupo de su plan (Claude Code) | Los mismos cuadros en una sola imagen por video |
 | Claude con clave de API | Por uso; solo aparece si hay una clave guardada | 8 cuadros y una ampliación por video |
 | ChatGPT | De su suscripción | Lo mismo |
@@ -38,8 +41,20 @@ análisis real en ese equipo. A la nube nunca sale la imagen de una persona si `
 
 ## El modelo local
 
-Qwen3.5 4B con llama.cpp (Vulkan). Se baja una vez a `models/comportamiento/` y se comprueba la huella SHA-256 de cada archivo; en un equipo
-sin internet se puede copiar esa carpeta. Con una tarjeta NVIDIA que tenga unos 5 GB libres necesita 1,4 GB de RAM libre; sin ella, 5 GB. Si crAIX empieza a procesar, el análisis se pausa y sigue después.
+Es [Qwen3.5 4B](https://huggingface.co/Qwen/Qwen3.5-4B) (Apache 2.0), un modelo que entiende imágenes y texto, en formato GGUF Q4_K_M con su proyector visual.
+Lo ejecuta [llama.cpp](https://github.com/ggml-org/llama.cpp) (MIT) con Vulkan, que sirve para tarjetas NVIDIA, AMD e Intel. Recibe cuadros del video, no el video
+completo ni el sonido, y crAIX mide aparte el movimiento.
+
+| Cómo instaló crAIX | Qué pasa con el modelo |
+|---|---|
+| Con el instalador | Viene incluido |
+| Con `instalar.bat` | Se descarga de último: 3,4 GB, una vez. Si se corta, se vuelve a ejecutar y sigue donde iba |
+| Con `instalar.bat` y `CRAIX_LIGERO=1` | No se instala; se puede descargar después en **Analizar comportamiento** |
+| A mano | `.venv\Scripts\python -m craix.comportamiento` |
+| Sin internet | Se copia la carpeta `models/comportamiento/` de otro equipo |
+| En Linux o macOS | No está disponible |
+
+Queda en `models/comportamiento/` y se comprueba la huella SHA-256 de cada archivo. Con una tarjeta NVIDIA que tenga unos 5 GB libres necesita 1,4 GB de RAM libre; sin ella, 5 GB. Si crAIX empieza a procesar, el análisis se pausa y sigue después.
 
 En una prueba con 17 videos encontró las 22 conductas que había e inventó dos. Es una prueba pequeña y de una sola región: por eso todo se
 confirma.

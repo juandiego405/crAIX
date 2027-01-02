@@ -908,6 +908,8 @@ def create_app(settings: Settings) -> FastAPI:
                                            len(c.pending_videos) + len(c.pending_images) > 0)}
         try:
             items = review.list_items(folder)["items"]
+        except StoreError:                       # no se pudo leer: la pantalla conserva lo que mostraba
+            raise
         except Exception:
             items = []
         rpend = sum(i["status"] == "pendiente" for i in items)
@@ -922,6 +924,8 @@ def create_app(settings: Settings) -> FastAPI:
         try:
             sp = species_review.list_items(folder)["summary"]
             cams3 = stage3.cameras_status(folder)
+        except StoreError:
+            raise
         except Exception:
             sp, cams3 = {"total": 0, "pendiente": 0}, []
         crops = sum(c["recortes"] for c in cams3)

@@ -11,10 +11,16 @@ Solo lo que nota quien usa crAIX. El detalle técnico está en el historial de G
 - INGA: identidad propia, sigue un flujo pedido paso a paso, y sus sugerencias se cierran solas cuando la persona decide.
 - Conexión automática con Claude y ChatGPT, con guía ilustrada.
 - Análisis de comportamiento de un solo video y análisis detallado.
+- El modelo local que analiza el comportamiento se instala por defecto: `instalar.bat` también lo descarga.
 - Logo de cada organización.
 - **Idiomas**: español, inglés, portugués y francés, en la pantalla, la ayuda, las especies y los informes. También se lo puede pedir a INGA.
 - **Plantilla de informes**: con el logo y los colores de la organización, o científica. crAIX firma al pie.
+- **Informes más sobrios**: hoja blanca, líneas finas y el color de la organización solo donde hace falta. Del logo sale solo el símbolo, sin el fondo que trajera y con
+  sus colores de siempre.
 - Si corrige uno de los recortes que INGA agrupó, su sugerencia sigue abierta y dice cuántos faltan.
+- **Quién confirmó cada especie**: Analítica, el SiB, Darwin Core, Camtrap DP y Timelapse distinguen lo que confirmó una persona de lo que solo aceptó la IA, y se puede
+  trabajar solo con lo primero. Antes las entregas lo marcaban todo como verificado por una persona.
+- Si no se pueden leer los registros de una campaña, crAIX lo avisa en vez de mostrarla vacía.
 - Resumen: más espacio para la lista de archivos.
 - Instalador experimental para Linux.
 

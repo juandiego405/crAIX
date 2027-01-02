@@ -65,6 +65,10 @@ def render(a: dict, snap: dict, diff: dict | None, map_svg: str) -> str:
         lim.append(f"{len(q['estaciones_sin_georreferencia'])} estación(es) sin georreferencia confirmada.")
     if q["recortes_pendientes"]:
         lim.append(f"{len(q['recortes_pendientes'])} recorte(s) sin verificar: no cuentan como detecciones.")
+    if q["solo_ia"]:
+        lim.append(f"{len(q['solo_ia'])} registro(s) con la especie aceptada solo por la IA, sin confirmación de una persona: cuentan en los resultados.")
+    if q["sin_revisor"]:
+        lim.append(f"{len(q['sin_revisor'])} registro(s) sin constancia de quién aceptó la especie: cuentan en los resultados.")
     out = ep["excluidas"].get("en_falla", 0)
     if out:
         lim.append(f"{out} registro(s) verificados en momentos en que la cámara figura sin funcionar: están en el inventario, "

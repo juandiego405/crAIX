@@ -284,6 +284,7 @@ class EcologyService:
 
     def analyze(self, folder: Path, filters: dict | None = None, unit: str = "camara", csv_path=None) -> dict:
         ds, gps = self._dataset_located(folder, csv_path)
+        ds = D.scope(ds, filters)
         tax = T.load(folder)
         res = M.analyze(ds, filters, unit, taxa_queue=tax.get("cola"))
         media, obs, _ = M.apply_filters(ds, filters or {})
@@ -322,9 +323,12 @@ class EcologyService:
         out += [dict(o, _kind="observacion") for o in ds.observations if o["id"] in want]
         out += [dict(c, _kind="recorte") for c in ds.crops if c["id"] in want]
         if any(i.startswith("EPI-") for i in want):
-            for e in P.build(ds.observations, ds.project)["episodios"]:
-                if e["id"] in want:
-                    out.append(dict(e, _kind="evento"))
+            seen = set()
+            for d in (ds, D.scope(ds, {"identificacion": "persona"})):          # el id del evento depende de su primer registro
+                for e in P.build(d.observations, d.project)["episodios"]:
+                    if e["id"] in want and e["id"] not in seen:
+                        seen.add(e["id"])
+                        out.append(dict(e, _kind="evento"))
         return [{**_strip(r), "tipo_registro": r["_kind"]} for r in out]
 
     # ----------------------------------------------------------------------------------- proyecto
@@ -1262,6 +1266,7 @@ class EcologyService:
     # ----------------------------------------------------------------------------------- mapa
     def map_data(self, folder: Path, filters: dict | None = None) -> dict:
         ds, gps = self._dataset_located(folder)
+        ds = D.scope(ds, filters)
         media, obs, _ = M.apply_filters(ds, filters or {})
         ep = P.build(obs, ds.project)["episodios"]
         coords = M.coords_of(ds.project)
@@ -1295,6 +1300,7 @@ class EcologyService:
           * sin detecciones: cámara con esfuerzo conocido y revisión completa (círculo vacío);
           * sin dato: esfuerzo desconocido o revisión incompleta (gris): la ausencia no se puede afirmar."""
         ds, gps = self._dataset_located(folder)
+        ds = D.scope(ds, filters)
         f = filters or {}
         media, obs, mf = M.apply_filters(ds, f)
         ep = P.build(obs, ds.project)["episodios"]
@@ -1436,7 +1442,7 @@ class EcologyService:
     def location(self, folder: Path, station_id: str, deployment_id: str | None = None,
                  filters: dict | None = None) -> dict:
         """Resumen de una estacion/despliegue: solo sus archivos (por despliegue y fechas, nunca por carpeta)."""
-        ds = self.dataset(folder)
+        ds = D.scope(self.dataset(folder), filters)
         f = dict(filters or {})
         f["estaciones"] = [station_id]
         if deployment_id:
@@ -1487,7 +1493,7 @@ class EcologyService:
     def media_for_download(self, folder: Path, filters: dict | None = None, group: str = "animales") -> list[str]:
         """Archivos (ruta relativa) para descargar en lote, con los mismos filtros de Analítica (cámara, fechas,
         especie...). group: animales | personas | sin_animales | todos (todos = procesados)."""
-        ds = self.dataset(folder)
+        ds = D.scope(self.dataset(folder), filters)
         media, obs, _ = M.apply_filters(ds, filters or {})
         if (filters or {}).get("taxon"):
             ids = {o["media_id"] for o in obs}
@@ -1503,7 +1509,7 @@ class EcologyService:
     def analysis_tables(self, folder: Path, filters: dict | None = None, unit: str = "camara") -> dict:
         """Un Excel con eventos independientes, esfuerzo, IAR, matriz de deteccion y curva de especies (ver tablas.py)."""
         a = self.analyze(folder, filters, unit)
-        ds = self.dataset(folder)
+        ds = D.scope(self.dataset(folder), filters)
         obs = M.apply_filters(ds, filters or {})[1]
         if not obs:
             raise ValueError("No hay especies verificadas con estos filtros: no hay nada que llevar a las tablas.")
@@ -1521,7 +1527,7 @@ class EcologyService:
 
     def export(self, folder: Path, kind: str, filters: dict | None = None, grain: str = "agregado",
                generalize: float | None = None, author: str = "") -> dict:
-        ds = self.dataset(folder)
+        ds = D.scope(self.dataset(folder), filters)
         media, obs, f = M.apply_filters(ds, filters or {})
         ep = P.build(obs, ds.project)
         es = E.summary(ds.project, desde=f["desde"], hasta=f["hasta"], stations=f["stations"], campaign=f["campaign"],
@@ -1621,7 +1627,7 @@ class EcologyService:
     def export_preview(self, folder: Path, kind: str = "registros", filters: dict | None = None,
                        grain: str = "agregado", generalize: float | None = None) -> dict:
         """Revision previa de una entrega SiB sin escribir archivos: plantilla, faltantes agrupados y muestra."""
-        ds = self.dataset(folder)
+        ds = D.scope(self.dataset(folder), filters)
         media, obs, f = M.apply_filters(ds, filters or {})
         ep = P.build(obs, ds.project)
         es = E.summary(ds.project, desde=f["desde"], hasta=f["hasta"], stations=f["stations"], campaign=f["campaign"],
@@ -1640,7 +1646,7 @@ class EcologyService:
         tpl_terms = set(tpl["hojas"][sheet]["columnas"].values()) if sheet else set()
         return _strip({
             "tipo": kind, "filas": len(rows), "especies": len({o["nombre_cientifico"] for o in obs if o["nombre_cientifico"]}),
-            "encuentros": len(ep["episodios"]), "despliegues_con_esfuerzo": len(es["horas_despliegue"]),
+            "encuentros": len(ep["episodios"]), "sin_persona": sum(r.get("_ver") in ("ia", "sin_nombre") for r in rows), "despliegues_con_esfuerzo": len(es["horas_despliegue"]),
             "plantilla": ({"archivo": tpl["archivo"], "hoja": sheet, "columnas": len(tpl_terms),
                            "sin_dato_crAIX": sorted(tpl_terms - set(terms)),
                            "no_en_plantilla": sorted(set(terms) - tpl_terms)} if tpl else None),
@@ -1654,7 +1660,7 @@ class EcologyService:
 
     # ----------------------------------------------------------------------------------- reporte
     def report(self, folder: Path, filters: dict | None = None, unit: str = "camara", author: str = "") -> dict:
-        ds = self.dataset(folder)
+        ds = D.scope(self.dataset(folder), filters)
         a = self.analyze(folder, filters, unit)
         rdir = store.folder(folder) / "reportes"
         rdir.mkdir(parents=True, exist_ok=True)

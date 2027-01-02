@@ -31,7 +31,7 @@ except ImportError:                                      # sin el paquete funcio
     orjson = None
 
 from ..logging_setup import get_logger
-from .escritor import Busy, CannotEdit, Conflict, claim
+from .escritor import Busy, CannotEdit, Conflict, StoreError, claim
 from .importacion import lost
 
 logger = get_logger(__name__)
@@ -446,6 +446,17 @@ def load(path: str | Path) -> list[dict]:
                 pass                                     # dañada: _run la rehace
             return _run(path, lambda con: _rows(con, path))
     return _read_json(path)[0] if path.exists() else []  # una campaña que solo se mira no se convierte
+
+
+def read(path: str | Path) -> list[dict]:
+    """Como load, pero si no se puede leer lo dice: una campaña que no se pudo abrir no es una campaña vacía."""
+    try:
+        return load(path)
+    except StoreError:
+        raise
+    except Exception as exc:                             # noqa: BLE001
+        logger.warning("No se pudieron leer los registros de %s: %s", path, exc)
+        raise StoreError("No se pudieron leer los registros de la campaña. No se cambió nada: cierre los programas que estén usando la carpeta y vuelva a intentarlo.") from exc
 
 
 def versioned(path: str | Path) -> tuple[list[dict], str]:

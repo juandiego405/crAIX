@@ -6,7 +6,7 @@ Generado con `python scripts/generar_atlas.py`. Usa `--check` para detectar dife
 
 Inventario estático de declaraciones. Excluye rutas automáticas, montajes estáticos y registros dinámicos. La disponibilidad depende de la instalación y del modo. Las anotaciones MCP describen las herramientas. Los permisos se comprueban por separado.
 
-- [Módulos Python (129)](#grupo-0)
+- [Módulos Python (130)](#grupo-0)
 - [Operaciones AgentOps (77)](#grupo-1)
 - [Rutas de agent/api.py (17)](#grupo-2)
 - [Rutas de api/server.py (132)](#grupo-3)
@@ -21,7 +21,7 @@ Inventario estático de declaraciones. Excluye rutas automáticas, montajes est�
 ## Módulos Python
 
 <details>
-<summary>Mostrar 129 entradas</summary>
+<summary>Mostrar 130 entradas</summary>
 
 Código | Referencia
 --- | ---
@@ -80,6 +80,7 @@ Código | Referencia
 [`chat/voz.py`](../src/craix/chat/voz.py) | Dictado del chat: la voz se pasa a texto en este equipo con Whisper (faster-whisper). El audio llega en memoria, no se guarda y no sale
 [`compilacion.py`](../src/craix/compilacion.py) | Que crAIX es este: version, codigo del que salio, fecha y modelos. Sirve para saber que tiene instalado quien reporta un problema.
 [`comportamiento/__init__.py`](../src/craix/comportamiento/__init__.py) | Analisis de comportamiento sobre videos con la especie ya confirmada. Todo queda como sugerencia hasta que una persona lo confirme.
+[`comportamiento/__main__.py`](../src/craix/comportamiento/__main__.py) | Deja listo el modelo local de comportamiento: python -m craix.comportamiento. Lo usa instalar.bat; si se corta, la proxima vez sigue donde iba.
 [`comportamiento/analisis.py`](../src/craix/comportamiento/analisis.py) | Que se le pregunta a la IA de cada video y como se junta con lo que crAIX ya sabe.
 [`comportamiento/api.py`](../src/craix/comportamiento/api.py) | Rutas de «Analizar comportamiento» (pestaña Resumen). Solo las usa la pagina de crAIX: unas gastan dinero y otra descarga 3,4 GB.
 [`comportamiento/motor.py`](../src/craix/comportamiento/motor.py) | Motor local para mirar videos: Qwen3.5 4B servido por llama.cpp (Vulkan: NVIDIA, AMD o Intel), sin instalar nada mas.
@@ -286,15 +287,15 @@ Código | Referencia
 --- | ---
 [`GET /`](../src/craix/api/server.py#L372) | `index`
 [`GET /api/actividad`](../src/craix/api/server.py#L396) | `activity`
-[`GET /api/analytics/baseline`](../src/craix/api/server.py#L998) | `analytics_baseline`
-[`GET /api/analytics/report/download`](../src/craix/api/server.py#L1057) | `analytics_report_download`
-[`GET /api/analytics/reports`](../src/craix/api/server.py#L1053) | `analytics_reports`
-[`GET /api/eco/campaigns`](../src/craix/api/server.py#L1336) | `eco_campaigns`
-[`GET /api/eco/file`](../src/craix/api/server.py#L1636) | `eco_file`
-[`GET /api/eco/georef/template`](../src/craix/api/server.py#L1406) | `eco_georef_template`
-[`GET /api/eco/locations/template`](../src/craix/api/server.py#L1375) | `eco_locations_template`
-[`GET /api/eco/media/boxes`](../src/craix/api/server.py#L1443) | `eco_media_boxes`
-[`GET /api/eco/media`](../src/craix/api/server.py#L1429) | `eco_media`
+[`GET /api/analytics/baseline`](../src/craix/api/server.py#L1002) | `analytics_baseline`
+[`GET /api/analytics/report/download`](../src/craix/api/server.py#L1061) | `analytics_report_download`
+[`GET /api/analytics/reports`](../src/craix/api/server.py#L1057) | `analytics_reports`
+[`GET /api/eco/campaigns`](../src/craix/api/server.py#L1340) | `eco_campaigns`
+[`GET /api/eco/file`](../src/craix/api/server.py#L1640) | `eco_file`
+[`GET /api/eco/georef/template`](../src/craix/api/server.py#L1410) | `eco_georef_template`
+[`GET /api/eco/locations/template`](../src/craix/api/server.py#L1379) | `eco_locations_template`
+[`GET /api/eco/media/boxes`](../src/craix/api/server.py#L1447) | `eco_media_boxes`
+[`GET /api/eco/media`](../src/craix/api/server.py#L1433) | `eco_media`
 [`GET /api/heartbeat`](../src/craix/api/server.py#L419) | `heartbeat`
 [`GET /api/idioma.js`](../src/craix/api/server.py#L355) | `language_script`
 [`GET /api/idioma`](../src/craix/api/server.py#L359) | `language`
@@ -304,88 +305,88 @@ Código | Referencia
 [`GET /api/jobs/current/frame`](../src/craix/api/server.py#L551) | `last_frame`
 [`GET /api/jobs/current/stream`](../src/craix/api/server.py#L563) | `stream`
 [`GET /api/jobs/current`](../src/craix/api/server.py#L540) | `current`
-[`GET /api/media/download`](../src/craix/api/server.py#L1566) | `media_download`
-[`GET /api/media/zip/status`](../src/craix/api/server.py#L1622) | `media_zip_status`
+[`GET /api/media/download`](../src/craix/api/server.py#L1570) | `media_download`
+[`GET /api/media/zip/status`](../src/craix/api/server.py#L1626) | `media_zip_status`
 [`GET /api/organizacion/logo.png`](../src/craix/api/server.py#L820) | `org_logo`
 [`GET /api/organizacion`](../src/craix/api/server.py#L815) | `org`
 [`GET /api/ping`](../src/craix/api/server.py#L409) | `ping`
 [`GET /api/review/file`](../src/craix/api/server.py#L720) | `review_file`
-[`GET /api/review/tracks`](../src/craix/api/server.py#L1066) | `review_tracks`
+[`GET /api/review/tracks`](../src/craix/api/server.py#L1070) | `review_tracks`
 [`GET /api/roi`](../src/craix/api/server.py#L596) | `roi`
 [`GET /api/species/config`](../src/craix/api/server.py#L733) | `species_config`
-[`GET /api/species/dictionary`](../src/craix/api/server.py#L1207) | `species_dictionary`
+[`GET /api/species/dictionary`](../src/craix/api/server.py#L1211) | `species_dictionary`
 [`GET /api/species/job`](../src/craix/api/server.py#L780) | `species_job`
-[`GET /api/species/ranks`](../src/craix/api/server.py#L1211) | `species_ranks`
-[`GET /api/species/search`](../src/craix/api/server.py#L1200) | `species_search`
-[`GET /api/species/similar/foto`](../src/craix/api/server.py#L1130) | `species_similar_photo`
+[`GET /api/species/ranks`](../src/craix/api/server.py#L1215) | `species_ranks`
+[`GET /api/species/search`](../src/craix/api/server.py#L1204) | `species_search`
+[`GET /api/species/similar/foto`](../src/craix/api/server.py#L1134) | `species_similar_photo`
 [`GET /api/state`](../src/craix/api/server.py#L391) | `state`
 [`GET /api/table/download`](../src/craix/api/server.py#L708) | `table_download`
 [`GET /api/table`](../src/craix/api/server.py#L699) | `table`
-[`GET /api/time`](../src/craix/api/server.py#L958) | `time_get`
+[`GET /api/time`](../src/craix/api/server.py#L962) | `time_get`
 [`GET /api/tracks/status`](../src/craix/api/server.py#L811) | `tracks_status`
-[`POST /api/analytics/baseline/standard`](../src/craix/api/server.py#L992) | `analytics_baseline_standard`
-[`POST /api/analytics/baseline`](../src/craix/api/server.py#L1002) | `analytics_baseline_save`
-[`POST /api/analytics/calibrate`](../src/craix/api/server.py#L1023) | `analytics_calibrate`
-[`POST /api/analytics/measurement/delete`](../src/craix/api/server.py#L1018) | `analytics_measurement_delete`
-[`POST /api/analytics/measurement`](../src/craix/api/server.py#L1010) | `analytics_measurement`
-[`POST /api/analytics/quick`](../src/craix/api/server.py#L1073) | `analytics_quick`
-[`POST /api/analytics/report`](../src/craix/api/server.py#L1048) | `analytics_report`
-[`POST /api/analytics/savings`](../src/craix/api/server.py#L1043) | `analytics_savings`
+[`POST /api/analytics/baseline/standard`](../src/craix/api/server.py#L996) | `analytics_baseline_standard`
+[`POST /api/analytics/baseline`](../src/craix/api/server.py#L1006) | `analytics_baseline_save`
+[`POST /api/analytics/calibrate`](../src/craix/api/server.py#L1027) | `analytics_calibrate`
+[`POST /api/analytics/measurement/delete`](../src/craix/api/server.py#L1022) | `analytics_measurement_delete`
+[`POST /api/analytics/measurement`](../src/craix/api/server.py#L1014) | `analytics_measurement`
+[`POST /api/analytics/quick`](../src/craix/api/server.py#L1077) | `analytics_quick`
+[`POST /api/analytics/report`](../src/craix/api/server.py#L1052) | `analytics_report`
+[`POST /api/analytics/savings`](../src/craix/api/server.py#L1047) | `analytics_savings`
 [`POST /api/archivos/buscar`](../src/craix/api/server.py#L463) | `find_file`
 [`POST /api/avisos/cerrar`](../src/craix/api/server.py#L517) | `close_notices`
 [`POST /api/browse`](../src/craix/api/server.py#L490) | `browse`
 [`POST /api/diagnostico`](../src/craix/api/server.py#L469) | `diagnose`
-[`POST /api/eco/analyze`](../src/craix/api/server.py#L1272) | `eco_analyze`
-[`POST /api/eco/campaign`](../src/craix/api/server.py#L1331) | `eco_campaign`
-[`POST /api/eco/campaigns/remove`](../src/craix/api/server.py#L1341) | `eco_campaigns_remove`
-[`POST /api/eco/catalogs/add`](../src/craix/api/server.py#L1352) | `eco_catalogs_add`
-[`POST /api/eco/catalogs`](../src/craix/api/server.py#L1346) | `eco_catalogs`
-[`POST /api/eco/clock`](../src/craix/api/server.py#L1288) | `eco_clock`
-[`POST /api/eco/entity/delete`](../src/craix/api/server.py#L1298) | `eco_entity_delete`
-[`POST /api/eco/entity`](../src/craix/api/server.py#L1284) | `eco_entity`
-[`POST /api/eco/export/preview`](../src/craix/api/server.py#L1401) | `eco_export_preview`
-[`POST /api/eco/export`](../src/craix/api/server.py#L1501) | `eco_export_run`
-[`POST /api/eco/georef/import`](../src/craix/api/server.py#L1318) | `eco_georef_import`
-[`POST /api/eco/georef/resolve`](../src/craix/api/server.py#L1314) | `eco_georef_resolve`
-[`POST /api/eco/georef`](../src/craix/api/server.py#L1310) | `eco_georef`
-[`POST /api/eco/gps-scan`](../src/craix/api/server.py#L1412) | `eco_gps`
-[`POST /api/eco/history`](../src/craix/api/server.py#L1510) | `eco_history`
-[`POST /api/eco/location`](../src/craix/api/server.py#L1425) | `eco_location`
-[`POST /api/eco/locations/parse`](../src/craix/api/server.py#L1386) | `eco_locations_parse`
-[`POST /api/eco/locations/preview`](../src/craix/api/server.py#L1364) | `eco_locations_preview`
-[`POST /api/eco/locations/project`](../src/craix/api/server.py#L1370) | `eco_locations_project`
-[`POST /api/eco/locations/save`](../src/craix/api/server.py#L1391) | `eco_locations_save`
-[`POST /api/eco/map/detections`](../src/craix/api/server.py#L1420) | `eco_map_detections`
-[`POST /api/eco/map`](../src/craix/api/server.py#L1416) | `eco_map`
-[`POST /api/eco/move`](../src/craix/api/server.py#L1396) | `eco_move`
-[`POST /api/eco/municipality`](../src/craix/api/server.py#L1357) | `eco_municipality`
-[`POST /api/eco/place`](../src/craix/api/server.py#L1326) | `eco_place`
-[`POST /api/eco/policy`](../src/craix/api/server.py#L1302) | `eco_policy`
-[`POST /api/eco/project`](../src/craix/api/server.py#L1280) | `eco_project`
-[`POST /api/eco/records`](../src/craix/api/server.py#L1276) | `eco_records`
-[`POST /api/eco/report`](../src/craix/api/server.py#L1506) | `eco_report`
-[`POST /api/eco/reports`](../src/craix/api/server.py#L1514) | `eco_reports`
-[`POST /api/eco/restore`](../src/craix/api/server.py#L1306) | `eco_restore`
-[`POST /api/eco/sources/mads`](../src/craix/api/server.py#L1478) | `eco_mads`
-[`POST /api/eco/sources/refresh`](../src/craix/api/server.py#L1470) | `eco_sources`
-[`POST /api/eco/sources/status`](../src/craix/api/server.py#L1474) | `eco_sources_status`
-[`POST /api/eco/tables`](../src/craix/api/server.py#L1294) | `eco_tables`
-[`POST /api/eco/taxa/decide`](../src/craix/api/server.py#L1487) | `eco_taxa_decide`
-[`POST /api/eco/template`](../src/craix/api/server.py#L1491) | `eco_template`
-[`POST /api/eco/templates`](../src/craix/api/server.py#L1497) | `eco_templates`
-[`POST /api/export/timelapse`](../src/craix/api/server.py#L1529) | `export_timelapse`
+[`POST /api/eco/analyze`](../src/craix/api/server.py#L1276) | `eco_analyze`
+[`POST /api/eco/campaign`](../src/craix/api/server.py#L1335) | `eco_campaign`
+[`POST /api/eco/campaigns/remove`](../src/craix/api/server.py#L1345) | `eco_campaigns_remove`
+[`POST /api/eco/catalogs/add`](../src/craix/api/server.py#L1356) | `eco_catalogs_add`
+[`POST /api/eco/catalogs`](../src/craix/api/server.py#L1350) | `eco_catalogs`
+[`POST /api/eco/clock`](../src/craix/api/server.py#L1292) | `eco_clock`
+[`POST /api/eco/entity/delete`](../src/craix/api/server.py#L1302) | `eco_entity_delete`
+[`POST /api/eco/entity`](../src/craix/api/server.py#L1288) | `eco_entity`
+[`POST /api/eco/export/preview`](../src/craix/api/server.py#L1405) | `eco_export_preview`
+[`POST /api/eco/export`](../src/craix/api/server.py#L1505) | `eco_export_run`
+[`POST /api/eco/georef/import`](../src/craix/api/server.py#L1322) | `eco_georef_import`
+[`POST /api/eco/georef/resolve`](../src/craix/api/server.py#L1318) | `eco_georef_resolve`
+[`POST /api/eco/georef`](../src/craix/api/server.py#L1314) | `eco_georef`
+[`POST /api/eco/gps-scan`](../src/craix/api/server.py#L1416) | `eco_gps`
+[`POST /api/eco/history`](../src/craix/api/server.py#L1514) | `eco_history`
+[`POST /api/eco/location`](../src/craix/api/server.py#L1429) | `eco_location`
+[`POST /api/eco/locations/parse`](../src/craix/api/server.py#L1390) | `eco_locations_parse`
+[`POST /api/eco/locations/preview`](../src/craix/api/server.py#L1368) | `eco_locations_preview`
+[`POST /api/eco/locations/project`](../src/craix/api/server.py#L1374) | `eco_locations_project`
+[`POST /api/eco/locations/save`](../src/craix/api/server.py#L1395) | `eco_locations_save`
+[`POST /api/eco/map/detections`](../src/craix/api/server.py#L1424) | `eco_map_detections`
+[`POST /api/eco/map`](../src/craix/api/server.py#L1420) | `eco_map`
+[`POST /api/eco/move`](../src/craix/api/server.py#L1400) | `eco_move`
+[`POST /api/eco/municipality`](../src/craix/api/server.py#L1361) | `eco_municipality`
+[`POST /api/eco/place`](../src/craix/api/server.py#L1330) | `eco_place`
+[`POST /api/eco/policy`](../src/craix/api/server.py#L1306) | `eco_policy`
+[`POST /api/eco/project`](../src/craix/api/server.py#L1284) | `eco_project`
+[`POST /api/eco/records`](../src/craix/api/server.py#L1280) | `eco_records`
+[`POST /api/eco/report`](../src/craix/api/server.py#L1510) | `eco_report`
+[`POST /api/eco/reports`](../src/craix/api/server.py#L1518) | `eco_reports`
+[`POST /api/eco/restore`](../src/craix/api/server.py#L1310) | `eco_restore`
+[`POST /api/eco/sources/mads`](../src/craix/api/server.py#L1482) | `eco_mads`
+[`POST /api/eco/sources/refresh`](../src/craix/api/server.py#L1474) | `eco_sources`
+[`POST /api/eco/sources/status`](../src/craix/api/server.py#L1478) | `eco_sources_status`
+[`POST /api/eco/tables`](../src/craix/api/server.py#L1298) | `eco_tables`
+[`POST /api/eco/taxa/decide`](../src/craix/api/server.py#L1491) | `eco_taxa_decide`
+[`POST /api/eco/template`](../src/craix/api/server.py#L1495) | `eco_template`
+[`POST /api/eco/templates`](../src/craix/api/server.py#L1501) | `eco_templates`
+[`POST /api/export/timelapse`](../src/craix/api/server.py#L1533) | `export_timelapse`
 [`POST /api/idioma`](../src/craix/api/server.py#L363) | `language_save`
 [`POST /api/ilegibles/reintentar`](../src/craix/api/server.py#L521) | `retry_unreadable`
 [`POST /api/informe/plantilla`](../src/craix/api/server.py#L844) | `report_style_save`
 [`POST /api/informe/vista`](../src/craix/api/server.py#L854) | `report_style_view`
 [`POST /api/jobs/current/cancel`](../src/craix/api/server.py#L547) | `cancel`
 [`POST /api/jobs`](../src/craix/api/server.py#L528) | `start`
-[`POST /api/media/zip/cancel`](../src/craix/api/server.py#L1629) | `media_zip_cancel`
-[`POST /api/media/zip`](../src/craix/api/server.py#L1582) | `media_zip`
-[`POST /api/open`](../src/craix/api/server.py#L1649) | `open_path`
+[`POST /api/media/zip/cancel`](../src/craix/api/server.py#L1633) | `media_zip_cancel`
+[`POST /api/media/zip`](../src/craix/api/server.py#L1586) | `media_zip`
+[`POST /api/open`](../src/craix/api/server.py#L1653) | `open_path`
 [`POST /api/organizacion`](../src/craix/api/server.py#L827) | `org_save`
 [`POST /api/progress`](../src/craix/api/server.py#L878) | `progress`
-[`POST /api/review/add-animals`](../src/craix/api/server.py#L1137) | `review_add_animals`
+[`POST /api/review/add-animals`](../src/craix/api/server.py#L1141) | `review_add_animals`
 [`POST /api/review/approve-many`](../src/craix/api/server.py#L638) | `review_approve_many`
 [`POST /api/review/decision`](../src/craix/api/server.py#L625) | `review_decision`
 [`POST /api/review/items`](../src/craix/api/server.py#L606) | `review_items`
@@ -397,24 +398,24 @@ Código | Referencia
 [`POST /api/settings/detector`](../src/craix/api/server.py#L865) | `settings_detector`
 [`POST /api/shutdown`](../src/craix/api/server.py#L430) | `shutdown`
 [`POST /api/species/apply`](../src/craix/api/server.py#L789) | `species_apply`
-[`POST /api/species/approve-many`](../src/craix/api/server.py#L1191) | `species_approve_many`
+[`POST /api/species/approve-many`](../src/craix/api/server.py#L1195) | `species_approve_many`
 [`POST /api/species/cancel`](../src/craix/api/server.py#L785) | `species_cancel`
-[`POST /api/species/decision`](../src/craix/api/server.py#L1098) | `species_decision`
-[`POST /api/species/dictionary/add`](../src/craix/api/server.py#L1215) | `species_add`
-[`POST /api/species/dictionary/delete`](../src/craix/api/server.py#L1224) | `species_delete`
-[`POST /api/species/discard-file`](../src/craix/api/server.py#L1158) | `species_discard_file`
-[`POST /api/species/export`](../src/craix/api/server.py#L1236) | `species_export`
+[`POST /api/species/decision`](../src/craix/api/server.py#L1102) | `species_decision`
+[`POST /api/species/dictionary/add`](../src/craix/api/server.py#L1219) | `species_add`
+[`POST /api/species/dictionary/delete`](../src/craix/api/server.py#L1228) | `species_delete`
+[`POST /api/species/discard-file`](../src/craix/api/server.py#L1162) | `species_discard_file`
+[`POST /api/species/export`](../src/craix/api/server.py#L1240) | `species_export`
 [`POST /api/species/items`](../src/craix/api/server.py#L798) | `species_items`
 [`POST /api/species/preferencias`](../src/craix/api/server.py#L740) | `species_preferences`
-[`POST /api/species/remove-animal`](../src/craix/api/server.py#L1149) | `species_remove_animal`
-[`POST /api/species/restore-animal`](../src/craix/api/server.py#L1182) | `species_restore_animal`
-[`POST /api/species/restore-file`](../src/craix/api/server.py#L1172) | `species_restore_file`
-[`POST /api/species/similar`](../src/craix/api/server.py#L1124) | `species_similar`
+[`POST /api/species/remove-animal`](../src/craix/api/server.py#L1153) | `species_remove_animal`
+[`POST /api/species/restore-animal`](../src/craix/api/server.py#L1186) | `species_restore_animal`
+[`POST /api/species/restore-file`](../src/craix/api/server.py#L1176) | `species_restore_file`
+[`POST /api/species/similar`](../src/craix/api/server.py#L1128) | `species_similar`
 [`POST /api/species/start`](../src/craix/api/server.py#L768) | `species_start`
 [`POST /api/species/status`](../src/craix/api/server.py#L756) | `species_status`
-[`POST /api/summary/impact`](../src/craix/api/server.py#L1082) | `summary_impact`
-[`POST /api/summary/items`](../src/craix/api/server.py#L1091) | `summary_items`
-[`POST /api/time/{action}`](../src/craix/api/server.py#L965) | `time_action`
+[`POST /api/summary/impact`](../src/craix/api/server.py#L1086) | `summary_impact`
+[`POST /api/summary/items`](../src/craix/api/server.py#L1095) | `summary_items`
+[`POST /api/time/{action}`](../src/craix/api/server.py#L969) | `time_action`
 [`POST /api/tracks/request`](../src/craix/api/server.py#L805) | `tracks_request`
 
 </details>

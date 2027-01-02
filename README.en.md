@@ -23,7 +23,7 @@ Mineros Aluvial S.A.S. BIC (Colombia). Developed with the collaboration of the c
 | 1. Process | MegaDetector separates animals, people and empty files in videos and photos, follows each animal and counts individuals | – |
 | 2. Review | Shows each file with its bounding box | Approves, corrects, draws a missed animal |
 | 3. Identify species | SpeciesNet suggests the species, with a geofence by country. A visual memory suggests species from the animals you already confirmed | Accepts or corrects |
-| 4. Summary | Videos with each animal boxed and named; behaviour suggestions | Confirms the behaviours |
+| 4. Summary | Videos with each animal boxed and named; a local multimodal model (Qwen3.5 4B) watches the videos and suggests behaviours | Confirms the behaviours |
 | Analytics | Effort, events, abundance, activity, maps, reports and exports | Enters installation dates and criteria |
 | Traceability | Timeline of who decided what, with undo and redo | – |
 
@@ -40,6 +40,19 @@ Formulas are in [`docs/analitica.md`](docs/analitica.md) (in Spanish).
 - **Activity patterns**: diurnal, crepuscular or nocturnal, from the actual height of the sun.
 - **Tables for R and Excel**: records, events, effort, RAI, matrix, site covariates and species curve.
 - **Exports**: Camtrap DP 1.0.2, Darwin Core Archive, SiB Colombia templates, Timelapse, Excel, CSV, Word and PDF.
+
+## Behaviour analysis in video, on your computer
+
+crAIX includes a **local multimodal model**, [Qwen3.5 4B](https://huggingface.co/Qwen/Qwen3.5-4B), that looks at the videos and suggests what each animal is doing. It
+runs with [llama.cpp](https://github.com/ggml-org/llama.cpp) on your own computer: no cost, no internet, and the videos never leave it.
+
+- **Behaviours it suggests:** carrying something in its mouth, with young, interacting, eating or drinking, foraging on the ground, running, on a branch or trunk,
+  flying, scratching, grooming or marking, looking at the camera, several animals, and moving through. It also writes a short description.
+- **A person decides:** everything stays as a suggestion until someone confirms or corrects it. Results export to CSV.
+- **Installed by default** on Windows: the installer includes it, and `instalar.bat` downloads it (3.4 GB, once).
+- **For more detail**, INGA describes one video moment by moment with the AI you connect.
+
+In a small test with 17 videos from one region it found the 22 behaviours present and made up two. Details in [`docs/comportamiento.md`](docs/comportamiento.md) (in Spanish).
 
 ## What it does not do
 
@@ -61,7 +74,7 @@ Checked on 2 January 2027 against each project's own pages. Every tool changes, 
 |---|---|---|---|---|---|
 | Where it runs | Your computer | Your computer | Your computer | Your computer or local network | Cloud |
 | System | Windows; Linux experimental | Windows, macOS, Linux | Windows | Windows, macOS, Linux | Browser |
-| AI models | MegaDetector v5a and SpeciesNet | 53 models, several regional | Imports results from AddaxAI or MegaDetector | Not listed in its introduction | Its own, in the platform |
+| AI models | MegaDetector v5a, SpeciesNet and Qwen3.5 4B (behaviour) | 53 models, several regional | Imports results from AddaxAI or MegaDetector | Not listed in its introduction | Its own, in the platform |
 | Video | Yes | Yes | Yes | Not checked | Not directly |
 | Trap nights | Dates you enter, minus failures | First to last file | In your own analysis | Not checked | Not checked |
 | Team work | Turns, or split cameras | Split deployments, then merge | Not checked | Several people at once | Online, by project |
@@ -78,9 +91,9 @@ crAIX is a young project. It has no published accuracy study yet, so test it wit
 
 ## Install
 
-Windows 10 or 11 (64-bit) and about 10 GB of disk space. Recommended: 16 GB of memory and an NVIDIA card; it also works without one, more slowly.
+Windows 10 or 11 (64-bit) and about 20 GB of disk space. Recommended: 16 GB of memory and an NVIDIA card; it also works without one, more slowly.
 
-- **With the installer:** it includes the models. Ask the author for it.
+- **With the installer:** it includes all the models, behaviour included. Ask the author for it.
 - **From the code:** Python 3.10. Follow the [installation steps](README.md#instalación) (in Spanish).
 
 To switch to English, use the language menu at the top right.

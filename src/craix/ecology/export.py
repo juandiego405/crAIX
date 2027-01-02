@@ -30,6 +30,7 @@ from xml.sax.saxutils import escape
 
 from .. import __version__
 from ..storage.tables import to_csv, to_xlsx_book
+from . import dataset as D
 from . import store
 
 DWC = "http://rs.tdwg.org/dwc/terms/"
@@ -159,6 +160,8 @@ def occurrences(analysis_ds, observations, episodes, project, tax, grain="agrega
     for u in units:
         members = [obs_by[i] for i in u["miembros"]] if grain == "agregado" else [u]
         o = members[0]
+        ver = D.together(m["verificacion"] for m in members)
+        signed = [m for m in members if m["verificacion"] in ("persona", "persona_e_ia")] or members
         start = u["_inicio"]
         tz_ok = start is not None and start.tzinfo is not None
         dep = (u.get("despliegues") or [o.get("despliegue_id")])[0]
@@ -173,11 +176,12 @@ def occurrences(analysis_ds, observations, episodes, project, tax, grain="agrega
              "eventTime": start.strftime("%H:%M:%S%z") if tz_ok else "",
              **_taxon_fields(o, tax),
              "individualCount": count if count is not None else "",
-             "identifiedBy": "; ".join(sorted({m["revisor"] for m in members if m.get("revisor")})),
-             "dateIdentified": max((m.get("fecha_revision") or "") for m in members).replace(" ", "T"),
-             "identificationVerificationStatus": "verificado por persona",
-             "identificationRemarks": "Propuesta automática SpeciesNet revisada por una persona (" +
+             "identifiedBy": "; ".join(sorted({n for m in signed for n in (m.get("revisor") or "").split("; ") if n})),
+             "dateIdentified": max((m.get("fecha_revision") or "") for m in signed).replace(" ", "T"),
+             "identificationVerificationStatus": VERIFIED_BY[ver],
+             "identificationRemarks": f"Propuesta automática SpeciesNet, {REMARK[ver]} (" +
                                       ", ".join(sorted({m["decision"] for m in members})) + ").",
+             "_ver": ver,
              "recordedBy": who, "samplingProtocol": cmp_.get("protocolo") or project["proyecto"].get("metodologia") or "",
              **_location(project, o.get("estacion_id"), start, generalize),
              "occurrenceRemarks": (f"Grano: {'episodio independiente' if grain == 'agregado' else 'archivo'}; "
@@ -497,6 +501,14 @@ def verify_dwca(blob: bytes) -> dict:
 
 
 # ------------------------------------------------------------------------------------- Camtrap DP
+# Camtrap DP solo admite human o machine. Si una persona confirmo la especie en el registro, es human; si no consta quien, va vacio.
+VERIFIED_BY = {"persona": "verificado por persona", "persona_e_ia": "verificado por persona", "ia": "aceptado por IA, sin verificación de una persona",
+               "sin_nombre": "aceptado, sin constancia de quién"}
+REMARK = {"persona": "revisada por una persona", "persona_e_ia": "revisada por una persona; otros recortes del registro los aceptó la IA",
+          "ia": "aceptada por la IA sin revisión de una persona", "sin_nombre": "aceptada sin constancia de quién la revisó"}
+METHOD = {"persona": "human", "persona_e_ia": "human", "ia": "machine", "sin_nombre": ""}
+
+
 def camtrap_dp(ds, observations, episodes, project, eff_summary, tax) -> tuple[bytes, dict]:
     from .timeutil import localize, parse_local
     errors = []
@@ -545,16 +557,16 @@ def camtrap_dp(ds, observations, episodes, project, eff_summary, tax) -> tuple[b
                                  "eventID": "", "eventStart": start, "eventEnd": end, "observationLevel": "media",
                                  "observationType": "animal", "scientificName": tf["scientificName"],
                                  "count": o["conteo_taxon"] if o.get("conteo_taxon") else "",
-                                 "classificationMethod": "machine" if (o.get("revisor") or "").startswith("IA ·") else "human",
+                                 "classificationMethod": METHOD[o["verificacion"]],
                                  "classifiedBy": o.get("revisor", ""),
                                  "classificationTimestamp": "", "observationComments":
-                                     f"recortes={o['recortes']}; recorridos={o['recorridos']}"})
+                                     f"recortes={o['recortes']}; recorridos={o['recorridos']}; aceptados_por_ia={o['recortes_ia']}"})
         elif m.get("revision") in ("aprobado", "corregido"):
             obs_rows.append({"observationID": "OBS-" + m["id"][4:], "deploymentID": m["despliegue_id"],
                              "mediaID": m["id"], "eventID": "", "eventStart": start, "eventEnd": end,
                              "observationLevel": "media",
                              "observationType": "human" if m.get("persona") else "blank",
-                             "classificationMethod": "machine" if (m.get("revisor_archivo") or "").startswith("IA ·") else "human",
+                             "classificationMethod": METHOD[D.origin(m.get("revisor_archivo"))],
                              "classifiedBy": m.get("revisor_archivo") or ""})
     for e in episodes:
         dep = e["despliegues"][0]
@@ -565,8 +577,9 @@ def camtrap_dp(ds, observations, episodes, project, eff_summary, tax) -> tuple[b
                          "eventStart": e["_inicio"].isoformat(timespec="seconds"),
                          "eventEnd": e["_fin"].isoformat(timespec="seconds"), "observationLevel": "event",
                          "observationType": "animal", "scientificName": tf["scientificName"],
-                         "count": e["grupo_max_revisado"] or "", "classificationMethod": "human",
-                         "observationComments": "Evento independiente de crAIX; count = máximo simultáneo revisado."})
+                         "count": e["grupo_max_revisado"] or "", "classificationMethod": METHOD[e["verificacion"]],
+                         "classifiedBy": e["revisor"],
+                         "observationComments": "Evento independiente de crAIX; count = máximo simultáneo" + (" revisado." if e["grupo_max_fuente"] == "revisado" else ", sin constancia de revisión.")})
     dcols = ["deploymentID", "locationID", "locationName", "latitude", "longitude", "coordinateUncertainty",
              "deploymentStart", "deploymentEnd", "cameraID", "cameraModel", "cameraHeight", "baitUse", "habitat",
              "deploymentGroups", "deploymentComments"]

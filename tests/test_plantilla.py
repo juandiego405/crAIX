@@ -72,7 +72,7 @@ def test_word_image_and_excel(full, monkeypatch):
     links = set(re.findall(r'r:(?:embed|id)="(\w+)"', z.read("word/document.xml").decode()))
     assert links <= set(re.findall(r'Id="(\w+)"', z.read("word/_rels/document.xml.rels").decode()))
     shown = viewer.page(full.data / d["archivo"])
-    assert "background:#0D3B33" in shown and "crAIX" in shown                                           # en el chat se ve con su encabezado
+    assert "color:#0D3B33" in shown and "crAIX" in shown                                           # en el chat se ve con su encabezado
 
     def shot(page, kind, *more):
         im = Image.new("RGB", (900, 3200), "#ff00ff")
@@ -303,3 +303,34 @@ def test_the_scientific_style_says_how_it_was_done(full, own_look):
     assert "cientifica" in str(got)
     page = text(full)[0]
     assert "Métodos y fuentes" in page and "MegaDetector v5a" in page and "arXiv:1907.06772" in page
+
+
+def _paper_logo(back, draw):
+    import base64
+    from PIL import Image, ImageDraw
+    from craix import estilo, organizacion
+    im = Image.new("RGBA", (600, 200), back)
+    draw(ImageDraw.Draw(im))
+    out = io.BytesIO()
+    im.save(out, "PNG")
+    organizacion.save(base64.b64encode(out.getvalue()).decode())
+    return Image.open(io.BytesIO(estilo.logo())).convert("RGBA")
+
+
+@pytest.mark.parametrize("back", ["#0057b8", "white", "black"])
+def test_only_the_symbol_of_the_logo_reaches_the_report(own_look, back):
+    def draw(d):
+        d.ellipse((30, 30, 170, 170), "#e07b00")
+        d.rectangle((260, 60, 560, 140), "#333333" if back == "white" else "white")
+    im = _paper_logo(back, draw)
+    assert im.getpixel((0, 0))[3] == 0 and im.getpixel((180, 70))[3] == 0                                      # sin fondo
+    assert im.getpixel((70, 70)) == (224, 123, 0, 255)                                                         # el símbolo, con su color
+    r, g, b, a = im.getpixel((400, 70))
+    assert a == 255 and own_look.contrast(f"#{r:02X}{g:02X}{b:02X}") >= 4.5                                    # las letras se leen en la hoja
+
+
+def test_the_white_inside_the_drawing_keeps_its_color(own_look):
+    def draw(d):
+        d.ellipse((30, 30, 170, 170), "#1b7a3a")
+        d.rectangle((80, 80, 120, 120), "white")
+    assert _paper_logo((0, 0, 0, 0), draw).getpixel((70, 70)) == (255, 255, 255, 255)

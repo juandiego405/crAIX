@@ -443,7 +443,7 @@
 "No hay archivos procesados en esta carpeta.": "No processed files in this folder.",
 "persona": "person",
 "Ningún archivo seleccionado": "No files selected",
-"Solo personas": "Persons only",
+"Solo personas": "People only",
 "Modelo: {1}": "Model: {1}",
 "chip {1}": "chip {1}",
 "st {1}": "st {1}",
@@ -6037,5 +6037,18 @@
 "Tabla con todas las cámaras: pegue desde Excel Cámara, Este y Norte": "Table with all cameras: paste Camera, East and North from Excel",
 "Se cuenta la hora de inicio de cada encuentro independiente.": "The start time of each independent encounter is counted.",
 "Se cuenta la hora de cada archivo con la especie.": "The time of each file with the species is counted.",
-"La fase del día usa la altura del sol en la estación (diurno > −0,833°, crepuscular hasta −6°, crepúsculo civil, nocturno por debajo; límites configurables) y solo se calcula con coordenadas y zona horaria.": "The phase of day uses the sun's height at the station (diurnal > −0.833°, crepuscular down to −6°, civil twilight, nocturnal below; configurable limits) and is only calculated with coordinates and time zone."
+"La fase del día usa la altura del sol en la estación (diurno > −0,833°, crepuscular hasta −6°, crepúsculo civil, nocturno por debajo; límites configurables) y solo se calcula con coordenadas y zona horaria.": "The phase of day uses the sun's height at the station (diurnal > −0.833°, crepuscular down to −6°, civil twilight, nocturnal below; configurable limits) and is only calculated with coordinates and time zone.",
+"Especie confirmada por": "Species confirmed by",
+"Personas o IA": "People or AI",
+"{1} registro aceptado solo por la IA": "{1} record accepted only by the AI",
+"{1} registros aceptados solo por la IA": "{1} records accepted only by the AI",
+"Cuentan en los resultados y las entregas lo dicen. Puede dejar solo lo que confirmó una persona.": "They count in the results and the exports say so. You can keep only what a person confirmed.",
+"Dejar solo personas": "Keep people only",
+"{1} registro no tiene confirmación de una persona: la entrega lo dice.": "{1} record has not been confirmed by a person: the export says so.",
+"{1} registros no tienen confirmación de una persona: la entrega lo dice.": "{1} records have not been confirmed by a person: the export says so.",
+"No se pudieron leer los registros de la campaña. No se cambió nada: cierre los programas que estén usando la carpeta y vuelva a intentarlo.": "The survey records could not be read. Nothing was changed: close any programs using the folder and try again.",
+"Conteos directos de entidades y archivos originales; especies confirmadas = taxones distintos a rango especie, aceptados o corregidos.": "Direct counts of entities and original files; confirmed species = distinct taxa at species rank, accepted or corrected.",
+"{1} registro(s) con la especie aceptada solo por la IA, sin confirmación de una persona: cuentan en los resultados.": "{1} record(s) with the species accepted only by the AI, not confirmed by a person: they count in the results.",
+"{1} registro(s) sin constancia de quién aceptó la especie: cuentan en los resultados.": "{1} record(s) with no trace of who accepted the species: they count in the results.",
+"Un registro cuenta cuando la especie fue aceptada, por una persona o por la IA. Para usar solo lo confirmado por personas, elija **Más filtros → Especie confirmada por → Solo personas**.": "A record counts once its species has been accepted, by a person or by the AI. To use only what people confirmed, choose **More filters → Species confirmed by → People only**."
 }

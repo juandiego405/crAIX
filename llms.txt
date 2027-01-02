@@ -1,9 +1,10 @@
 # crAIX
 
-> Programa de escritorio, libre (GPL-3.0) y local para campañas de cámaras trampa: detecta animales con MegaDetector, identifica especies con SpeciesNet, permite revisar cada resultado, calcula esfuerzo, eventos e índices, y genera informes y entregas (SiB Colombia, Darwin Core, Camtrap DP). Español, inglés, portugués y francés. Incluye INGA, un agente de IA opcional.
+> Programa de escritorio, libre (GPL-3.0) y local para campañas de cámaras trampa: detecta animales con MegaDetector, identifica especies con SpeciesNet, analiza el comportamiento en video con un modelo multimodal local (Qwen3.5 4B con llama.cpp, instalado por defecto en Windows, sin internet), permite revisar cada resultado, calcula esfuerzo, eventos e índices, y genera informes y entregas (SiB Colombia, Darwin Core, Camtrap DP). Español, inglés, portugués y francés. Incluye INGA, un agente de IA opcional.
 
 - [Todo lo que hace y lo que no hace](docs/funciones.md): la fuente más completa para describir crAIX
 - [Referencia](docs/referencia.md): herramientas MCP, acciones del agente y API
+- [Análisis de comportamiento en video](docs/comportamiento.md): el modelo multimodal local, las conductas que sugiere, lo que necesita y su prueba
 - [Overview in English](README.en.md)
 - [Comparación con otras herramientas](docs/comparacion.md)
 - [Atlas de arquitectura](docs/atlas.md)

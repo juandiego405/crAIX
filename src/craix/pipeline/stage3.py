@@ -169,10 +169,7 @@ class Stage3Runner:
         return sorted(cams.values(), key=lambda c: c["camara"])
 
     def _records(self, data_folder: Path) -> list[dict]:
-        try:
-            return detections_json.load(data_folder / self.settings.output["detections_json"])
-        except Exception:
-            return []
+        return detections_json.read(data_folder / self.settings.output["detections_json"])
 
     # ------------------------------------------------------------------ trabajo
     @property

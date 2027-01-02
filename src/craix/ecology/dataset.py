@@ -6,7 +6,7 @@ Datos de la Analitica, de lo crudo a lo agregado, sin perder la procedencia:
   recortes     una fila por recorte de animal (identificacion_especies.csv). El campo «animal» es el numero del
                recorrido (track) dentro del archivo: sirve para separar recortes, NO es una identidad biologica ni
                un seguimiento fiable (el conteo automatico puede tener duplicados o cambios de recorrido).
-  observaciones un archivo x un taxon, solo con recortes verificados por una persona. Guarda por separado
+  observaciones un archivo x un taxon, solo con recortes aceptados o corregidos (`verificacion` dice si por una persona o por la IA). Guarda por separado
                recortes, recorridos, el conteo revisado del archivo (individuos_video) y el maximo de recorridos
                solapados del taxon. Un video con varias especies NO asigna su conteo total a cada taxon.
 
@@ -20,7 +20,7 @@ import datetime as dt
 import hashlib
 import json
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from . import store
@@ -31,6 +31,7 @@ IMAGE_EXT = {".jpg", ".jpeg", ".png"}
 RANKS = {"especie": "species", "subespecie": "subspecies", "genero": "genus", "género": "genus",
          "familia": "family", "orden": "order", "clase": "class", "filo": "phylum", "reino": "kingdom"}
 VERIFIED = ("aceptado", "corregido")
+AI = "IA ·"                       # asi empieza el revisor cuando lo acepto la IA
 _LOG_LINE = re.compile(r"\[(?P<cam>[^\]]+)\]\s+(?P<name>.+?)\s+->\s+(?P<res>ANIMAL|PERSONA|sin animales|ERROR)\b")
 _DUP = re.compile(r"_dup\d+(?=\.[^.]+$)")
 
@@ -357,6 +358,30 @@ def _max_overlap(intervals: list[tuple[int, int]]) -> int | None:
     return best
 
 
+def origin(reviewer: str) -> str:
+    """Quien decidio: persona, ia o sin_nombre (no consta: nunca se supone que fue una persona)."""
+    who = (reviewer or "").strip()
+    return "ia" if who.startswith(AI) else "persona" if who else "sin_nombre"
+
+
+def together(origins) -> str:
+    """Lo mismo para varias decisiones juntas, sin importar su orden: persona, persona_e_ia, ia o sin_nombre."""
+    s = set(origins)
+    if s & {"persona", "persona_e_ia"}:
+        return "persona" if s == {"persona"} else "persona_e_ia"
+    return "ia" if "ia" in s else "sin_nombre"
+
+
+def scope(ds: Dataset, filters: dict | None) -> Dataset:
+    """Con identificacion = «persona», lo que no confirmo una persona queda como pendiente. Asi no cuenta como deteccion y
+    tampoco como ausencia en la matriz (queda NA)."""
+    if (filters or {}).get("identificacion") != "persona":
+        return ds
+    out = replace(ds, crops=[{**c, "verificado": c["verificado"] and origin(c["revisor"]) == "persona"} for c in ds.crops])
+    out.observations = observations(out)
+    return out
+
+
 def observations(ds: Dataset) -> list[dict]:
     """Un registro por archivo y taxon, solo con recortes verificados. Si el archivo tiene recortes pendientes
     la observacion queda marcada «revision_incompleta» (la especie confirmada cuenta;
@@ -376,6 +401,8 @@ def observations(ds: Dataset) -> list[dict]:
         single = len(taxa) == 1
         for key, cs in taxa.items():
             c0 = cs[0]
+            by = together(origin(c["revisor"]) for c in cs)
+            signed = [c for c in cs if origin(c["revisor"]) == "persona"] or [c for c in cs if c["revisor"]] or cs
             video_count = next((c["individuos_video"] for c in cs if c["individuos_video"] is not None), None)
             if single and pending == 0 and video_count is not None:
                 rev = next((c.get("conteo_revisado") for c in cs if c.get("conteo_revisado") not in (None, "")), None)
@@ -405,7 +432,9 @@ def observations(ds: Dataset) -> list[dict]:
                 "inicio": m.get("inicio", ""), "fin": m.get("fin", ""), "_inicio": m.get("_inicio"),
                 "_fin": m.get("_fin"), "zona_ok": m.get("zona_ok", False),
                 "fecha_estimada": m.get("fecha_estimada", False),
-                "revisor": c0["revisor"], "fecha_revision": max(c["fecha_revision"] for c in cs),
+                "revisor": "; ".join(sorted({c["revisor"] for c in signed if c["revisor"]})),
+                "fecha_revision": max(c["fecha_revision"] for c in signed),      # de quien firma, no de otro
+                "verificacion": by, "recortes_ia": sum(origin(c["revisor"]) == "ia" for c in cs),
                 "decision": "corregido" if any(c["estado"] == "corregido" for c in cs) else "aceptado",
                 "pais": c0["pais"], "recortes_ids": [c["id"] for c in cs],
             })

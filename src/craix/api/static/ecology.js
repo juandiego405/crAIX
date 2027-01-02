@@ -53,6 +53,7 @@
       desde: per ? $("efFrom").value || null : null, hasta: per ? $("efTo").value || null : null,
       estaciones: $("efSt").value ? [$("efSt").value] : null, despliegue: $("efDep").value || null,
       taxon: $("efTax").value || null, revision: $("efRev").value || null,
+      identificacion: $("efWho").value || null,
     };
   }
   function fillSelect(id, items, all) {
@@ -63,7 +64,7 @@
   function renderChips() {
     const o = E.a ? E.a.opciones : { estaciones: [], despliegues: [], taxones: [] };
     const label = { efSt: ["Estación", (v) => (o.estaciones.find((s) => s.id === v) || {}).nombre || v], efDep: ["Despliegue", (v) => v],
-      efTax: ["Especie", (v) => (o.taxones.find((t) => t[0] === v) || [])[1] || v], efRev: ["Revisión", (v) => v] };
+      efTax: ["Especie", (v) => (o.taxones.find((t) => t[0] === v) || [])[1] || v], efRev: ["Revisión", (v) => v], efWho: ["Especie confirmada por", () => "Solo personas"] };
     const act = Object.keys(label).filter((id) => $(id).value);
     $("efMoreN").textContent = act.length; $("efMoreN").hidden = !act.length;
     const chips = act.map((id) => `<button type="button" class="ef-chip" data-clear="${id}" title="Quitar filtro">${label[id][0]}: <b>${esc(label[id][1]($(id).value))}</b> ✕</button>`);
@@ -168,6 +169,7 @@
     if (inv.sin_procesar) out.push({ id: "procesar", icon: "play", t: `Procesar ${pl(inv.sin_procesar, "archivo restante", "archivos restantes")}`, s: "Los incorpora a las especies, los encuentros y el mapa.", b: "Ir a Procesar" });
     if (q.pendientes_revision.length) out.push({ id: "revisar", icon: "eye", t: `Revisar ${pl(q.pendientes_revision.length, "archivo procesado", "archivos procesados")}`, s: "Confirme qué archivos tienen animales; solo así cuentan en los resultados.", b: "Ir a Revisar" });
     if (q.recortes_pendientes.length) out.push({ id: "recortes", icon: "paw", t: `Verificar ${pl(q.recortes_pendientes.length, "recorte", "recortes")}`, s: "Solo las especies verificadas entran al inventario y a los encuentros.", b: "Ir a Identificar" });
+    if (q.solo_ia.length) out.push({ id: "soloia", icon: "eye", t: `${pl(q.solo_ia.length, "registro aceptado", "registros aceptados")} solo por la IA`, s: "Cuentan en los resultados y las entregas lo dicen. Puede dejar solo lo que confirmó una persona.", b: "Dejar solo personas" });
     const unplaced = cov.mapa.faltan.length - (cams.traslados || 0) - (cams.conflictos || 0);
     if (unplaced > 0) out.push({ id: "ubicar", icon: "pin", t: `Ubicar ${pl(unplaced, "cámara", "cámaras")}`, s: "Incorpora al mapa los registros de esas cámaras.", b: "Completar ubicaciones" });
     if (cams.traslados) out.push({ id: "traslados", icon: "pin", t: `Confirmar ${pl(cams.traslados, "traslado", "traslados")}`, s: "El GPS indica dos sitios: cada foto queda en el sitio donde se tomó.", b: "Revisar" });
@@ -189,6 +191,7 @@
   async function doTask(id, ids, dep) {
     if (id === "fuera") return dep ? editEntity("despliegues", dep) : locFill("fechas");
     if (id === "zona") return go("config");
+    if (id === "soloia") { $("efWho").value = "persona"; return $("efWho").dispatchEvent(new Event("change")); }
     if (id === "reloj") return clockDialog(E.a.calidad.reloj_dudoso);
     if (id === "reloj0") return clockDialog();
     if (id === "falla") return editEntity("fallas", dep);
@@ -898,6 +901,7 @@
       <dl class="eco-dl"><dt>Perfil</dt><dd><b>${S.tipo === "registros" ? "Registros biológicos" : "Eventos de muestreo"}</b></dd><dt>Alcance</dt><dd>${scopeText()}</dd>
       <dt>Datos</dt><dd><b>${S.tipo === "registros" ? `${nf(p.filas)} registros · ${nf(p.especies)} especies` : `${nf(p.filas)} eventos`}</b></dd><dt>Formato</dt><dd><b>${esc(fmtName)}</b></dd></dl>
       <div class="eco-status">${status}<p class="muted">${empty ? esc(p.motivo_vacio || "No hay registros con estos filtros.") : S.formato !== "sib" ? "Se verifica la estructura al reabrir el paquete." : tpl ? (p.bloqueantes ? "Hay registros sin campos obligatorios: se entregan marcados." : "Se llenará la plantilla oficial con su formato.") : "No validado con la plantilla oficial."}</p></div>
+      ${S.tipo === "registros" && p.sin_persona ? `<p class="eco-note">${ic("info")}${pl(p.sin_persona, "registro no tiene", "registros no tienen")} confirmación de una persona: la entrega lo dice.</p>` : ""}
       ${btn(S.formato === "sib" && !tpl ? "Preparar borrador" : "Preparar entrega", `id="sibGo" ${empty ? "disabled" : ""}`, "primary block", "play")}
       <p class="muted center">No se publica automáticamente.</p>
       <button type="button" class="eco-link" id="sibPrev">${ic("file")}Ver contenido</button>`);
@@ -2220,10 +2224,10 @@
   });
 
   // ------------------------------------------------------------------ eventos de la interfaz
-  ["efCamp", "efCam", "efFrom", "efTo", "efSt", "efDep", "efTax", "efRev"].forEach((id) => $(id).addEventListener("change", () => { E.sib.preview = null; E.sib.result = null; load(); }));
+  ["efCamp", "efCam", "efFrom", "efTo", "efSt", "efDep", "efTax", "efRev", "efWho"].forEach((id) => $(id).addEventListener("change", () => { E.sib.preview = null; E.sib.result = null; load(); }));
   $("efPer").addEventListener("change", () => { $("efDates").hidden = $("efPer").value !== "custom"; if ($("efPer").value !== "custom") { $("efFrom").value = ""; $("efTo").value = ""; load(); } });
   $("efMore").addEventListener("click", () => { const p = $("efMorePanel"); p.hidden = !p.hidden; $("efMore").setAttribute("aria-expanded", String(!p.hidden)); });
-  $("efClear").addEventListener("click", () => { ["efCamp", "efCam", "efSt", "efDep", "efTax", "efRev", "efFrom", "efTo"].forEach((id) => ($(id).value = "")); $("efPer").value = ""; $("efDates").hidden = true; load(); });
+  $("efClear").addEventListener("click", () => { ["efCamp", "efCam", "efSt", "efDep", "efTax", "efRev", "efWho", "efFrom", "efTo"].forEach((id) => ($(id).value = "")); $("efPer").value = ""; $("efDates").hidden = true; load(); });
   $("efChips").addEventListener("click", (e) => { const c = e.target.closest("[data-clear]"); if (c) { $(c.dataset.clear).value = ""; load(); } });
   $("ecoProj").addEventListener("click", () => go("config"));
   // «Ver analítica de la campaña» (Resumen) abre siempre la Vista general

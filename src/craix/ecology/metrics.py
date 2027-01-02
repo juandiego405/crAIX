@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import collections
 import datetime as dt
+import statistics
 import math
 
 from . import dataset as dat
@@ -22,7 +23,7 @@ MIN_ACTIVITY_N = 10          # por debajo no se muestran porcentajes ni curvas d
 
 FORMULAS = [
     {"id": "inventario", "nombre": "Inventario",
-     "formula": "Conteos directos de entidades y archivos originales; especies confirmadas = taxones distintos a rango especie verificados por una persona.",
+     "formula": "Conteos directos de entidades y archivos originales; especies confirmadas = taxones distintos a rango especie, aceptados o corregidos.",
      "requisitos": "Archivos de la carpeta madre (o del CSV importado, con universo incompleto).",
      "denominador": "No aplica.",
      "limites": "Los recortes no son individuos. Familia, género u orden no suman especies adicionales."},
@@ -185,7 +186,7 @@ def groups(episodes: list[dict]) -> list[dict]:
         out.append({"taxon_clave": k, "taxon": es[0]["taxon"], "eventos": len(es), "eventos_con_conteo": len(vals),
                     "distribucion": dict(sorted(collections.Counter(vals).items())),
                     "maximo": max(vals) if vals else None,
-                    "mediana": sorted(vals)[len(vals) // 2] if vals else None,
+                    "mediana": statistics.median(vals) if vals else None,
                     "sin_conteo": len(es) - len(vals),
                     "ids": [e["id"] for e in es]})
     return sorted(out, key=lambda r: -r["eventos"])
@@ -330,6 +331,8 @@ def quality(ds, media, obs, taxa_queue: list | None = None) -> dict:
         "corregidos": sum(c["estado"] == "corregido" for c in crops),
         "recortes_pendientes": [c["id"] for c in crops if not c["verificado"]],
         "sin_identificacion": [c["id"] for c in crops if c["verificado"] and not c["nombre_cientifico"]],
+        "solo_ia": [o["id"] for o in obs if o["verificacion"] == "ia"],
+        "sin_revisor": [o["id"] for o in obs if o["verificacion"] == "sin_nombre"],
         "rango_superior": [o["id"] for o in obs if o["rango"] not in SPECIES_RANKS],
         "fechas_estimadas": [m["id"] for m in media if m.get("fecha_estimada") and m.get("fecha_camara")],
         "sin_fecha": [m["id"] for m in media if not m.get("fecha_camara")],

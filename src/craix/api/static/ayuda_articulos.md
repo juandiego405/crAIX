@@ -382,6 +382,8 @@ Se calculan con ocasiones en que se detectó cada especie, no con el número de 
 
 > Solo cuentan los registros verificados a nivel de especie. Los que quedaron en familia o género no suman.
 
+Un registro cuenta cuando la especie fue aceptada, por una persona o por la IA. Para usar solo lo confirmado por personas, elija **Más filtros → Especie confirmada por → Solo personas**.
+
 # ocupacion | Uso observado u ocupación ingenua | Analítica
 busca: ocupacion ingenua uso observado estaciones deteccion historia presencia ausencia
 vista: viewEco
@@ -753,6 +755,8 @@ Es software libre con licencia GPL-3.0 o posterior: se puede usar, estudiar, mod
 - **MegaDetector:** licencia MIT
 - **YOLOv5:** GPL-3.0
 - **SpeciesNet:** Apache 2.0
+- **Qwen3.5 4B:** Apache 2.0
+- **llama.cpp:** MIT
 - **Canto del paujil:** Christoph Moning, iNaturalist 157636960, CC BY 4.0
 
 La versión instalada aparece en «Estado del sistema». Inclúyala si cita el programa.

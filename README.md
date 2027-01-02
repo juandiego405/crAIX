@@ -22,7 +22,7 @@ Autor: [Juan Diego Sánchez Cardona](https://www.linkedin.com/in/juan-diego-s%C3
 | 1. Procesar | MegaDetector separa animales, personas y vacíos en videos y fotos, sigue a cada animal y cuenta individuos | – |
 | 2. Revisar | Muestra cada archivo con su recuadro | Aprueba, corrige, dibuja el animal que faltó |
 | 3. Identificar especies | SpeciesNet propone la especie con geocerca por país; «Se parece a…» sugiere según lo que usted ya confirmó | Acepta o corrige |
-| 4. Resumen | Videos con el recuadro y el nombre de cada animal; análisis de comportamiento | Confirma las conductas |
+| 4. Resumen | Videos con el recuadro y el nombre de cada animal; un modelo multimodal local (Qwen3.5 4B) mira los videos y sugiere el comportamiento | Confirma las conductas |
 | Analítica | Esfuerzo, eventos, abundancia, actividad, mapas, informes y entregas | Escribe fechas de instalación y criterios |
 | Trazabilidad | Línea de tiempo de quién decidió qué, con deshacer y rehacer | – |
 
@@ -40,6 +40,19 @@ Detalle y fórmulas en [`docs/analitica.md`](docs/analitica.md).
 - **Corrección del reloj**: si una o varias cámaras quedaron con la fecha mal, se escribe qué marcaban y qué hora era, y se corrigen todas a la vez. crAIX avisa
   cuando la fecha de una cámara no va con las demás. La hora original se conserva.
 - **Entregas**: plantillas del SiB Colombia, Darwin Core Archive, Camtrap DP (el estándar que aceptan GBIF y camtrapR), Timelapse, informes y fotos.
+
+### Análisis de comportamiento en video, en su equipo
+
+crAIX incluye un **modelo multimodal local**, [Qwen3.5 4B](https://huggingface.co/Qwen/Qwen3.5-4B), que mira los videos y sugiere qué hace cada animal. Se ejecuta
+con [llama.cpp](https://github.com/ggml-org/llama.cpp) en el propio computador: no cuesta, no necesita internet y los videos no salen del equipo.
+
+- **Conductas que sugiere:** lleva algo en la boca, con cría, interactúan, come o bebe, busca en el suelo, corre, en rama o tronco, vuela, se rasca, acicala o
+  marca, mira a la cámara, varios animales y se desplaza. Además escribe una descripción corta.
+- **Una persona decide:** todo queda como sugerido hasta que alguien lo confirma o corrige. Se descarga en una tabla CSV.
+- **Se instala por defecto** en Windows: viene en el instalador, y `instalar.bat` lo descarga (3,4 GB, una vez).
+- **Para un análisis más fino**, INGA describe un video por momentos con la IA que usted conecte.
+
+Qué tan bien acierta, qué memoria necesita y cómo funciona: [`docs/comportamiento.md`](docs/comportamiento.md).
 
 ### INGA, el auxiliar biólogo (opcional)
 
@@ -81,7 +94,7 @@ INGA, que conversa en el idioma en que le escriban. Las traducciones se hicieron
 
 ## Instalación
 
-**Requisitos:** Windows 10 u 11 de 64 bits y unos 10 GB libres en disco. Recomendado: 16 GB de memoria y una tarjeta NVIDIA.
+**Requisitos:** Windows 10 u 11 de 64 bits y unos 20 GB libres en disco. Recomendado: 16 GB de memoria y una tarjeta NVIDIA.
 
 **Con el instalador.** Trae los modelos: no hay que instalar Python ni descargar nada más. Pídalo al autor.
 
@@ -90,7 +103,8 @@ INGA, que conversa en el idioma en que le escriban. Las traducciones se hicieron
 1. Descargue [`md_v5a.0.0.pt`](https://github.com/agentmorris/MegaDetector/releases/download/v5.0/md_v5a.0.0.pt) y póngalo en `models/`.
 2. Ponga el clasificador de [SpeciesNet](https://github.com/google/cameratrapai) v4.0.3a (`always_crop_99710272_22x8_v12_epoch_00148.pt`) en `models/speciesnet/v4.0.3a/`.
    Los demás archivos de esa carpeta ya vienen aquí.
-3. Doble clic en **`instalar.bat`**. Al terminar queda el ícono **crAIX** en el Escritorio.
+3. Doble clic en **`instalar.bat`**. Queda el ícono **crAIX** en el Escritorio y, de último, se descarga el modelo de comportamiento (3,4 GB). Si se corta, ejecútelo
+   otra vez y sigue donde iba. Para no instalarlo, defina antes `CRAIX_LIGERO=1`.
 
 Instalación manual equivalente:
 
@@ -98,6 +112,7 @@ Instalación manual equivalente:
 py -3.10 -m venv .venv
 .venv\Scripts\python -m pip install -r requirements.txt
 .venv\Scripts\python -m pip install -e . --no-deps
+.venv\Scripts\python -m craix.comportamiento
 .venv\Scripts\python -m craix
 ```
 
@@ -120,7 +135,7 @@ El botón **?** abre la ayuda completa, con buscador y ejemplos.
 | [INGA](docs/inga.md) y [chat](docs/chat.md) | Qué puede pedirle, cómo conectarla y cuánto consume |
 | [Conectar otras IA](docs/mcp.md) | Claude, ChatGPT y otros clientes MCP |
 | [Se parece a…](docs/lector.md) | Cómo aprende de sus correcciones |
-| [Comportamiento](docs/comportamiento.md) | Qué conductas reconoce y con qué modelo |
+| [Comportamiento](docs/comportamiento.md) | El modelo multimodal local: qué conductas reconoce, qué necesita y cómo acierta |
 | [Trazabilidad](docs/trazabilidad.md) | Línea de tiempo y origen de cada dato |
 | [Integridad](docs/integridad.md) | Cortes de luz, varias ventanas y carpetas compartidas |
 | [Plantilla del SiB](docs/plantilla_sib.md) | Campos de la entrega para el SiB Colombia |
@@ -138,7 +153,7 @@ src/craix/
 ├── review/          revisión humana, deshacer y rehacer
 ├── species/         SpeciesNet, taxonomía y geocerca
 ├── lector/          memoria visual «Se parece a…»
-├── comportamiento/  conductas en video con un modelo local
+├── comportamiento/  conductas en video con un modelo multimodal local (Qwen3.5 4B)
 ├── ecology/         esfuerzo, eventos, índices, mapas, SiB, Darwin Core y Camtrap DP
 ├── analytics/       tiempos de trabajo y ahorro
 ├── agent/, chat/    INGA: propuestas, permisos, informes y conversación
@@ -170,6 +185,8 @@ Componentes de terceros, cada uno con su propia licencia:
 | MegaDetector | MIT |
 | YOLOv5 (lo usa MegaDetector) | GPL-3.0 |
 | SpeciesNet | Apache 2.0 |
+| Qwen3.5 4B (comportamiento) | Apache 2.0 |
+| llama.cpp | MIT |
 | Leaflet, markercluster, highlight.js, xterm.js, banderas, tipografía Inter | El archivo `LICENSE` de cada carpeta en `src/craix/api/static/vendor` |
 | Municipios DIVIPOLA | `src/craix/ecology/data/LICENSE-divipola.txt` |
 | Canto del paujil (Christoph Moning, iNaturalist 157636960) | CC BY 4.0, recortado y filtrado |

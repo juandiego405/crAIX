@@ -298,11 +298,7 @@ class ReviewService:
         return [rec["roi_detection"]] if rec.get("roi_detection") else []
 
     def _safe_json(self, data_folder: Path) -> list[dict]:
-        try:
-            return detections_json.load(self._json_path(data_folder))
-        except Exception as exc:
-            logger.warning(f"No se pudo leer {self.settings.output['detections_json']}: {exc}")
-            return []
+        return detections_json.read(self._json_path(data_folder))
 
     # ------------------------------------------------------------------ decisiones
     @one_at_a_time

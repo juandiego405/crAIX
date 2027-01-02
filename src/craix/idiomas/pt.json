@@ -443,7 +443,7 @@
 "No hay archivos procesados en esta carpeta.": "Nenhum arquivo processado nesta pasta.",
 "persona": "pessoa",
 "Ningún archivo seleccionado": "Nenhum arquivo selecionado",
-"Solo personas": "Apenas pessoas",
+"Solo personas": "Somente pessoas",
 "Modelo: {1}": "Modelo: {1}",
 "chip {1}": "chip {1}",
 "st {1}": "st {1}",
@@ -6012,5 +6012,18 @@
 "Tabla con todas las cámaras: pegue desde Excel Cámara, Este y Norte": "Tabela com todas as câmeras: cole do Excel Câmera, Leste e Norte",
 "Se cuenta la hora de inicio de cada encuentro independiente.": "Conta-se a hora de início de cada encontro independente.",
 "Se cuenta la hora de cada archivo con la especie.": "Conta-se a hora de cada arquivo com a espécie.",
-"La fase del día usa la altura del sol en la estación (diurno > −0,833°, crepuscular hasta −6°, crepúsculo civil, nocturno por debajo; límites configurables) y solo se calcula con coordenadas y zona horaria.": "A fase do dia usa a altura do sol na estação (diurno > −0,833°, crepuscular até −6°, crepúsculo civil, noturno abaixo; limites configuráveis) e só é calculada com coordenadas e fuso horário."
+"La fase del día usa la altura del sol en la estación (diurno > −0,833°, crepuscular hasta −6°, crepúsculo civil, nocturno por debajo; límites configurables) y solo se calcula con coordenadas y zona horaria.": "A fase do dia usa a altura do sol na estação (diurno > −0,833°, crepuscular até −6°, crepúsculo civil, noturno abaixo; limites configuráveis) e só é calculada com coordenadas e fuso horário.",
+"Especie confirmada por": "Espécie confirmada por",
+"Personas o IA": "Pessoas ou IA",
+"{1} registro aceptado solo por la IA": "{1} registro aceito somente pela IA",
+"{1} registros aceptados solo por la IA": "{1} registros aceitos somente pela IA",
+"Cuentan en los resultados y las entregas lo dicen. Puede dejar solo lo que confirmó una persona.": "Contam nos resultados e as entregas informam isso. Você pode deixar somente o que uma pessoa confirmou.",
+"Dejar solo personas": "Deixar só pessoas",
+"{1} registro no tiene confirmación de una persona: la entrega lo dice.": "{1} registro não tem confirmação de uma pessoa: a entrega informa isso.",
+"{1} registros no tienen confirmación de una persona: la entrega lo dice.": "{1} registros não têm confirmação de uma pessoa: a entrega informa isso.",
+"No se pudieron leer los registros de la campaña. No se cambió nada: cierre los programas que estén usando la carpeta y vuelva a intentarlo.": "Não foi possível ler os registros da campanha. Nada foi alterado: feche os programas que estejam usando a pasta e tente novamente.",
+"Conteos directos de entidades y archivos originales; especies confirmadas = taxones distintos a rango especie, aceptados o corregidos.": "Contagens diretas de entidades e arquivos originais; espécies confirmadas = táxons distintos no nível de espécie, aceitos ou corrigidos.",
+"{1} registro(s) con la especie aceptada solo por la IA, sin confirmación de una persona: cuentan en los resultados.": "{1} registro(s) com a espécie aceita somente pela IA, sem confirmação de uma pessoa: contam nos resultados.",
+"{1} registro(s) sin constancia de quién aceptó la especie: cuentan en los resultados.": "{1} registro(s) sem indicação de quem aceitou a espécie: contam nos resultados.",
+"Un registro cuenta cuando la especie fue aceptada, por una persona o por la IA. Para usar solo lo confirmado por personas, elija **Más filtros → Especie confirmada por → Solo personas**.": "Um registro conta quando a espécie foi aceita, por uma pessoa ou pela IA. Para usar somente o que foi confirmado por pessoas, escolha **Mais filtros → Espécie confirmada por → Somente pessoas**."
 }

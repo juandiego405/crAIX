@@ -465,7 +465,7 @@ def _reference(ctx, folder, d, who):
     return {k: v for k, v in b.items() if k != "historial"}
 
 
-FILTERS = "{especies, camaras, desde, hasta…}; vacio: toda la campaña"
+FILTERS = "{especies, camaras, desde, hasta, identificacion: persona (solo especies confirmadas por una persona)…}; vacio: toda la campaña"
 ACTIONS: dict[str, Action] = {
     # ---- mirar
     "ver_datos_campana": Action("Ficha de la campaña: camaras y si tienen ubicacion, sitios, instalaciones, fallas y reglas de analisis, con sus id", LOOK, run=_data),

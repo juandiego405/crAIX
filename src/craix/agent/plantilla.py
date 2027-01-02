@@ -395,43 +395,37 @@ def _story(R: dict, i: dict) -> list[str]:
 
 
 # ------------------------------------------------------------------ pagina (web, PDF e imagen)
-CSS = """*{box-sizing:border-box}html{background:#fff}body{margin:0 auto;max-width:900px;font:14px/1.45 "Segoe UI",Roboto,Arial,sans-serif;color:%(INK)s;background:#fbfdfc;-webkit-print-color-adjust:exact;print-color-adjust:exact}
-h1,h2,.big,.sci{font-family:Cambria,Georgia,serif;font-weight:700}h1{margin:0;font-size:29px;line-height:1.15;text-transform:uppercase}h2{margin:26px 0 12px;font-size:21px;line-height:1.2;break-after:avoid}p{margin:0}
+CSS = """*{box-sizing:border-box}html{background:#fff}body{margin:0 auto;max-width:900px;font:14px/1.45 "Segoe UI",Roboto,Arial,sans-serif;color:%(INK)s;background:#fff;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+h1,h2,.big,.sci{font-family:Cambria,Georgia,serif;font-weight:700}h1{margin:0;font-size:31px;line-height:1.15;color:%(DARK)s;text-wrap:balance}h2{margin:32px 0 14px;font-size:20px;line-height:1.2;color:%(DARK)s;break-after:avoid}p{margin:0}
 """ + estilo.CSS.replace("%", "%%") + """
-.head{background:%(DARK)s;color:#fff;border-bottom:4px solid %(LIGHT)s;padding:22px 44px 20px}.camp{font-size:16.5px;margin:5px 0 11px}
-.chips{display:flex;flex-wrap:wrap;gap:8px}.chips span{border:1px solid rgba(255,255,255,.45);border-radius:7px;padding:3px 10px;font-size:13px}main{padding:4px 44px 18px}
-.kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:18px;margin-top:18px}.kpi,.key{border:1px solid #c3d2cc;border-radius:12px;background:#f3f8f5;break-inside:avoid}.kpi{padding:12px 18px 14px}.big{font-size:44px;line-height:1.1;display:flex;justify-content:space-between;align-items:center}
-.big small{font-size:25px;color:#72857e;font-weight:400}.cap{font-size:12.5px;text-transform:uppercase;margin:2px 0 7px;font-weight:600}.kpi p{font-size:12.5px;margin-top:8px;line-height:1.35}
-.bar{height:11px;border-radius:6px;background:%(TRACK)s;position:relative;flex:1}.bar i{display:block;height:100%%;border-radius:6px;background:linear-gradient(90deg,%(DARK)s,%(END)s);min-width:3px}.kpi .bar{height:7px}
-.sp{break-inside:avoid;margin:0 0 9px}.sp>summary,.row{display:grid;grid-template-columns:44px 176px 1fr 66px;gap:12px;align-items:center;list-style:none}.sp>summary::-webkit-details-marker{display:none}
-.th{width:44px;height:44px;border-radius:7px;background:%(TRACK)s;object-fit:cover;display:block}.nm b{display:block;font-size:14.5px;font-weight:600;line-height:1.25;overflow-wrap:anywhere}.nm span{font-size:12.5px;color:%(MUTED)s}.lab{font-size:13px;margin-bottom:4px}.lab em{font-style:normal;color:%(MUTED)s}
-.line{display:flex;align-items:center;gap:0}.pill{border:1px solid #dca970;background:#fbeedc;color:#7a4a12;border-radius:10px;padding:1px 9px;font-size:11px;text-transform:uppercase;white-space:nowrap;margin-left:8px}.ob{text-align:right;font-weight:600;font-size:14.5px;color:%(MID)s;white-space:nowrap}
-.mini{display:flex;align-items:center;gap:10px;font-size:13px;margin-top:12px}.note{font-size:11.5px;color:%(MUTED)s;margin-top:8px;line-height:1.4}.key{display:grid;grid-template-columns:1fr 1fr;gap:22px;padding:11px;margin-top:20px}
-.shot{position:relative;border-radius:8px;overflow:hidden;background:#111;align-self:start}.shot img{width:100%%;display:block}.shot span{position:absolute;font:12px Consolas,monospace;color:#fff;background:rgba(0,0,0,.6);padding:2px 6px;border-radius:3px}
-.key .cap{font-size:14.5px;margin:8px 0}.sci{font-size:25px;font-style:italic;color:%(MID)s;line-height:1.15}.com{font-size:17px;margin-bottom:9px}.key p{font-size:13px;margin-bottom:5px}.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:18px;margin-top:20px}
-.box{background:#eff5f2;border-left:4px solid #9fc2b5;border-radius:6px;padding:10px 14px 13px;break-inside:avoid;font-size:13px}.box b{display:block;font-size:14.5px;text-transform:uppercase;margin-bottom:5px;font-weight:600}.box p+p{margin-top:5px}
-.ph{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}.p2x{grid-template-columns:1fr 1fr}.p1x{grid-template-columns:1fr}figure{margin:0;break-inside:avoid;font-size:12px;color:%(MUTED)s}figure img{width:100%%;aspect-ratio:16/9;object-fit:contain;background:#10221e;border-radius:8px;display:block;margin-bottom:4px}
-.p1x img{aspect-ratio:auto;max-height:640px}.big2 .th{width:78px;height:78px}.big2 .sp>summary,.big2 .row{grid-template-columns:78px 176px 1fr 66px}.big1 .th{width:120px;height:120px}.big1 .sp>summary,.big1 .row{grid-template-columns:120px 170px 1fr 66px}.key.wide{grid-template-columns:1fr}.map{width:100%%;border-radius:10px;border:1px solid #c3d2cc;display:block}
+.head{margin:0 44px;border-top:2px solid %(DARK)s;border-bottom:1px solid #dbe5e1;padding:20px 0 16px}.camp{font-size:16px;margin:6px 0 10px}
+.chips{display:flex;flex-wrap:wrap;gap:4px 26px}.chips span{font-size:13px;color:%(MUTED)s}main{padding:4px 44px 18px}
+.kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:26px 0;margin-top:26px}.kpi,.key{break-inside:avoid}.kpi{display:flex;flex-direction:column;padding:0 24px;border-left:1px solid #dbe5e1}.kpi:nth-child(3n+1){padding-left:0;border:0}.kpi:nth-child(3n){padding-right:0}.big{font-size:40px;line-height:1.1;font-variant-numeric:lining-nums}
+.big small{font-size:22px;color:#72857e;font-weight:400}.cap{font-size:13.5px;font-weight:600}.kpi .cap{order:-1;margin-bottom:4px}.kpi p{font-size:12.5px;margin-top:9px;line-height:1.4;color:%(MUTED)s}
+.bar{height:7px;border-radius:2px;background:#e3ebe7;position:relative;flex:1}.bar i{display:block;height:100%%;border-radius:2px;background:%(MID)s;min-width:3px}.kpi .bar{height:3px;flex:none;margin-top:8px}
+.sp{break-inside:avoid;padding:9px 0;border-bottom:1px solid #e3ebe7}.ci{font-style:italic}.nomin .sp>summary,.nomin .row{grid-template-columns:0 200px 1fr 66px;column-gap:12px}.nomin .nm{margin-left:-12px}.sp>summary,.row{display:grid;grid-template-columns:44px 176px 1fr 66px;gap:12px;align-items:center;list-style:none}.sp>summary::-webkit-details-marker{display:none}
+.th{width:44px;height:44px;border-radius:4px;background:%(TRACK)s;object-fit:cover;display:block}.nm b{display:block;font-size:14.5px;font-weight:600;line-height:1.25;overflow-wrap:anywhere}.nm span{font-size:12.5px;color:%(MUTED)s}.lab{font-size:13px;margin-bottom:4px}.lab em{font-style:normal;color:%(MUTED)s}
+.line{display:flex;align-items:center;gap:0}.pill{background:#fbeedc;color:#7a4a12;border-radius:3px;padding:2px 8px;font-size:11.5px;white-space:nowrap;margin-left:8px}.ob{text-align:right;font-weight:600;font-size:14px;white-space:nowrap}
+.mini{display:flex;align-items:center;gap:10px;font-size:13px;margin-top:12px}.note{font-size:11.5px;color:%(MUTED)s;margin-top:8px;line-height:1.4}.key{display:grid;grid-template-columns:1fr 1fr;gap:26px;padding:20px 0;margin-top:30px;border-top:1px solid #dbe5e1;border-bottom:1px solid #dbe5e1}
+.shot{position:relative;border-radius:4px;overflow:hidden;background:#111;align-self:start}.shot img{width:100%%;display:block}.shot span{position:absolute;font:12px Consolas,monospace;color:#fff;background:rgba(0,0,0,.6);padding:2px 6px;border-radius:3px}
+.key .cap{margin:0 0 8px;color:%(MUTED)s}.sci{font-size:25px;font-style:italic;color:%(MID)s;line-height:1.15}.com{font-size:17px;margin-bottom:9px}.key p{font-size:13px;margin-bottom:5px}.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:32px;margin-top:32px}
+.box{border-top:1px solid #c3d2cc;padding:12px 0 0;break-inside:avoid;font-size:13.5px}.box b{display:block;font-size:14.5px;color:%(DARK)s;margin-bottom:5px;font-weight:600}.box p+p{margin-top:5px}
+.ph{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}.p2x{grid-template-columns:1fr 1fr}.p1x{grid-template-columns:1fr}figure{margin:0;break-inside:avoid;font-size:12px;color:%(MUTED)s}figure img{width:100%%;aspect-ratio:16/9;object-fit:contain;background:#10221e;border-radius:4px;display:block;margin-bottom:4px}
+.p1x img{aspect-ratio:auto;max-height:640px}.big2 .th{width:78px;height:78px}.big2 .sp>summary,.big2 .row{grid-template-columns:78px 176px 1fr 66px}.big1 .th{width:120px;height:120px}.big1 .sp>summary,.big1 .row{grid-template-columns:120px 170px 1fr 66px}.key.wide{grid-template-columns:1fr}.map{width:100%%;border-radius:4px;border:1px solid #c3d2cc;display:block}
 .pie{display:flex;flex-wrap:wrap;gap:28px;align-items:center;break-inside:avoid}.leg{flex:1;min-width:240px}.leg div{display:grid;grid-template-columns:14px 1fr auto 62px;gap:9px;align-items:center;font-size:13px;padding:4px 0;border-bottom:1px solid #e3ebe7}.leg i{width:14px;height:14px;border-radius:3px}.leg b{font-weight:600}.leg em{font-style:normal;text-align:right;color:%(MUTED)s}section{break-inside:auto}section>svg{break-inside:avoid}
 .h{display:grid;grid-template-columns:minmax(90px,210px) 1fr 46px;gap:12px;align-items:center;margin-bottom:7px;font-size:13px;break-inside:avoid}.h b{text-align:right;font-weight:600}svg{display:block;max-width:100%%}svg text{font:11px "Segoe UI",Arial,sans-serif;fill:%(MUTED)s}svg .v{fill:%(INK)s}
-.tb{overflow-x:auto}table{border-collapse:collapse;width:100%%;font-size:12px}th{background:%(DARK)s;color:#fff;text-align:left;font-weight:600}td,th{padding:5px 8px;border-bottom:1px solid #dbe5e1;overflow-wrap:break-word;vertical-align:top}tr{break-inside:avoid}.n{text-align:right}
+.tb{overflow-x:auto}table{border-collapse:collapse;width:100%%;font-size:12px}th{color:%(DARK)s;text-align:left;font-weight:600}thead th{border-bottom:1.5px solid %(DARK)s}td,th{padding:5px 8px;border-bottom:1px solid #dbe5e1;overflow-wrap:break-word;vertical-align:top}tr{break-inside:avoid}.n{text-align:right}
 footer{margin:22px 44px 0;border-top:1px solid #c3d2cc;padding:10px 0 20px;text-align:center;font-size:12.5px}footer small{display:block;font-size:11px;color:%(MUTED)s;margin-top:2px}
 .in{padding:10px 0 6px 56px;display:grid;gap:10px;font-size:13px}.pick{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 12px}.pick label{border:1px solid #b9cbc4;border-radius:14px;padding:3px 12px;font-size:13px;cursor:pointer;background:#fff}.r{position:absolute;opacity:0;pointer-events:none}.pan{display:none}
 .zoom{cursor:zoom-in;display:block}.zoom input{position:absolute;opacity:0;pointer-events:none}
 @media screen{.live summary{cursor:pointer;border-radius:8px}.live summary:hover{background:#eaf3ef}.live .nm b::after{content:" ▾";color:%(LIGHT)s;font-size:12px}.live [open]>summary .nm b::after{content:" ▴"}svg g:hover rect{opacity:.72}
 .zoom input:checked+img{position:fixed;inset:0;width:100vw;height:100vh;object-fit:contain;background:rgba(5,20,17,.93);z-index:9;border-radius:0;margin:0;cursor:zoom-out}summary:focus-visible,.r:focus-visible+label,.zoom input:focus-visible+img{outline:2px solid %(LIGHT)s;outline-offset:2px}}
-@media (max-width:640px){.mast,.head,main{padding-left:16px;padding-right:16px}.kpis,.key{grid-template-columns:1fr}.ph{grid-template-columns:1fr 1fr}.sp>summary{grid-template-columns:44px 1fr 60px}.sp .mid{grid-column:1/-1}.ob{grid-row:1;grid-column:3}h1{font-size:23px}footer{margin:16px}.in{padding-left:0}}
-@page{size:A4;margin:11mm 0 7mm}@page:first{margin-top:0}@media print{body{max-width:none;background:#fff;zoom:.82}.pick{display:none}h2{margin:19px 0 10px}.key,.two{margin-top:15px}footer{margin-top:12px;padding:6px 0 0;break-inside:avoid}.sp{margin-bottom:7px}}"""
+@media (max-width:640px){.mast,main{padding-left:16px;padding-right:16px}.kpis,.key{grid-template-columns:1fr}.head{margin:0 16px;padding-left:0;padding-right:0}.kpi:nth-child(n){padding:0;border:0}.ph{grid-template-columns:1fr 1fr}.sp>summary,.row{grid-template-columns:44px 1fr 60px}.nomin .sp>summary,.nomin .row{grid-template-columns:0 1fr 60px}.sp .mid{grid-column:1/-1}.ob{grid-row:1;grid-column:3}h1{font-size:23px}footer{margin:16px}.in{padding-left:0}}
+@page{size:A4;margin:11mm 0 7mm}@page:first{margin-top:0}@media print{body{max-width:none;background:#fff;zoom:.82}.pick{display:none}h2{margin:24px 0 10px}.key,.two{margin-top:22px}footer{margin-top:12px;padding:6px 0 0;break-inside:avoid}.sp{padding:7px 0}}"""
 
 
 def _src(raw: bytes, kind: str = "jpeg") -> str:
     return f"data:image/{kind};base64,{base64.b64encode(raw).decode()}"
-
-
-def _ring(part: float) -> str:
-    c = 2 * 3.14159 * 19
-    return (f'<svg width="48" height="48" viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="19" fill="none" stroke="{C.TRACK}" stroke-width="6"/>'
-            f'<circle cx="24" cy="24" r="19" fill="none" stroke="{C.MID}" stroke-width="6" stroke-dasharray="{c * max(0, min(1, part)):.1f} {c:.1f}" transform="rotate(-90 24 24)"/></svg>')
 
 
 def _bar(part: float) -> str:
@@ -442,7 +436,7 @@ def _columns(rows: list[tuple], what: str = "registros", height: int = 150) -> s
     """Columnas con su valor encima; al pasar el mouse dice cual es."""
     top, w, n = max([v for _, v in rows] or [1]) or 1, 810, max(1, len(rows))
     step, out = w / n, []
-    every, wide = -(-n // max(1, int(w / 52))) if n != 24 else 1, min(step * .72, 46)
+    every, wide = -(-n // max(1, int(w / 52))) if n != 24 else 1, min(step * .62, 40)
     for k, (name, v) in enumerate(rows):
         x, hgt = k * step + (step - wide) / 2, v / top * (height - 20)
         out.append(f'<g><title>{_e(name)}: {v} {what}</title><rect x="{k * step:.1f}" y="0" width="{step:.1f}" height="{height}" fill="transparent"/>'
@@ -455,7 +449,7 @@ def _columns(rows: list[tuple], what: str = "registros", height: int = 150) -> s
 def _spark(hours: list[int]) -> str:
     top = max(hours) or 1
     return ('<svg width="98" height="22" viewBox="0 0 98 22" aria-hidden="true">'
-            + "".join(f'<rect x="{h * 4 + 1}" y="{20 - 18 * v / top:.1f}" width="3" height="{max(1, 18 * v / top):.1f}" fill="{C.LIGHT if v < top * .6 else C.MID}"/>' for h, v in enumerate(hours)) + "</svg>")
+            + "".join(f'<rect x="{h * 4 + 1}" y="{20 - 18 * v / top:.1f}" width="3" height="{max(1, 18 * v / top):.1f}" fill="{"#9fc2b5" if v < top * .6 else C.MID}"/>' for h, v in enumerate(hours)) + "</svg>")
 
 
 def _share(rows: list[tuple]) -> list[tuple]:
@@ -559,7 +553,7 @@ def _species_html(R: dict, live: bool) -> str:
     def row(g, img, extra=""):
         pill = f'<span class="pill">{_e(g["estatus"])} • {_e(IUCN.get(g["estatus"], ""))}</span>' if g.get("estatus") else ""
         name = (g["cientifico"], g["comun"]) if g["cientifico"] else (g["comun"], "")
-        return (f'{img}<div class="nm"><b>{_e(name[0])}</b><span>{_e(name[1])}</span></div><div class="mid"><div class="lab">{_n(g["registros"], "registro", "registros")}{share(g)}'
+        return (f'{img}<div class="nm"><b{" class=ci" if g["cientifico"] else ""}>{_e(name[0])}</b><span>{_e(name[1])}</span></div><div class="mid"><div class="lab">{_n(g["registros"], "registro", "registros")}{share(g)}'
                 f'{f" <em>· {_e(extra)}</em>" if extra else ""}</div><div class="line">{_bar(g["registros"] / top)}{pill}</div></div><div class="ob">{"" if "obs" in hide else str(g["obs"]) + " obs"}</div>')
     classes = sorted({g["clase"] for g in shown})
     if live and len(classes) > 1:
@@ -587,7 +581,7 @@ def _species_html(R: dict, live: bool) -> str:
                    else f'<div class="sp"><div class="row">{body}</div></div>')
     if any(R["horas"]) and "actividad_circadiana" not in hide:
         out.append(f'<div class="mini">{_spark(R["horas"])}<span>Actividad circadiana: {"pico " + R["pico"] if R["pico"] else "aún hay pocos registros para hablar de un pico"}</span></div>')
-    return f'<div class="big{big}">{"".join(out)}</div>' + ("" if "nota" in hide else f'<p class="note">{NOTE}</p>')
+    return f'<div class="big{big}{" nomin" if "miniaturas" in hide else ""}">{"".join(out)}</div>' + ("" if "nota" in hide else f'<p class="note">{NOTE}</p>')
 
 
 def _activity_html(R: dict, live: bool) -> str:
@@ -711,11 +705,11 @@ def _rows(R: dict, s: str) -> list[tuple]:
 
 
 # Cientifica: papel blanco, letra con remates, secciones numeradas y tablas de tres lineas, como en una revista.
-PAPER = """body{font:14.5px/1.55 Cambria,Georgia,"Times New Roman",serif;background:#fff;counter-reset:s}.head{background:none;color:%(INK)s;border:0;border-top:1.5px solid %(INK)s;border-bottom:.75px solid %(INK)s;margin:0 44px;padding:16px 0 14px}
-h1{text-transform:none;font-size:27px}h2{font-size:18px;border:0}h2::before,.box>b::before,.key .cap::before{counter-increment:s;content:counter(s) ". "}.camp{font-size:14.5px}.chips{gap:4px 22px}.chips span{border:0;padding:0;font-size:13px;color:%(MUTED)s}
-.kpi,.key{background:none;border-radius:0;border:0;border-top:1px solid %(INK)s}.kpi{padding:10px 2px}.kpi svg,.kpi .bar{display:none}.big{font-size:32px}.cap,.box b{text-transform:none;font-size:14px}.bar,.bar i{border-radius:0}.bar i{background:%(MID)s}.key{padding:12px 0}
-.two{display:block}.box{background:none;border:0;padding:0;margin-top:18px;font-size:14.5px}.box b,.key .cap{font-size:18px;font-weight:700;margin-bottom:6px}.th,.shot,figure img,.map{border-radius:0}.pill{background:none;border-radius:0}
-table{border-top:1.5px solid %(INK)s;border-bottom:1.5px solid %(INK)s}th{background:none;color:%(INK)s;border-bottom:.75px solid %(INK)s}td{border:0}.refs p{font-size:12.5px;margin-bottom:5px}"""
+PAPER = """body{font:14.5px/1.55 Cambria,Georgia,"Times New Roman",serif;counter-reset:s}.head{border-top:1.5px solid %(INK)s;border-bottom:.75px solid %(INK)s;padding:16px 0 14px}
+h1,h2,.box b{color:%(INK)s}h1{font-size:27px}h2{font-size:18px}h2::before,.box>b::before,.key .cap::before{counter-increment:s;content:counter(s) ". "}.camp{font-size:14.5px}
+.kpi .bar{display:none}.big{font-size:30px}.bar,.bar i{border-radius:0}
+.two{display:block;margin-top:0}.box{border:0;padding:0;margin-top:24px;font-size:14.5px}.box b,.key .cap{font-size:18px;font-weight:700;margin-bottom:6px;color:%(INK)s}.th,.shot,figure img,.map{border-radius:0}.pill{background:none;border:1px solid #dca970;border-radius:0}
+table{border-top:1.5px solid %(INK)s;border-bottom:1.5px solid %(INK)s}thead th{color:%(INK)s;border-bottom:.75px solid %(INK)s}td{border:0}.refs p{font-size:12.5px;margin-bottom:5px}"""
 
 # La pagina nunca trae nada de afuera ni ejecuta programas, aunque un bloque libre lo intente.
 LOCKED = "<meta http-equiv='Content-Security-Policy' content=\"default-src 'none';img-src data:;style-src 'unsafe-inline'\">"
@@ -732,7 +726,7 @@ def page(R: dict, live: bool) -> str:
         if s == "indicadores":
             cards = _cards(R)
             out.append((f"<h2>{_e(b['titulo'])}</h2>" if b.get("titulo") else "") + f'<div class="kpis"{f""" style="grid-template-columns:repeat({len(cards)},1fr)" """ if len(cards) < 3 else ""}>' + "".join(
-                f'<div class="kpi"><div class="big"><span>{_e(c["valor"])}{f"""<small> / {_e(c["de"])}</small>""" if c.get("de") else ""}</span>{_ring(c["parte"])}</div>'
+                f'<div class="kpi"><div class="big"><span>{_e(c["valor"])}{f"""<small> / {_e(c["de"])}</small>""" if c.get("de") else ""}</span></div>'
                 f'<div class="cap">{_e(c["nombre"])}</div>{_bar(c["parte"])}<p>{_e(c["nota"])}</p></div>' for c in cards) + "</div>")
         elif s == "registro_clave":
             if not R["clave"]:
@@ -760,7 +754,7 @@ def page(R: dict, live: bool) -> str:
         elif s == "mapa":
             m = b["listo"]
             body = f'<img class="map" src="{_src(m["imagen"])}" alt="Mapa de las cámaras">' if m["imagen"] else ""
-            out.append(f'<div class="box" style="background:none;border:0;padding:0"><h2>{_e(_name(R, b))}</h2>{body}<p class="note">{_e(m["nota"])}</p></div>')
+            out.append(f'<div class="box" style="border:0;padding:0"><h2>{_e(_name(R, b))}</h2>{body}<p class="note">{_e(m["nota"])}</p></div>')
         else:
             if b.get("forma") and s in ("especies", "actividad", "tendencia", "camaras") and (s, b["forma"]) not in (("especies", "barras"), ("actividad", "columnas")):
                 body = _chart(_rows(R, s), b["forma"])
@@ -769,34 +763,22 @@ def page(R: dict, live: bool) -> str:
                         "tendencia": lambda: _columns(R["tendencia"]) if R["tendencia"] else "<p>Los archivos no tienen fecha de captura.</p>"}.get(s, lambda: _grid(*_tables(R, s)))()
             out.append(f"<section><h2>{_e(_name(R, b))}</h2>{body}</section>")
     chips = "".join(f"<span>{_e(c)}</span>" for c in _chips(R))
-    return idioma.page(estilo.recolor(
+    return re.sub(r"(?<=\d) %", "\u00a0%", idioma.page(estilo.recolor(
             f'<!doctype html><html lang="es"><head><meta charset="utf-8">{LOCKED}<meta name="viewport" content="width=device-width,initial-scale=1"><title>{_e(R["titulo"])}</title><style>{_css()}</style></head><body>'
             f'{estilo.mast()}<div class="head"><h1>{_e(R["titulo"])}</h1><p class="camp">{_e(_camp(R))}</p><div class="chips">{chips}</div></div><main>{"".join(out)}</main>'
-            f"<footer>{estilo.signature()}<small>{_e(_tech(R))}</small></footer></body></html>"))
+            f"<footer>{estilo.signature()}<small>{_e(_tech(R))}</small></footer></body></html>")))
 
 
 # ------------------------------------------------------------------ Word
-def _paint(kind: str, part: float, size: tuple[int, int]) -> bytes:
-    """Barra o anillo del diseño como imagen: Word no sabe dibujarlos."""
+def _paint(part: float, size: tuple[int, int]) -> bytes:
+    """Barra del diseño como imagen: Word no sabe dibujarla."""
     from PIL import Image, ImageDraw
     k, (w, h) = 4, size
     im = Image.new("RGBA", (w * k, h * k), (255, 255, 255, 0))
     d, part = ImageDraw.Draw(im), max(0.0, min(1.0, part))
-    if kind == "ring":
-        box = (3 * k, 3 * k, (w - 3) * k, (h - 3) * k)
-        d.arc(box, 0, 360, C.TRACK, 6 * k)
-        if part:
-            d.arc(box, -90, -90 + 360 * part, C.MID, 6 * k)
-    else:
-        d.rounded_rectangle((0, 0, w * k - 1, h * k - 1), h * k // 2, C.TRACK)
-        if part:
-            a, b = (tuple(int(c[i:i + 2], 16) for i in (1, 3, 5)) for c in (C.DARK, C.DARK if estilo.scientific() else C.END))
-            long = max(h * k, int(w * k * part))
-            strip = Image.new("RGB", (long, 1))
-            strip.putdata([tuple(round(x + (y - x) * p / long) for x, y in zip(a, b)) for p in range(long)])
-            mask = Image.new("L", (long, h * k), 0)
-            ImageDraw.Draw(mask).rounded_rectangle((0, 0, long - 1, h * k - 1), h * k // 2, 255)
-            im.paste(strip.resize((long, h * k)), (0, 0), mask)
+    d.rounded_rectangle((0, 0, w * k - 1, h * k - 1), 2 * k, "#e3ebe7" if not (tones := estilo.active()["gama"]["map"]) else tones["#e3ebe7"])
+    if part:
+        d.rounded_rectangle((0, 0, max(h * k, int(w * k * part)) - 1, h * k - 1), 2 * k, C.MID)
     out = io.BytesIO()
     im.resize((w * 2, h * 2), Image.LANCZOS).save(out, "PNG")
     return out.getvalue()
@@ -826,28 +808,28 @@ def _docx(R: dict, out: Path) -> None:
         shade = f'<w:shd w:val="clear" w:color="auto" w:fill="{hx(fill)}"/>' if fill else ""
         return f'<w:tc><w:tcPr><w:tcW w:w="{width}" w:type="dxa"/>{shade}{edge}{"<w:vAlign w:val=" + chr(34) + "center" + chr(34) + "/>" if mid else ""}</w:tcPr>{inner}</w:tc>'
 
-    def table(rows, widths, line="", indent=0, gap=True, head=False, only=""):
+    def table(rows, widths, line="", indent=0, gap=True, head=False, only="", thick=4):
         sides = ("top", "left", "bottom", "right", "insideH", "insideV")
-        edge = "".join(f'<w:{s} w:val="{"single" if line and (not only or s in only.split()) else "nil"}" w:sz="{24 if only else 4}" w:space="0" w:color="{hx(line or "#ffffff")}"/>' for s in sides)
+        edge = "".join(f'<w:{s} w:val="{"single" if line and (not only or s in only.split()) else "nil"}" w:sz="{thick}" w:space="0" w:color="{hx(line or "#ffffff")}"/>' for s in sides)
         body = "".join(f'<w:tr><w:trPr><w:cantSplit/>{"<w:tblHeader/>" if head and not k else ""}</w:trPr>{r}</w:tr>' for k, r in enumerate(rows))
         return (f'<w:tbl><w:tblPr><w:tblW w:w="{sum(widths)}" w:type="dxa"/><w:tblInd w:w="{indent}" w:type="dxa"/><w:tblBorders>{edge}</w:tblBorders><w:tblLayout w:type="fixed"/></w:tblPr>'
                 f'<w:tblGrid>{"".join(f"""<w:gridCol w:w="{w}"/>""" for w in widths)}</w:tblGrid>{body}</w:tbl>' + (para(run("", 8), after=0) if gap else ""))
     paper, count = estilo.scientific(), iter(range(1, 200))
-    serif, soft = ("Cambria", "") if paper else ("", "#f3f8f5")
-    title = lambda t: para(run(f"{next(count)}. {t}" if paper else t, 26 if paper else 28, True, font="Cambria"), before=160, after=100, keep=True)           # noqa: E731
+    serif, strong = ("Cambria", C.INK) if paper else ("", C.DARK)
+    title = lambda t: para(run(f"{next(count)}. {t}" if paper else t, 26, True, strong, "Cambria"), before=240, after=100, keep=True)           # noqa: E731
     small = lambda t, **k: para(run(t, 16, color=C.MUTED), **k)                                                               # noqa: E731
 
     def hbars(rows):
         top = max([v for _, v in rows] or [1]) or 1
-        return table([cell(para(run(a, 18), after=20), 2900, mid=True) + cell(para(pic(_paint("bar", v / top, (420, 11)), "png", 10.2), after=20), 6100, mid=True)
+        return table([cell(para(run(a, 18), after=20), 2900, mid=True) + cell(para(pic(_paint(v / top, (420, 7)), "png", 10.2), after=20), 6100, mid=True)
                       + cell(para(run(f"{v:g}", 18, True), align="right", after=20), 906, mid=True) for a, v in rows], [2900, 6100, 906])
 
     def grid(cols, rows):
         if not rows:
             return para(run("No hay datos."))
         w, size = W // len(cols), 17 if len(cols) <= 6 else 14
-        made = [("".join(cell(para(run(c, size, True, "" if paper else "#ffffff"), after=0), w, "" if paper else C.DARK) for c in cols))] + ["".join(cell(para(run(v, size), after=0), w) for v in r) for r in rows[:MAX_ROWS]]
-        return table(made, [w] * len(cols), "#c9d8d2", head=True, only="top bottom insideH" if paper else "") + (small(f"Se muestran {MAX_ROWS} de {len(rows)} filas. Pida la versión en Excel para tenerlas todas.") if len(rows) > MAX_ROWS else "")
+        made = [("".join(cell(para(run(c, size, True, strong), after=0), w) for c in cols))] + ["".join(cell(para(run(v, size), after=0), w) for v in r) for r in rows[:MAX_ROWS]]
+        return table(made, [w] * len(cols), "#c9d8d2", head=True, only="top bottom insideH") + (small(f"Se muestran {MAX_ROWS} de {len(rows)} filas. Pida la versión en Excel para tenerlas todas.") if len(rows) > MAX_ROWS else "")
 
     def photos(items, per=3):
         w = W // per
@@ -858,16 +840,15 @@ def _docx(R: dict, out: Path) -> None:
     def columns(name, rows, note=""):
         return para(pic(_bars(idioma.t(name), idioma.t(note), [(a, v) for a, v in rows], False, C.MID), "png", 17), after=80)
 
-    on = "" if paper else "#ffffff"
-    intro = (para(run(R["titulo"], 36, True, on, "Cambria", caps=not paper), before=60, after=40) + para(run(_camp(R), 22, color=on), after=80)
-             + para(run("   |   ".join(_chips(R)), 18, color=C.MUTED if paper else on), after=60))
-    body = [table([cell(intro, W, "" if paper else C.DARK, pad=40 if paper else 160)], [W], C.INK if paper else "", only="top bottom" if paper else "")]
+    intro = (para(run(R["titulo"], 38, True, strong, "Cambria"), before=60, after=40) + para(run(_camp(R), 22), after=80)
+             + para(run("      ".join(_chips(R)), 18, color=C.MUTED), after=60))
+    body = [table([cell(intro, W, pad=40)], [W], strong, only="top bottom", thick=8)]
     boxes: list[str] = []
 
     def flush():
         if boxes:
             w = W // len(boxes)
-            body.append(table(["".join(boxes)], [w] * len(boxes), "#9fc2b5", only="left insideV"))
+            body.append(table(["".join(boxes)], [w] * len(boxes), "#c3d2cc", only="top"))
             boxes.clear()
     texts = [b for b in R["bloques"] if b["tipo"] in ("analisis", "estatus")]
 
@@ -885,10 +866,9 @@ def _docx(R: dict, out: Path) -> None:
             for at in range(0, len(cards), 3):
               trio = cards[at:at + 3]
               w = W // len(trio)
-              body.append(table(["".join(cell(table([cell(para(run(c["valor"], 56, True, font="Cambria"), *([run(f" / {c['de']}", 30, color=C.MUTED, font="Cambria")] if c.get("de") else []), after=0), 2250, soft, True, 0)
-                                                         + cell(para(pic(_paint("ring", c["parte"], (48, 48)), "png", 1.1), align="right", after=0), 750, soft, True, 0)], [2250, 750], gap=False)
-                                                  + para(run(c["nombre"], 18, True, caps=not paper), after=50) + para(pic(_paint("bar", c["parte"], (260, 7)), "png", 5.2), after=60) + para(run(c["nota"], 17), after=20),
-                                                  w, soft, pad=140) for c in trio)], [w] * len(trio), "#c3d2cc"))
+              body.append(table(["".join(cell(para(run(c["nombre"], 18, True), after=30) + para(run(c["valor"], 50, True, font="Cambria"), *([run(f" / {c['de']}", 28, color=C.MUTED, font="Cambria")] if c.get("de") else []), after=30)
+                                                  + para(pic(_paint(c["parte"], (260, 3)), "png", 5.2), after=60) + para(run(c["nota"], 17, color=C.MUTED), after=20),
+                                                  w, pad=120) for c in trio)], [w] * len(trio), "#c3d2cc", only="insideV"))
         elif b.get("forma") and s in ("especies", "actividad", "tendencia", "camaras") and (s, b["forma"]) != ("especies", "barras"):
             body += [title(_name(R, b)), chart(_rows(R, s), b["forma"])]
         elif s == "mapa":
@@ -901,31 +881,31 @@ def _docx(R: dict, out: Path) -> None:
                 rows.append({"cientifico": f"Otras {len(rest)}", "comun": ", ".join(g["comun"] for g in rest[:3]) + ("…" if len(rest) > 3 else ""), "registros": sum(g["registros"] for g in rest), "obs": sum(g["obs"] for g in rest), "persona": None, "estatus": ""})
             top = max([g["registros"] for g in rows] or [1])
             made = [cell(para(pic(g["mini"], "jpeg", cm), after=0) if g.get("mini") and "miniaturas" not in hide else para(after=0), tw, "" if g.get("mini") or "miniaturas" in hide else "#eef4f1", True, 40)
-                    + cell(para(run(g["cientifico"] or g["comun"], 20, True), after=0) + para(run(g["comun"] if g["cientifico"] else "", 17, color=C.MUTED), after=0), 2350, mid=True)
+                    + cell(para(run(g["cientifico"] or g["comun"], 20, True, italic=bool(g["cientifico"]) and g["persona"] is not None), after=0) + para(run(g["comun"] if g["cientifico"] else "", 17, color=C.MUTED), after=0), 2350, mid=True)
                     + cell(para(run(f"{_n(g['registros'], 'registro', 'registros')}" + ("" if "porcentajes" in hide else f" ({_pct(g['registros'], R['registros'])})"), 18), *([run(f"  · {_loose(g)}", 16, color=C.MUTED)] if g["persona"] is not None and "sin_confirmar" not in hide and _loose(g) else []), after=30)
-                           + para(pic(_paint("bar", g["registros"] / top, (330, 11)), "png", 8 - (tw - 820) / 567), after=0), 5570 - tw, mid=True)
-                    + cell((para(run(f"{g['estatus']} • {IUCN.get(g['estatus'], '')}", 14, True, "#7a4a12", caps=True), align="right", after=0) if g["estatus"] else "") + para(run("" if "obs" in hide else f"{g['obs']} obs", 20, True, C.MID), align="right", after=0), 1986, mid=True) for g in rows]
-            body.append(table(made, [tw, 2350, 5570 - tw, 1986]) if made else para(run("Todavía no hay especies identificadas con esos filtros.")))
+                           + para(pic(_paint(g["registros"] / top, (330, 7)), "png", 8 - (tw - 820) / 567), after=0), 5570 - tw, mid=True)
+                    + cell((para(run(f"{g['estatus']} • {IUCN.get(g['estatus'], '')}", 14, True, "#7a4a12"), align="right", after=0) if g["estatus"] else "") + para(run("" if "obs" in hide else f"{g['obs']} obs", 19, True), align="right", after=0), 1986, mid=True) for g in rows]
+            body.append(table(made, [tw, 2350, 5570 - tw, 1986], "#e3ebe7", only="bottom insideH") if made else para(run("Todavía no hay especies identificadas con esos filtros.")))
             body.append(small((f"Actividad circadiana: pico {R['pico']}. " if R["pico"] and "actividad_circadiana" not in hide else "") + ("" if "nota" in hide else NOTE), after=140))
         elif s == "registro_clave" and R["clave"]:
             i, t = R["clave"]["item"], R["clave"]["item"]["taxon"]
-            words = para(run(b.get("titulo") or "Registro clave", 20, True, caps=not paper), after=80) + para(run(t["nombre_cientifico"] or t["nombre_comun"], 32, True, C.MID, "Cambria", True), after=20) + (
+            words = para(run(b.get("titulo") or "Registro clave", 20, True, strong), after=80) + para(run(t["nombre_cientifico"] or t["nombre_comun"], 32, True, C.MID, "Cambria", True), after=20) + (
                 para(run(t["nombre_comun"], 22), after=100) if t["nombre_cientifico"] else "") + "".join(para(run(x, 18)) for x in _story(R, i))
             words += small(" · ".join([i["camera"], *([f"{_date(i['when'])}, {i['when']:%H:%M:%S}"] if i["when"] else []), i["video"]]))
             if SIZES[b.get("tamano") or R["tamano"]] < 3:
-                body.append(table([cell(para(pic(R["clave"]["foto"], "jpeg", 16.9), after=80) + words, W, soft, pad=120)], [W]))
+                body.append(table([cell(para(pic(R["clave"]["foto"], "jpeg", 16.9), after=80) + words, W, pad=0)], [W]))
                 continue
-            body.append(table([cell(para(pic(R["clave"]["foto"], "jpeg", 8.6), after=0), 5160, soft, pad=120) + cell(words, 4746, soft, pad=120)], [5160, 4746]))
+            body.append(table([cell(para(pic(R["clave"]["foto"], "jpeg", 8.6), after=0), 5160, pad=0) + cell(words, 4746, pad=120)], [5160, 4746]))
         elif s in ("analisis", "estatus"):
             name, text = _said(R) if s == "analisis" else ("Estatus de la campaña", _status(R))
             if paper:
                 body += [title(b.get("titulo") or name), *(para(run(x)) for x in text.splitlines() if x.strip())]
                 continue
-            boxes.append(cell(para(run(b.get("titulo") or name, 20, True, caps=True), after=50) + "".join(para(run(x, 18)) for x in text.splitlines() if x.strip()), W // len(texts), "#eff5f2", pad=140))
+            boxes.append(cell(para(run(b.get("titulo") or name, 20, True, strong), after=50) + "".join(para(run(x, 18)) for x in text.splitlines() if x.strip()), W // len(texts), pad=100))
         elif s == "actividad":
-            body.append((title(_name(R, b)) if paper else "") + columns("" if paper else _name(R, b), [(f"{h:02d}", v) for h, v in enumerate(R["horas"])], "Hora local de la cámara." + (f" Mayor actividad: {R['pico']}." if R["pico"] else "")) if any(R["horas"]) else "")
+            body.append(title(_name(R, b)) + columns("", [(f"{h:02d}", v) for h, v in enumerate(R["horas"])], "Hora local de la cámara." + (f" Mayor actividad: {R['pico']}." if R["pico"] else "")) if any(R["horas"]) else "")
         elif s == "tendencia":
-            body.append((columns if len(R["tendencia"]) <= 16 else lambda n, r: title(n) + grid([R["paso"].capitalize(), "Registros"], [x for x in r if x[1]]))(_name(R, b), R["tendencia"]) if R["tendencia"] else "")
+            body.append(title(_name(R, b)) + (columns("", R["tendencia"]) if len(R["tendencia"]) <= 16 else grid([R["paso"].capitalize(), "Registros"], [x for x in R["tendencia"] if x[1]])) if R["tendencia"] else "")
         elif s == "camaras":
             body += [title(_name(R, b)), hbars(R["camaras"])]
         elif s == "fotos":
@@ -1282,7 +1262,7 @@ def sample(d: dict | None = None) -> str:
               for a, b, c, n, o, s in made]
     hours = [6, 5, 4, 3, 5, 9, 11, 7, 4, 2, 1, 1, 0, 1, 1, 2, 3, 6, 9, 8, 6, 5, 4, 3]
     with estilo.use(d):
-        R = {"campana": "Campaña de ejemplo", "titulo": TITLE, "periodo": "3 mar – 28 abr 2026", "agente": "", "codigo": "CAMP-2026-EJEM", "proceso": "R-ejemplo", "creado": "2026-05-04 09:30", "filtros": [], "ocultar": [],
+        R = {"campana": "Campaña de ejemplo", "titulo": TITLE, "periodo": "3 mar – 28 abr 2026", "agente": "", "codigo": "CAMP-2026-EJEM", "proceso": "R-ejemplo", "creado": "2026-05-04 09:30", "filtros": [], "ocultar": ["miniaturas"],
              "tarjetas": list(CARDS[:3]), "tamano": "normal", "analisis": "", "archivos": [None] * 128, "con_animales": 92, "animales": [None] * 112, "especies": groups, "exactas": groups, "mostradas": groups, "resto": [], "registros": 92,
              "confianza": .91, "medidos": 92, "validados": 128, "corregidos": 7, "revisores": ["Ana Ruiz"], "por_ia": 0, "pendientes": 0, "propuestas": 0, "confirmadas": 4, "horas": hours, "pico": _peak(hours), "camaras": cams, "n_camaras": 3,
              "dias": 56, "tendencia": [], "paso": "semana", "clave": None, "metodo": {"deteccion": .5, "especies": .5, "pais": "Colombia", "version": "4.0.3a"}}

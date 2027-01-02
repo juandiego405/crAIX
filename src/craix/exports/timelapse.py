@@ -18,12 +18,24 @@ from __future__ import annotations
 import datetime as dt
 from pathlib import Path
 
+from ..ecology.dataset import origin
 from ..review.service import ReviewService
 from ..storage import detections_json
 
 VIDEO_EXT = {".mp4", ".mov", ".avi", ".mkv", ".m4v", ".wmv", ".mts"}
 IMAGE_EXT = {".jpg", ".jpeg", ".png", ".tif", ".tiff", ".bmp"}
 FILE_NAME = "timelapse_reconocimiento_crAIX.json"
+
+
+def _sure(rev: dict, model: dict) -> float:
+    """1 solo si la confirmo una persona. Si la acepto la IA, el puntaje de SpeciesNet para esa especie; sin puntaje, 0.5."""
+    if origin(rev.get("revisor")) == "persona":
+        return 1.0
+    top = model.get("top5") or {}
+    score = dict(zip(top.get("clases") or [], top.get("puntajes") or [])).get(rev["etiqueta"])
+    if score is None and model.get("etiqueta") == rev["etiqueta"]:
+        score = model.get("puntaje")
+    return 0.5 if score is None else min(0.99, round(float(score), 3))
 
 
 def _rel(root: Path, path: Path) -> str | None:
@@ -93,7 +105,7 @@ def build(data_folder: Path, settings, taxonomy, version: str = "") -> dict:
                         ident = a.get("identificacion") or {}
                         rev, model = ident.get("revision"), ident.get("modelo") or {}
                         if rev and rev.get("etiqueta"):
-                            det["classifications"] = [[cat_id(rev["etiqueta"]), 1.0]]
+                            det["classifications"] = [[cat_id(rev["etiqueta"]), _sure(rev, model)]]
                         elif model.get("etiqueta") and model.get("puntaje") is not None:
                             det["classifications"] = [[cat_id(model["etiqueta"]), round(float(model["puntaje"]), 3)]]
                         if is_video:

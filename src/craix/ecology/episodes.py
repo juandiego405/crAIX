@@ -23,6 +23,7 @@ import datetime as dt
 import hashlib
 import json
 
+from .dataset import origin, together
 from .effort import failures, in_failure
 
 
@@ -89,6 +90,8 @@ def build(observations: list[dict], project: dict, threshold_min: float | None =
         obs = e["_obs"]
         counts = [o["conteo_taxon"] for o in obs if o.get("conteo_taxon") is not None]
         overl = [o["recorridos_solapados"] for o in obs if o.get("recorridos_solapados") is not None]
+        top = {o.get("conteo_fuente") for o in obs if counts and o.get("conteo_taxon") == max(counts)}
+        names = {n for o in obs for n in (o.get("revisor") or "").split("; ") if n}
         o0 = obs[0]
         eid = "EPI-" + hashlib.sha1(f"{h}|{'|'.join(str(k) for k in key)}|{o0['id']}".encode()).hexdigest()[:10].upper()
         out.append({
@@ -103,7 +106,10 @@ def build(observations: list[dict], project: dict, threshold_min: float | None =
             "miembros": e["miembros"], "archivos": [o["media_id"] for o in obs], "n_archivos": len(obs),
             "recortes": sum(o["recortes"] for o in obs), "recorridos": sum(o["recorridos"] for o in obs),
             "grupo_max_revisado": max(counts) if counts else None,
+            "grupo_max_fuente": "" if not top else "revisado" if "revisado" in top else sorted(top)[0],
             "grupo_archivos_con_conteo": len(counts),
+            "verificacion": together(o.get("verificacion") or "sin_nombre" for o in obs),
+            "revisor": "; ".join(sorted({n for n in names if origin(n) == "persona"} or names)),
             "recorridos_solapados_max": max(overl) if overl else None,
             "fecha_estimada": any(o.get("fecha_estimada") for o in obs),
         })

@@ -54,7 +54,7 @@ de estaciones · **Config** = se define una vez por proyecto · **Revisión** = 
 | kingdom … genus, specificEpithet | taxonomía completa | Auto (tabla de referencia al elegir la especie) |
 | vernacularName | nombre común | Auto (tabla de referencia) |
 | identifiedBy / dateIdentified | revisor y fecha | Revisión |
-| identificationVerificationStatus | verificado por persona / solo modelo | Auto |
+| identificationVerificationStatus | verificado por persona / aceptado por IA, sin verificación de una persona / aceptado, sin constancia de quién | Auto |
 | identificationRemarks | modelo, versión y confianza (SpeciesNet, MegaDetector) | Auto |
 | recordedBy | equipo responsable de las cámaras | Config |
 | associatedMedia | video o recorte de soporte | Auto |

@@ -1101,3 +1101,67 @@ def test_saved_locations_are_shown_in_the_chosen_system():
     assert abs(back["lat"] - 7.6027) < 1e-6 and abs(back["lon"] + 74.8083) < 1e-6
     assert svc.project_points([{"lat": 7.6027, "lon": -74.8083}], "4326")[0] == [7.6027, -74.8083]
     assert svc.project_points([{"lat": None, "lon": 1}], "9377") == [None]
+
+
+# ------------------------------------------------------------------------------------- quien confirmo la especie
+AI = "IA · Demo"
+
+
+def _signed(tmp_path, names):
+    from craix.ecology import geo
+    project = _project(cams=("A",))
+    geo.add_to_project(project, geo.make_record("EST-A", {"lat": 7.6, "lon": -74.8}, "x", "manual", 15))
+    rows = [{**_row("A", "v.MOV", i, "Crax alberti", "2025-05-25T10:00:00", len(names)), "revisor": n,
+             "fecha_revision": "2025-05-27 10:00:00" if n == "Ana" else "2025-05-28 10:00:00"} for i, n in enumerate(names, 1)]
+    return _ds(tmp_path, rows, project)
+
+
+@pytest.mark.parametrize("names, by, method, who", [
+    ([AI], "ia", "machine", AI), (["Ana"], "persona", "human", "Ana"), ([""], "sin_nombre", "", ""),
+    (["Ana", AI], "persona_e_ia", "human", "Ana"), ([AI, "Ana"], "persona_e_ia", "human", "Ana"), ([AI, ""], "ia", "machine", AI)])
+def test_who_confirmed_reaches_every_export(tmp_path, names, by, method, who):
+    import csv
+    import io
+    import zipfile
+    from craix.ecology import export as X
+    ds = _signed(tmp_path, names)
+    ob = ds.observations[0]
+    assert (ob["verificacion"], ob["revisor"]) == (by, who)
+    assert ob["fecha_revision"][:10] == ("2025-05-27" if "Ana" in names else "2025-05-28")            # la fecha es de quien firma
+    eps = P.build(ds.observations, ds.project)["episodios"]
+    assert (eps[0]["verificacion"], eps[0]["revisor"], eps[0]["grupo_max_fuente"]) == (by, who, "csv (sin constancia de revisión)")
+    blob, _ = X.camtrap_dp(ds, ds.observations, eps, ds.project, E.summary(ds.project), {})
+    table = list(csv.DictReader(io.StringIO(zipfile.ZipFile(io.BytesIO(blob)).read("observations.csv").decode("utf-8"))))
+    assert {r["observationLevel"] for r in table} == {"media", "event"}
+    assert all((r["classificationMethod"], r["classifiedBy"]) == (method, who) for r in table)
+    for grain in ("agregado", "archivo"):
+        row = X.occurrences(ds, ds.observations, eps, ds.project, {}, grain)[0]
+        assert row["identifiedBy"] == who and (row["identificationVerificationStatus"] == "verificado por persona") == ("Ana" in names)
+
+
+def test_only_people_leaves_the_rest_as_unknown_never_as_absent(tmp_path):
+    ds = _signed(tmp_path, [AI])
+    only = D.scope(ds, {"identificacion": "persona"})
+    assert D.scope(ds, {}) is ds and len(ds.observations) == 1
+    assert only.observations == [] and D.unverified_files(only) == {ds.media[0]["id"]}                # sin verificar: NA, no 0
+    assert ds.crops[0]["verificado"]                                                                  # la campaña no se toca
+    mixed = D.scope(_signed(tmp_path, ["Ana", AI]), {"identificacion": "persona"}).observations
+    assert [o["verificacion"] for o in mixed] == ["persona"] and mixed[0]["conteo_taxon"] is None
+    assert len(M.analyze(ds)["calidad"]["solo_ia"]) == 1
+
+
+@pytest.mark.parametrize("sizes, middle", [([], None), ([4], 4), ([1, 5], 3), ([1, 2, 9], 2)])
+def test_group_median_is_the_usual_one(sizes, middle):
+    eps = [dict(id=str(n), taxon_clave="c", taxon="Crax alberti", grupo_max_revisado=n) for n in sizes or [None]]
+    assert M.groups(eps)[0]["mediana"] == middle
+
+
+def test_a_campaign_that_cannot_be_read_is_not_an_empty_one(tmp_path, monkeypatch):
+    from craix.review.service import ReviewService
+    from craix.storage import detections_json
+    from craix.storage.escritor import StoreError
+    review = ReviewService(load_settings())
+    assert review.list_items(tmp_path)["items"] == []                                                 # vacia de verdad
+    monkeypatch.setattr(detections_json, "load", lambda p: (_ for _ in ()).throw(PermissionError("en uso")))
+    with pytest.raises(StoreError, match="No se pudieron leer"):
+        review.list_items(tmp_path)

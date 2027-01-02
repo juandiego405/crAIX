@@ -30,10 +30,10 @@ def book(ds, obs: list[dict], a: dict) -> list[tuple[str, list[str], list[list]]
     pol, crit = a["episodios"]["politica"], hist["criterio"]
 
     records = [[o["id"], event.get(o["id"], ""), o["camara"], o["estacion"], o["archivo"], o["nombre_cientifico"], o["nombre_comun"], o["rango"],
-                o["conteo_taxon"], (media.get(o["media_id"]) or {}).get("fecha_camara", ""), o["inicio"], "si" if o["fecha_estimada"] else "no", o["revisor"]]
+                o["conteo_taxon"], (media.get(o["media_id"]) or {}).get("fecha_camara", ""), o["inicio"], "si" if o["fecha_estimada"] else "no", o["revisor"], o["verificacion"]]
                for o in obs]
     events = [[e["id"], e["nombre_cientifico"], e["nombre_comun"], e["rango"], ", ".join(e["camaras"]), e.get("estacion") or "", e["inicio"], e["fin"],
-               _hour(e["inicio"]), e["duracion_min"], e["n_archivos"], e["grupo_max_revisado"]] for e in eps]
+               _hour(e["inicio"]), e["duracion_min"], e["n_archivos"], e["grupo_max_revisado"], e["grupo_max_fuente"], e["verificacion"]] for e in eps]
 
     hours, effort = a["esfuerzo"]["horas_despliegue"], []
     for d in p["despliegues"]:
@@ -87,7 +87,7 @@ def book(ds, obs: list[dict], a: dict) -> list[tuple[str, list[str], list[list]]
     rate = f"Eventos por 100 días-{'cámara' if rt.get('unidad', 'camara') == 'camara' else 'estación'}"
     guide = [
         ["Registros", "Una fila por especie en cada archivo verificado. La columna evento dice a qué evento independiente pertenece; vacía: quedó por fuera (sin "
-         "hora, fuera de la instalación o con la cámara en falla)."],
+         "hora, fuera de la instalación o con la cámara en falla). verificacion: quién aceptó la especie (persona, persona_e_ia, ia o sin_nombre)."],
         ["Eventos", f"Eventos independientes: misma especie y cámara con {pol['umbral_min']:g} minutos o más de separación son eventos distintos. hora_decimal sirve "
          "para patrones de actividad. Se cambia en Analítica, Encuentros."],
         ["Esfuerzo", "Horas y días-cámara de cada instalación, sin las fallas. Vacío: faltan fechas."],
@@ -101,9 +101,9 @@ def book(ds, obs: list[dict], a: dict) -> list[tuple[str, list[str], list[list]]
     ]
     return [("Léame", ["hoja", "qué trae"], guide),
             ("Registros", ["registro", "evento", "camara", "sitio", "archivo", "nombre_cientifico", "nombre_comun", "rango", "individuos", "hora_camara",
-                           "hora_corregida", "fecha_estimada", "revisor"], records),
+                           "hora_corregida", "fecha_estimada", "revisor", "verificacion"], records),
             ("Eventos", ["evento", "nombre_cientifico", "nombre_comun", "rango", "camaras", "sitio", "inicio", "fin", "hora_decimal", "duracion_min", "archivos",
-                         "grupo_max"], events),
+                         "grupo_max", "grupo_max_fuente", "verificacion"], events),
             ("Esfuerzo", ["instalacion_id", "camara", "sitio", "instalacion", "retiro", "correccion_reloj_s", "horas_activas", "dias_camara"], effort),
             ("IAR", ["sitio", "taxon", "rango", "eventos", "dias", "eventos_100_dias"], rai),
             ("Matriz", ["taxon", "sitio", *heads], matrix),

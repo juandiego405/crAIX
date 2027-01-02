@@ -188,6 +188,9 @@ sola llamada, así que un reporte gasta muy pocos tokens. Sale en **PDF**, **Wor
 Se puede pedir, por ejemplo: «el reporte de mayo en Word», «solo las cámaras 54 y 58», «solo aves», «agregue la gráfica de registros por mes»,
 «ponga las fotos 05250013.MOV y 05250017.MOV», «use el puma como registro clave», «solo lo confirmado por una persona», «sin el análisis».
 
+Del logo sale solo el símbolo: si la imagen traía un fondo de un color, blanco o no, se quita. Las letras blancas que iban sobre ese fondo toman su
+color para que se lean en la hoja; lo blanco dentro del dibujo no se toca. Para dejarlo tal como viene, desmarque «Quitar el fondo y aclarar lo oscuro» al subirlo.
+
 El encabezado y el estilo no cambian; lo demás se arma por bloques que se agregan, quitan, cambian o reordenan. Sobre un reporte ya hecho basta
 con decir el cambio («quite el estatus», «fotos más grandes», «agregue una torta por especie y el mapa de las cámaras», «ahora en Word»): se
 conserva todo lo demás.

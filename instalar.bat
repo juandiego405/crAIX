@@ -54,6 +54,18 @@ echo Creando accesos directos...
 powershell -NoProfile -ExecutionPolicy Bypass -File "scripts\crear_acceso_directo.ps1"
 
 echo.
+if "%CRAIX_LIGERO%"=="1" (
+    echo [AVISO] Sin el modelo de comportamiento, porque CRAIX_LIGERO=1. Se puede descargar despues en Resumen, Analizar comportamiento.
+    goto fin
+)
+echo Instalando el modelo que analiza el comportamiento en videos ^(Qwen3.5 4B, 3,4 GB, una sola vez^)...
+echo crAIX ya se puede abrir con su icono mientras termina. Si se corta, ejecute instalar.bat otra vez: sigue donde iba.
+".venv\Scripts\python.exe" -m craix.comportamiento
+if errorlevel 1 echo [AVISO] Lo demas de crAIX funciona igual. Para intentarlo de nuevo: instalar.bat, o Resumen, Analizar comportamiento.
+
+:fin
+
+echo.
 echo ============================================
 echo   Instalacion terminada.
 echo   Abra crAIX con el icono del Escritorio o

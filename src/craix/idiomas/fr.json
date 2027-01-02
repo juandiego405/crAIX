@@ -443,7 +443,7 @@
 "No hay archivos procesados en esta carpeta.": "Aucun fichier traité dans ce dossier.",
 "persona": "personne",
 "Ningún archivo seleccionado": "Aucun fichier sélectionné",
-"Solo personas": "Seules les personnes",
+"Solo personas": "Personnes uniquement",
 "Modelo: {1}": "Modèle : {1}",
 "chip {1}": "puce {1}",
 "st {1}": "st {1}",
@@ -6046,5 +6046,18 @@
 "Tabla con todas las cámaras: pegue desde Excel Cámara, Este y Norte": "Tableau avec toutes les caméras : collez depuis Excel Caméra, Est et Nord",
 "Se cuenta la hora de inicio de cada encuentro independiente.": "On compte l'heure de début de chaque rencontre indépendante.",
 "Se cuenta la hora de cada archivo con la especie.": "On compte l'heure de chaque fichier avec l'espèce.",
-"La fase del día usa la altura del sol en la estación (diurno > −0,833°, crepuscular hasta −6°, crepúsculo civil, nocturno por debajo; límites configurables) y solo se calcula con coordenadas y zona horaria.": "La phase du jour utilise la hauteur du soleil à la station (diurne > −0,833°, crépusculaire jusqu'à −6°, crépuscule civil, nocturne au-dessous ; limites configurables) et n'est calculée qu'avec coordonnées et fuseau horaire."
+"La fase del día usa la altura del sol en la estación (diurno > −0,833°, crepuscular hasta −6°, crepúsculo civil, nocturno por debajo; límites configurables) y solo se calcula con coordenadas y zona horaria.": "La phase du jour utilise la hauteur du soleil à la station (diurne > −0,833°, crépusculaire jusqu'à −6°, crépuscule civil, nocturne au-dessous ; limites configurables) et n'est calculée qu'avec coordonnées et fuseau horaire.",
+"Especie confirmada por": "Espèce confirmée par",
+"Personas o IA": "Personnes ou IA",
+"{1} registro aceptado solo por la IA": "{1} enregistrement accepté uniquement par l'IA",
+"{1} registros aceptados solo por la IA": "{1} enregistrements acceptés uniquement par l'IA",
+"Cuentan en los resultados y las entregas lo dicen. Puede dejar solo lo que confirmó una persona.": "Ils comptent dans les résultats et les exports le précisent. Vous pouvez garder uniquement ce qu'une personne a confirmé.",
+"Dejar solo personas": "Garder les personnes",
+"{1} registro no tiene confirmación de una persona: la entrega lo dice.": "{1} enregistrement n'a pas été confirmé par une personne : l'export le précise.",
+"{1} registros no tienen confirmación de una persona: la entrega lo dice.": "{1} enregistrements n'ont pas été confirmés par une personne : l'export le précise.",
+"No se pudieron leer los registros de la campaña. No se cambió nada: cierre los programas que estén usando la carpeta y vuelva a intentarlo.": "Impossible de lire les enregistrements de la campagne. Rien n'a été modifié : fermez les programmes qui utilisent le dossier et réessayez.",
+"Conteos directos de entidades y archivos originales; especies confirmadas = taxones distintos a rango especie, aceptados o corregidos.": "Comptages directs des entités et des fichiers originaux ; espèces confirmées = taxons distincts au rang d'espèce, acceptés ou corrigés.",
+"{1} registro(s) con la especie aceptada solo por la IA, sin confirmación de una persona: cuentan en los resultados.": "{1} enregistrement(s) dont l'espèce a été acceptée uniquement par l'IA, sans confirmation d'une personne : ils comptent dans les résultats.",
+"{1} registro(s) sin constancia de quién aceptó la especie: cuentan en los resultados.": "{1} enregistrement(s) sans trace de la personne ayant accepté l'espèce : ils comptent dans les résultats.",
+"Un registro cuenta cuando la especie fue aceptada, por una persona o por la IA. Para usar solo lo confirmado por personas, elija **Más filtros → Especie confirmada por → Solo personas**.": "Un enregistrement compte dès que son espèce a été acceptée, par une personne ou par l'IA. Pour n'utiliser que ce que des personnes ont confirmé, choisissez **Plus de filtres → Espèce confirmée par → Personnes uniquement**."
 }

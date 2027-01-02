@@ -100,7 +100,8 @@ def render(a: dict, snap: dict, diff: dict | None, map_svg: str) -> str:
         dif = "<h2>Cambios frente al reporte anterior</h2>" + (
             _table(["Taxón", "Antes", "Ahora"], [[k, v[0], v[1]] for k, v in diff["eventos"].items()])
             if diff.get("comparable") else f'<p class="muted">{_e(diff.get("motivo"))}</p>')
-    return f"""<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><title>Reporte crAIX</title>
+    from ..estilo import dress
+    return dress(f"""<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><title>Reporte de fototrampeo</title>
 <style>body{{font:13px/1.45 system-ui,Segoe UI,sans-serif;color:#17282d;max-width:960px;margin:24px auto;padding:0 18px}}
 h1{{color:#0d3b44}}h2{{color:#0d3b44;border-bottom:2px solid #d9e6e3;padding-bottom:3px;margin-top:26px}}
 table{{border-collapse:collapse;width:100%;margin:6px 0}}th,td{{border:1px solid #d6e0e2;padding:4px 6px;text-align:left;font-size:12px}}
@@ -141,7 +142,7 @@ filtros: {_e(snap['filtros'] or 'ninguno')}</p>
 <p class="muted">Referencias: Chao et al. (2014) Ecological Monographs 84:45–67 · MacKenzie et al. (2002) Ecology 83:2248–2255 ·
 Sollmann et al. (2013) J. Appl. Ecol. · Iannarilli et al. (2022) Ecol. Evol. e9408 · Guía de fototrampeo de GBIF · Camtrap DP 1.0.2 ·
 Plantillas Darwin Core del SiB Colombia · Resolución 0126 de 2024 (MADS) · NOAA Solar Calculator.</p>
-</body></html>"""
+</body></html>""")
 
 
 def map_svg(points: list[dict], without: list[str]) -> str:

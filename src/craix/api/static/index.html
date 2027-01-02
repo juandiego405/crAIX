@@ -11,6 +11,7 @@
   <link rel="stylesheet" href="/static/styles.css">
   <link rel="stylesheet" href="/static/dark.css">
   <link rel="stylesheet" href="/static/trazabilidad.css">
+  <script src="/api/idioma.js"></script>
   <script>
     // Tema antes de pintar la página (sin destello): el elegido por la persona o, si no eligió, el del sistema.
     (function () {
@@ -38,6 +39,7 @@
     <div class="env" id="env" role="button" tabindex="0" title="Ver el estado del sistema">Conectando…</div>
     <button type="button" class="theme-btn agent-link" id="chatBtn" title="INGA, auxiliar biólogo" aria-expanded="false" aria-controls="chatDock"><img src="/static/inga.svg" alt="">INGA<i id="agentCount" hidden></i></button>
     <button type="button" class="theme-btn help-btn" id="helpBtn" title="¿Cómo se usa crAIX?" aria-label="Ayuda">?</button>
+    <label class="theme-btn lang-btn" title="Idioma · Language"><span id="langCode" data-original>ES</span><select id="langSel" aria-label="Idioma · Language" data-original></select></label>
     <button type="button" class="theme-btn" id="themeBtn" title="Cambiar a modo oscuro" aria-label="Cambiar entre modo claro y oscuro">
       <svg class="sun" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6"/></g></svg>
       <svg class="moon" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>
@@ -946,6 +948,7 @@
         <label class="org-plate"><input type="checkbox" id="orgTidy"> Quitar el fondo y aclarar lo oscuro</label>
       </div>
       <p class="hint small">PNG, JPG, WEBP o SVG. Se ve en la parte de arriba de crAIX, solo en este equipo. El nombre sale en los informes.</p>
+      <button type="button" class="btn outline small" id="tplOpen">Plantilla de informes</button>
     </section>
     <h3>Estado del sistema</h3>
     <p class="muted" id="sysInfo"></p>
@@ -954,6 +957,34 @@
       <button class="btn secondary" id="sysRun">Volver a revisar</button>
       <button class="btn outline" id="sysSave" disabled>Guardar informe</button>
     </div>
+  </div>
+</dialog>
+
+<dialog class="detail tpl-dlg" id="tplDlg" aria-labelledby="tplTitle">
+  <div class="detail-head">
+    <h2 id="tplTitle">Plantilla de informes</h2>
+    <button type="button" class="btn ghost small" id="tplClose" title="Cerrar (Esc)">✕</button>
+  </div>
+  <div class="tpl-body">
+    <form class="tpl-set" id="tplForm">
+      <fieldset class="tpl-kinds"><legend>Estilo</legend>
+        <label><input type="radio" name="tplKind" value="corporativa"><span><b>Con su marca</b><small>Los colores de su organización</small></span></label>
+        <label><input type="radio" name="tplKind" value="cientifica"><span><b>Científica</b><small>Sobria, numerada, con métodos y referencias</small></span></label>
+      </fieldset>
+      <fieldset><legend>Colores</legend>
+        <div class="tpl-cols">
+          <label><input type="color" id="tplMain"> Principal</label>
+          <label><input type="color" id="tplAccent"> Acento</label>
+        </div>
+        <div class="tpl-sw" id="tplSw" hidden><span class="small muted">De su logo</span><span id="tplSwList"></span></div>
+        <button type="button" class="btn ghost small" id="tplAuto">Usar los colores del logo</button>
+      </fieldset>
+      <label class="tpl-f">Lema <input class="rv-input" id="tplMotto" maxlength="90" placeholder="Opcional, junto al logo" autocomplete="off"></label>
+      <label class="tpl-f">Texto al pie <input class="rv-input" id="tplFoot" maxlength="160" placeholder="Opcional: dirección, contacto…" autocomplete="off"></label>
+      <p class="hint small">El logo se cambia en «Configuración y estado del sistema». crAIX aparece solo al pie.</p>
+      <div class="done-actions"><button type="submit" class="btn primary" id="tplSave">Guardar</button></div>
+    </form>
+    <div class="tpl-view" id="tplView"><iframe id="tplFrame" title="Vista previa del informe" sandbox="allow-same-origin" tabindex="-1"></iframe><span class="tpl-tag">Datos de ejemplo</span></div>
   </div>
 </dialog>
 
@@ -1104,6 +1135,7 @@
 <script src="/static/overlay.js"></script>
 <script src="/static/celebrate.js"></script>
 <script src="/static/app.js"></script>
+<script src="/static/plantilla.js"></script>
 <script src="/static/species.js"></script>
 <script src="/static/chatdock.js"></script>
 <script src="/static/visor.js"></script>

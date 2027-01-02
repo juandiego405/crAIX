@@ -36,7 +36,7 @@ craix-mcp = "craix.mcp_server.__main__:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-craix = ["ecology/data/*", "api/static/*", "api/static/anim/*", "api/static/vendor/*/*", "api/static/vendor/*/images/*"]
+craix = ["ecology/data/*", "idiomas/*", "api/static/*", "api/static/anim/*", "api/static/vendor/*/*", "api/static/vendor/*/images/*"]
 
 [tool.pytest.ini_options]
 pythonpath = ["src"]

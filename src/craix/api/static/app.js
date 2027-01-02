@@ -101,10 +101,18 @@ function serverGone() {
   btn.addEventListener("click", () => set(document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark", true));
 })();
 
+// ---- idioma de la pantalla (idioma.js): al elegir otro se recarga la página
+(function language() {
+  const sel = $("langSel"), L = window.craixIdioma;
+  sel.append(...Object.entries(L.nombres).map(([k, n]) => new Option(n, k, false, k === L.codigo)));
+  $("langCode").textContent = L.codigo.toUpperCase();
+  sel.addEventListener("change", async () => { if (!(await L.cambiar(sel.value))) { sel.value = L.codigo; toast("No se pudo cambiar el idioma.", true); } });
+})();
+
 function toast(msg, isErr = false) {
   const t = $("toast");
   // los nombres de la pantalla van en negrita, no entre comillas
-  t.replaceChildren(...String(msg).split(/«([^»]+)»/).map((x, k) => (k % 2 ? Object.assign(document.createElement("b"), { textContent: x }) : x)));
+  t.replaceChildren(...T(msg).split(/«([^»]+)»/).map((x, k) => (k % 2 ? Object.assign(document.createElement("b"), { textContent: x }) : x)));
   t.className = "toast" + (isErr ? " err" : "");
   t.hidden = false;
   clearTimeout(t._h);

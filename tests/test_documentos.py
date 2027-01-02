@@ -54,9 +54,9 @@ def test_word_web_and_csv(env):  # noqa: F811
     for n in z.namelist():
         if n.endswith((".xml", ".rels")):
             minidom.parseString(z.read(n))
-    assert "uno &lt;b&gt;" in z.read("word/document.xml").decode() and sum(n.startswith("word/media/") for n in z.namelist()) == 4                # con el logo
+    assert "uno &lt;b&gt;" in z.read("word/document.xml").decode() and sum(n.startswith("word/media/") for n in z.namelist()) == 5                # con el logo y el sello del pie
     page = get(env, env.op("create_document", titulo="Web", formato="html", partes=parts, agente=AGENT)["archivo"]).text
-    assert "uno &lt;b&gt;" in page and "<script" not in page and page.count("<img") == 3
+    assert "uno &lt;b&gt;" in page and "<script" not in page and page.count("<img") == 4
     raw = get(env, env.op("create_document", titulo="Tabla", formato="csv", partes=[TABLE], agente=AGENT)["archivo"]).content.decode("utf-8-sig")
     assert raw.splitlines()[0] == "Cámara;Archivo;Individuos" and len(raw.splitlines()) == 3
     assert "una sola tabla" in env.op("create_document", ok=False, titulo="x", formato="csv", partes=[TABLE, TABLE], agente=AGENT)
@@ -96,5 +96,5 @@ def test_a_loose_report_still_comes_out_with_the_template(env):  # noqa: F811
     env.to_species()
     r = env.op("create_document", titulo="Informe del águila", formato="html", partes=[{"tipo": "texto", "titulo": "Resumen", "texto": "uno"}, TABLE], agente=AGENT)
     page = get(env, r["archivo"]).text
-    assert "INFORME AUTOMATIZADO GENERADO POR" in page and "SISTEMA DE INTELIGENCIA ARTIFICIAL" in page and "Informe del águila" in page
+    assert "Informe realizado mediante" in page and "INFORME AUTOMATIZADO" not in page and "Informe del águila" in page
     assert "SIEMPRE create_report" in server.INSTRUCTIONS and "Informe o tabla que pidan: create_document" not in server.INSTRUCTIONS

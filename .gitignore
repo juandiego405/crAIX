@@ -57,6 +57,8 @@ config/campanas.json
 config/organizacion/
 # Tiempos medidos en este equipo
 config/comportamiento.json
+# Idioma de la pantalla en este equipo
+config/idioma.json
 *.db-journal
 *.db-wal
 *.db-shm

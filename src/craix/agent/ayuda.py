@@ -9,22 +9,33 @@ import json
 import re
 import unicodedata
 from functools import lru_cache
+
 from pathlib import Path
+
+from .. import idioma
 
 GUIDE = Path(__file__).parents[1] / "api" / "static" / "ayuda.json"
 SKIP = {"donde", "como", "puedo", "puede", "para", "quiero", "hago", "hacer", "esta", "este", "craix", "necesito", "cual", "ver", "una", "las", "los", "del", "con", "que",
         "por", "hay", "programa", "favor", "sirve", "cambiar", "agregar", "agrego", "cambio", "poner", "pongo"}
 
 
-@lru_cache(maxsize=1)
 def topics() -> list[dict]:
-    return json.loads(GUIDE.read_text(encoding="utf-8"))
+    return _topics(idioma.current())
 
 
-@lru_cache(maxsize=1)
 def articles() -> list[dict]:
+    return _articles(idioma.current())
+
+
+@lru_cache(maxsize=4)
+def _topics(lang: str) -> list[dict]:
+    return json.loads(idioma.help_file("ayuda.json"))
+
+
+@lru_cache(maxsize=4)
+def _articles(lang: str) -> list[dict]:
     out = []
-    for part in re.split(r"^# (?=[\w-]+ \|)", GUIDE.with_name("ayuda_articulos.md").read_text(encoding="utf-8"), flags=re.M)[1:]:
+    for part in re.split(r"^# (?=[\w-]+ \|)", idioma.help_file("ayuda_articulos.md"), flags=re.M)[1:]:
         head, _, body = part.partition("\n")
         key, title, section = (x.strip() for x in head.split("|"))
         a = {"id": key, "titulo": title, "seccion": section, "busca": "", "vista": "", "ver": ""}

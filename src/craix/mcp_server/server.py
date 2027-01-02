@@ -344,11 +344,11 @@ class Part(BaseModel):
     forma: Literal["barras", "columnas", "torta", "linea"] | None = Field(None, description="Solo graficos")
 
 
-Section = Literal["indicadores", "mapa", "especies", "actividad", "tendencia", "camaras", "conservacion", "registro_clave", "fotos", "partes", "registros", "analisis", "estatus"]
+Section = Literal["indicadores", "mapa", "especies", "actividad", "tendencia", "camaras", "conservacion", "registro_clave", "fotos", "partes", "registros", "analisis", "estatus", "metodos"]
 
 
 class Block(Part):
-    tipo: Literal["grafico", "tabla", "texto", "libre", "fotos", "mapa", "indicadores", "especies", "actividad", "tendencia", "camaras", "conservacion", "registro_clave", "registros", "analisis", "estatus"]
+    tipo: Literal["grafico", "tabla", "texto", "libre", "fotos", "mapa", "indicadores", "especies", "actividad", "tendencia", "camaras", "conservacion", "registro_clave", "registros", "analisis", "estatus", "metodos"]
     tamano: Literal["normal", "grande", "completa"] | None = Field(None, description="Fotos: 3, 2 o 1 por fila")
     archivos: list[str] | None = Field(None, description="fotos: cuales (archivo, recorte o especie). Sin archivos ni filtros, las mejores de cada especie")
     por_especie: int | None = Field(None, description="fotos: cuantas por especie")
@@ -360,25 +360,27 @@ class Block(Part):
 
 
 @tool(WRITE)
-async def create_report(ctx: Context, formato: Literal["html", "pdf", "docx", "png", "xlsx"] | None = None, titulo: str | None = None, desde: str | None = None, hasta: str | None = None,
+async def create_report(ctx: Context, formato: Literal["html", "pdf", "docx", "png", "xlsx"] | None = None, idioma: Literal["es", "en", "pt", "fr"] | None = None, titulo: str | None = None, desde: str | None = None, hasta: str | None = None,
                         camaras: list[str] | None = None, especies: list[str] | None = None, solo_confirmadas: bool | None = None, secciones: list[Section | Block] | None = None,
                         agregar: list[Section | Block] | None = None, quitar: list[str] | None = None, sobre_el_anterior: bool = False,
                         tamano_fotos: Literal["normal", "grande", "completa"] | None = None,
                         indicadores: list[Literal["especies", "confianza", "validados", "registros", "con_animales", "camaras", "dias", "amenazadas"]] | None = None,
                         ocultar: list[Literal["obs", "porcentajes", "sin_confirmar", "miniaturas", "actividad_circadiana", "nota", "filtros"]] | None = None,
                         foto_clave: str | None = None, fotos: list[str] | None = None, partes: list[Block] | None = None, analisis: str | None = None, max_especies: int | None = None) -> list:
-    """REPORTE CON LA PLANTILLA DE CRAIX (logo, indicadores, especies con foto, graficas, registro clave, analisis). Uselo SIEMPRE que pidan un reporte o informe: crAIX
+    """REPORTE CON LA PLANTILLA DE LA ORGANIZACION (su logo y colores, indicadores, especies con foto, graficas, registro clave, analisis). Uselo SIEMPRE que pidan un reporte o informe: crAIX
     pone datos, graficas, fotos, mapa y diseño, no hace falta consultar nada antes. Mande solo lo que la persona pidio distinto; lo demas ya tiene un valor.
     SI PIDE CAMBIOS a uno que ya hizo («quite el estado», «fotos mas grandes», «agregue una torta y el mapa», «ahora en Word»): sobre_el_anterior=true y SOLO lo que cambia.
     quitar: tipos o titulos de bloques, indicadores o detalles de `ocultar`. agregar: bloques nuevos, o uno que ya esta con lo que le cambia, p. ej. {"tipo":"especies","forma":"torta"}.
     Torta a la medida: {"tipo":"grafico","forma":"torta","titulo":…,"fuente":"identificaciones","agrupar_por":["nombre_comun"],"calculos":[{"funcion":"contar"}]}. Mapa de camaras: "mapa".
     secciones: solo para fijar todos los bloques y su orden. Lo que ningun bloque haga, dibujelo en uno `libre`: no entregue el reporte igual ni diga que la plantilla no permite.
+    COLORES, LEMA, PIE o ESTILO (con su marca o cientifico): run_app_action cambiar_plantilla_informe y luego este con sobre_el_anterior=true. Vale para todos los informes.
+    idioma: del informe, solo si piden uno distinto al de la pantalla; escriba titulo y analisis en ese idioma.
     formato: pdf si no lo dicen; html es interactivo, png una imagen. desde/hasta: AAAA-MM-DD. especies: nombre comun, cientifico o grupo (aves, felidae).
     Con el reporte se entrega tambien la tabla de especies de crAIX (identificacion_especies.csv) al dia: no llame export_results aparte.
     foto_clave y fotos: archivo (OTMIN046/05250013.MOV), id de recorte o especie. partes: igual que agregar. Todo respeta los mismos filtros.
     analisis: opcional, 2 a 4 frases suyas con cifras que ya tenga; vacio, crAIX escribe un resumen de los datos."""
     dump = lambda xs: [x if isinstance(x, str) else x.model_dump(exclude_none=True, exclude_defaults=False) for x in xs] if xs else None          # noqa: E731
-    return await _call("create_report", ctx, formato=formato, titulo=titulo, desde=desde, hasta=hasta, camaras=camaras, especies=especies, solo_confirmadas=solo_confirmadas,
+    return await _call("create_report", ctx, formato=formato, idioma=idioma, titulo=titulo, desde=desde, hasta=hasta, camaras=camaras, especies=especies, solo_confirmadas=solo_confirmadas,
                        secciones=dump(secciones), agregar=dump(agregar), quitar=quitar, sobre_el_anterior=sobre_el_anterior, tamano_fotos=tamano_fotos, indicadores=indicadores, ocultar=ocultar,
                        foto_clave=foto_clave, fotos=fotos, partes=dump(partes), analisis=analisis, max_especies=max_especies)
 

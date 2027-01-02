@@ -2683,3 +2683,37 @@ body.dock-side .sp-side-actions { display: flex; flex-wrap: wrap; } body.dock-si
 .hp-win { display: flex; flex-direction: column; align-items: flex-start; gap: 7px; min-height: 136px; padding: 0 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); font-size: 12.5px; overflow: hidden; } .hp-win > i { align-self: stretch; margin: 0 -10px 3px; padding: 5px 10px; border-bottom: 1px solid var(--line); background: var(--panel); color: var(--muted); font-size: 11.5px; font-style: normal; }
 .hp-win span { padding: 4px 9px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); } .hp-win span.on { border-color: var(--green); color: var(--green); font-weight: 700; box-shadow: 0 0 0 3px color-mix(in srgb, var(--green) 20%, transparent); }
 .hp-win q { align-self: flex-end; padding: 6px 10px; border-radius: 12px 12px 3px 12px; background: color-mix(in srgb, var(--green) 14%, var(--panel)); quotes: none; } .hp-win em { padding: 4px 9px; border-left: 3px solid var(--beak); background: var(--panel); font-style: normal; }
+
+/* Resumen: la lista de archivos es lo que mas se usa. Los accesos van en una linea y las especies en unas tres filas, para que le quede el alto. */
+#viewSummary .sp-side { gap: 8px; }
+#viewSummary .sm-species { max-height: 104px; }
+#viewSummary .sm-species-card { padding: 9px 10px 6px 14px; gap: 4px; }
+#viewSummary .sm-filter-card { padding: 7px 10px; }
+#viewSummary .sm-list { min-height: 330px; }
+#viewSummary .sm-eco-card, #viewSummary .sm-impact-card { padding: 5px 12px; }
+#viewSummary :is(.sm-eco-card, .sm-impact-card) .ai-badge { width: 26px; height: 26px; flex: none; }
+#viewSummary :is(.sm-eco-txt, .sm-impact-txt) { flex-direction: row; align-items: baseline; gap: 8px; }
+#viewSummary :is(.sm-eco-txt, .sm-impact-txt) b { flex: none; font-size: 13px; }
+#viewSummary :is(.sm-eco-txt, .sm-impact-txt) small { min-width: 0; }
+
+
+/* ---- plantilla de informes: a la izquierda lo que se cambia, a la derecha como queda */
+.tpl-dlg { width: min(1080px, 96vw); max-width: none; max-height: 92vh; }
+.tpl-body { display: grid; grid-template-columns: 290px 1fr; gap: 20px; padding: 16px 20px 20px; }
+.tpl-set { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.tpl-set fieldset { border: 0; margin: 0; padding: 0; display: grid; gap: 8px; justify-items: start; } .tpl-set legend { font-weight: 600; padding: 0 0 6px; }
+.tpl-kinds label { display: flex; gap: 9px; align-items: flex-start; width: 100%; border: 1px solid var(--line); border-radius: 9px; padding: 9px 11px; cursor: pointer; }
+.tpl-kinds label:has(:checked) { border-color: #2a9d74; box-shadow: inset 0 0 0 1px #2a9d74; } .tpl-kinds b, .tpl-kinds small { display: block; } .tpl-kinds small { opacity: .75; margin-top: 1px; }
+.tpl-cols { display: flex; gap: 18px; } .tpl-cols label { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+.tpl-cols input { width: 38px; height: 30px; padding: 2px; border: 1px solid var(--line); border-radius: 7px; background: none; cursor: pointer; }
+.tpl-sw { display: flex; align-items: center; gap: 8px; } .tpl-sw[hidden] { display: none; } .tpl-sw button { width: 24px; height: 24px; border-radius: 50%; border: 1px solid rgba(128, 128, 128, .5); margin-right: 6px; cursor: pointer; }
+.tpl-f { display: grid; gap: 5px; font-weight: 600; } .tpl-f input { font-weight: 400; width: 100%; } .tpl-set .hint { margin: 0; }
+.tpl-view { position: relative; height: min(70vh, 720px); overflow: auto; border: 1px solid var(--line); border-radius: 10px; background: #fff; }
+.tpl-view iframe { width: 900px; height: 1500px; border: 0; transform-origin: 0 0; display: block; }
+.tpl-tag { position: sticky; bottom: 10px; left: 10px; display: inline-block; background: rgba(20, 35, 40, .82); color: #fff; font-size: 12px; border-radius: 12px; padding: 3px 10px; }
+@media (max-width: 760px) { .tpl-body { grid-template-columns: 1fr; } .tpl-dlg { overflow: auto; } }
+
+/* idioma: un selector del sistema bajo un boton como los demas */
+.lang-btn { position: relative; font-weight: 700; font-size: 12.5px; letter-spacing: .03em; cursor: pointer; }
+.lang-btn select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; font-size: 14px; } .lang-btn select option { color: #17282d; background: #fff; }
+.lang-btn:focus-within { outline: 2px solid #7fd6b4; outline-offset: 2px; }

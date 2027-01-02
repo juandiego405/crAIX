@@ -14,6 +14,7 @@ import threading
 import time
 from pathlib import Path
 
+from .. import idioma
 from ..logging_setup import get_logger
 from ..paths import resolve
 
@@ -170,7 +171,7 @@ class Voice:
         model = self._load()
         import av
         try:
-            parts, _ = model.transcribe(io.BytesIO(audio), language="es", beam_size=5, vad_filter=True, condition_on_previous_text=False,
+            parts, _ = model.transcribe(io.BytesIO(audio), language=idioma.current(), beam_size=5, vad_filter=True, condition_on_previous_text=False,
                                         hotwords=vocabulary(cameras))
             return " ".join(p.text.strip() for p in parts).strip()
         except (av.error.FFmpegError, IndexError):       # vacio o no es audio

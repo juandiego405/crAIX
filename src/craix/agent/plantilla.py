@@ -23,14 +23,16 @@ from pathlib import Path
 
 import cv2
 
-from .. import __version__, organizacion
+from .. import __version__, estilo, idioma, organizacion
 from ..ecology import taxa
+from ..estilo import C
 from .policy import AI_PREFIX, AgentError
 from .store import AgentStore
 
-SECTIONS = ("indicadores", "mapa", "especies", "actividad", "tendencia", "camaras", "conservacion", "registro_clave", "fotos", "partes", "registros", "analisis", "estatus")
+SECTIONS = ("indicadores", "mapa", "especies", "actividad", "tendencia", "camaras", "conservacion", "registro_clave", "fotos", "partes", "registros", "analisis", "estatus", "metodos")
 DEFAULT = ("indicadores", "especies", "registro_clave", "analisis", "estatus")
 LIVE = ("indicadores", "especies", "actividad", "tendencia", "camaras", "registro_clave", "analisis", "estatus")   # la pagina no tiene limite de alto
+SCIENCE = ("analisis", "indicadores", "especies", "actividad", "camaras", "registro_clave", "estatus", "metodos")           # cientifica: resumen, resultados y metodos
 FREE = ("grafico", "tabla", "texto", "libre")               # bloques que se pueden repetir
 SHAPES = ("barras", "columnas", "torta", "linea")
 SIZES = {"normal": 3, "grande": 2, "completa": 1}           # fotos por fila
@@ -40,11 +42,10 @@ SLICES = ("#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17", "#6a
 FORMATS = ("html", "pdf", "docx", "png", "xlsx")
 TITLE = "Reporte de monitoreo de fauna silvestre"
 TITLES = {"indicadores": "Indicadores", "especies": "Distribución y riqueza de especies detectadas", "actividad": "Actividad por hora del día", "tendencia": "Registros en el tiempo",
-          "camaras": "Registros por cámara", "conservacion": "Especies amenazadas", "fotos": "Registro fotográfico", "mapa": "Ubicación de las cámaras", "registros": "Listado de registros"}
+          "camaras": "Registros por cámara", "conservacion": "Especies amenazadas", "fotos": "Registro fotográfico", "mapa": "Ubicación de las cámaras", "registros": "Listado de registros", "metodos": "Métodos y fuentes"}
 IUCN = {"CR": "En peligro crítico", "EN": "En peligro", "VU": "Vulnerable", "NT": "Casi amenazada", "LC": "Preocupación menor", "DD": "Datos insuficientes"}
 CLASSES = {"mammalia": "Mamíferos", "aves": "Aves", "reptilia": "Reptiles", "amphibia": "Anfibios"}
 MONTHS = "ene feb mar abr may jun jul ago sep oct nov dic".split()
-DARK, MID, LIGHT, TRACK, INK, MUTED = "#0D3B33", "#17594C", "#2BB184", "#D5E0DB", "#16332D", "#5B6F69"
 MAX_PHOTOS, MAX_ROWS = 24, 500
 STATIC = Path(__file__).resolve().parents[1] / "api" / "static"
 
@@ -396,13 +397,12 @@ def _story(R: dict, i: dict) -> list[str]:
 # ------------------------------------------------------------------ pagina (web, PDF e imagen)
 CSS = """*{box-sizing:border-box}html{background:#fff}body{margin:0 auto;max-width:900px;font:14px/1.45 "Segoe UI",Roboto,Arial,sans-serif;color:%(INK)s;background:#fbfdfc;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 h1,h2,.big,.sci{font-family:Cambria,Georgia,serif;font-weight:700}h1{margin:0;font-size:29px;line-height:1.15;text-transform:uppercase}h2{margin:26px 0 12px;font-size:21px;line-height:1.2;break-after:avoid}p{margin:0}
-.top{background:%(DARK)s;color:#fff;border-bottom:4px solid %(LIGHT)s;height:128px;padding:0 44px;display:flex;gap:26px;align-items:center;position:relative}
-.logo{width:128px;height:128px;border-radius:50%%;background:#fff;border:3px solid #fff;box-shadow:0 0 0 5px %(MID)s,0 0 0 7px %(LIGHT)s;overflow:hidden;position:relative;top:22px;flex:none}.logo img{width:104%%;margin:7px 0 0 -2%%}
-.name{font-size:44px;font-weight:700;line-height:1.1}.sub{font-size:13.5px;color:#a9d8c8;letter-spacing:.2px}.head{background:#eef4f1;padding:40px 44px 20px}.camp{font-size:16.5px;margin:5px 0 11px}
-.chips{display:flex;flex-wrap:wrap;gap:8px}.chips span{border:1px solid #b9cbc4;border-radius:7px;padding:3px 10px;font-size:13px}.chips span:first-child{background:#d3e2dc;border-color:#d3e2dc}main{padding:4px 44px 18px}
+""" + estilo.CSS.replace("%", "%%") + """
+.head{background:%(DARK)s;color:#fff;border-bottom:4px solid %(LIGHT)s;padding:22px 44px 20px}.camp{font-size:16.5px;margin:5px 0 11px}
+.chips{display:flex;flex-wrap:wrap;gap:8px}.chips span{border:1px solid rgba(255,255,255,.45);border-radius:7px;padding:3px 10px;font-size:13px}main{padding:4px 44px 18px}
 .kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:18px;margin-top:18px}.kpi,.key{border:1px solid #c3d2cc;border-radius:12px;background:#f3f8f5;break-inside:avoid}.kpi{padding:12px 18px 14px}.big{font-size:44px;line-height:1.1;display:flex;justify-content:space-between;align-items:center}
 .big small{font-size:25px;color:#72857e;font-weight:400}.cap{font-size:12.5px;text-transform:uppercase;margin:2px 0 7px;font-weight:600}.kpi p{font-size:12.5px;margin-top:8px;line-height:1.35}
-.bar{height:11px;border-radius:6px;background:%(TRACK)s;position:relative;flex:1}.bar i{display:block;height:100%%;border-radius:6px;background:linear-gradient(90deg,%(DARK)s,%(LIGHT)s);min-width:3px}.kpi .bar{height:7px}
+.bar{height:11px;border-radius:6px;background:%(TRACK)s;position:relative;flex:1}.bar i{display:block;height:100%%;border-radius:6px;background:linear-gradient(90deg,%(DARK)s,%(END)s);min-width:3px}.kpi .bar{height:7px}
 .sp{break-inside:avoid;margin:0 0 9px}.sp>summary,.row{display:grid;grid-template-columns:44px 176px 1fr 66px;gap:12px;align-items:center;list-style:none}.sp>summary::-webkit-details-marker{display:none}
 .th{width:44px;height:44px;border-radius:7px;background:%(TRACK)s;object-fit:cover;display:block}.nm b{display:block;font-size:14.5px;font-weight:600;line-height:1.25;overflow-wrap:anywhere}.nm span{font-size:12.5px;color:%(MUTED)s}.lab{font-size:13px;margin-bottom:4px}.lab em{font-style:normal;color:%(MUTED)s}
 .line{display:flex;align-items:center;gap:0}.pill{border:1px solid #dca970;background:#fbeedc;color:#7a4a12;border-radius:10px;padding:1px 9px;font-size:11px;text-transform:uppercase;white-space:nowrap;margin-left:8px}.ob{text-align:right;font-weight:600;font-size:14.5px;color:%(MID)s;white-space:nowrap}
@@ -420,7 +420,7 @@ footer{margin:22px 44px 0;border-top:1px solid #c3d2cc;padding:10px 0 20px;text-
 .zoom{cursor:zoom-in;display:block}.zoom input{position:absolute;opacity:0;pointer-events:none}
 @media screen{.live summary{cursor:pointer;border-radius:8px}.live summary:hover{background:#eaf3ef}.live .nm b::after{content:" ▾";color:%(LIGHT)s;font-size:12px}.live [open]>summary .nm b::after{content:" ▴"}svg g:hover rect{opacity:.72}
 .zoom input:checked+img{position:fixed;inset:0;width:100vw;height:100vh;object-fit:contain;background:rgba(5,20,17,.93);z-index:9;border-radius:0;margin:0;cursor:zoom-out}summary:focus-visible,.r:focus-visible+label,.zoom input:focus-visible+img{outline:2px solid %(LIGHT)s;outline-offset:2px}}
-@media (max-width:640px){.top,.head,main{padding-left:16px;padding-right:16px}.top{gap:16px}.logo{width:84px;height:84px}.name{font-size:34px}.kpis,.key{grid-template-columns:1fr}.ph{grid-template-columns:1fr 1fr}.sp>summary{grid-template-columns:44px 1fr 60px}.sp .mid{grid-column:1/-1}.ob{grid-row:1;grid-column:3}h1{font-size:23px}footer{margin:16px}.in{padding-left:0}}
+@media (max-width:640px){.mast,.head,main{padding-left:16px;padding-right:16px}.kpis,.key{grid-template-columns:1fr}.ph{grid-template-columns:1fr 1fr}.sp>summary{grid-template-columns:44px 1fr 60px}.sp .mid{grid-column:1/-1}.ob{grid-row:1;grid-column:3}h1{font-size:23px}footer{margin:16px}.in{padding-left:0}}
 @page{size:A4;margin:11mm 0 7mm}@page:first{margin-top:0}@media print{body{max-width:none;background:#fff;zoom:.82}.pick{display:none}h2{margin:19px 0 10px}.key,.two{margin-top:15px}footer{margin-top:12px;padding:6px 0 0;break-inside:avoid}.sp{margin-bottom:7px}}"""
 
 
@@ -430,8 +430,8 @@ def _src(raw: bytes, kind: str = "jpeg") -> str:
 
 def _ring(part: float) -> str:
     c = 2 * 3.14159 * 19
-    return (f'<svg width="48" height="48" viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="19" fill="none" stroke="{TRACK}" stroke-width="6"/>'
-            f'<circle cx="24" cy="24" r="19" fill="none" stroke="{MID}" stroke-width="6" stroke-dasharray="{c * max(0, min(1, part)):.1f} {c:.1f}" transform="rotate(-90 24 24)"/></svg>')
+    return (f'<svg width="48" height="48" viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="19" fill="none" stroke="{C.TRACK}" stroke-width="6"/>'
+            f'<circle cx="24" cy="24" r="19" fill="none" stroke="{C.MID}" stroke-width="6" stroke-dasharray="{c * max(0, min(1, part)):.1f} {c:.1f}" transform="rotate(-90 24 24)"/></svg>')
 
 
 def _bar(part: float) -> str:
@@ -446,7 +446,7 @@ def _columns(rows: list[tuple], what: str = "registros", height: int = 150) -> s
     for k, (name, v) in enumerate(rows):
         x, hgt = k * step + (step - wide) / 2, v / top * (height - 20)
         out.append(f'<g><title>{_e(name)}: {v} {what}</title><rect x="{k * step:.1f}" y="0" width="{step:.1f}" height="{height}" fill="transparent"/>'
-                   + (f'<rect x="{x:.1f}" y="{height - hgt:.1f}" width="{wide:.1f}" height="{hgt:.1f}" rx="{min(3, wide / 3):.1f}" fill="{MID}"/>' if v else "")
+                   + (f'<rect x="{x:.1f}" y="{height - hgt:.1f}" width="{wide:.1f}" height="{hgt:.1f}" rx="{min(3, wide / 3):.1f}" fill="{C.MID}"/>' if v else "")
                    + (f'<text class="v" x="{x + wide / 2:.1f}" y="{height - hgt - 5:.1f}" text-anchor="middle">{v}</text>' if v and n <= 31 else "")
                    + (f'<text x="{x + wide / 2:.1f}" y="{height + 15}" text-anchor="middle">{_e(name)}</text>' if k % every == 0 else "") + "</g>")
     return f'<svg viewBox="-12 0 {w + 24} {height + 20}" width="100%" role="img" aria-label="Gráfica de {what}">{"".join(out)}<line x1="0" x2="{w}" y1="{height}" y2="{height}" stroke="#b9cbc4"/></svg>'
@@ -455,7 +455,7 @@ def _columns(rows: list[tuple], what: str = "registros", height: int = 150) -> s
 def _spark(hours: list[int]) -> str:
     top = max(hours) or 1
     return ('<svg width="98" height="22" viewBox="0 0 98 22" aria-hidden="true">'
-            + "".join(f'<rect x="{h * 4 + 1}" y="{20 - 18 * v / top:.1f}" width="3" height="{max(1, 18 * v / top):.1f}" fill="{LIGHT if v < top * .6 else MID}"/>' for h, v in enumerate(hours)) + "</svg>")
+            + "".join(f'<rect x="{h * 4 + 1}" y="{20 - 18 * v / top:.1f}" width="3" height="{max(1, 18 * v / top):.1f}" fill="{C.LIGHT if v < top * .6 else C.MID}"/>' for h, v in enumerate(hours)) + "</svg>")
 
 
 def _share(rows: list[tuple]) -> list[tuple]:
@@ -483,11 +483,11 @@ def _line(rows: list[tuple], what: str = "registros", height: int = 150) -> str:
     top, w, n = max([v for _, v in rows] or [1]) or 1, 810, max(1, len(rows))
     step, every = w / n, -(-n // 15) if n != 24 else 1
     dots = [(k * step + step / 2, height - v / top * (height - 22)) for k, (_, v) in enumerate(rows)]
-    marks = "".join(f'<g><title>{_e(a)}: {v:g} {_e(what)}</title><rect x="{x - step / 2:.1f}" y="0" width="{step:.1f}" height="{height}" fill="transparent"/><circle cx="{x:.1f}" cy="{y:.1f}" r="4" fill="{MID}" stroke="#fff" stroke-width="2"/>'
+    marks = "".join(f'<g><title>{_e(a)}: {v:g} {_e(what)}</title><rect x="{x - step / 2:.1f}" y="0" width="{step:.1f}" height="{height}" fill="transparent"/><circle cx="{x:.1f}" cy="{y:.1f}" r="4" fill="{C.MID}" stroke="#fff" stroke-width="2"/>'
                     + (f'<text class="v" x="{x:.1f}" y="{y - 8:.1f}" text-anchor="middle">{v:g}</text>' if v and n <= 31 else "")
                     + (f'<text x="{x:.1f}" y="{height + 15}" text-anchor="middle">{_e(a)}</text>' if k % every == 0 else "") + "</g>" for k, ((a, v), (x, y)) in enumerate(zip(rows, dots)))
     return (f'<svg viewBox="-12 0 {w + 24} {height + 20}" width="100%" role="img" aria-label="Gráfica de {_e(what)}"><line x1="0" x2="{w}" y1="{height}" y2="{height}" stroke="#b9cbc4"/>'
-            f'<polyline points="{" ".join(f"{x:.1f},{y:.1f}" for x, y in dots)}" fill="none" stroke="{MID}" stroke-width="2"/>{marks}</svg>')
+            f'<polyline points="{" ".join(f"{x:.1f},{y:.1f}" for x, y in dots)}" fill="none" stroke="{C.MID}" stroke-width="2"/>{marks}</svg>')
 
 
 def _chart(rows: list[tuple], shape: str, what: str = "registros") -> str:
@@ -509,19 +509,19 @@ def figure(title: str, rows: list[tuple], shape: str) -> bytes:
         rows = _share(rows)
         total = sum(v for _, v in rows) or 1
         wedges = ax.pie([v for _, v in rows], colors=SLICES[:len(rows)], startangle=90, counterclock=False, wedgeprops={"edgecolor": "white", "linewidth": 1.6})[0]
-        ax.legend(wedges, [f"{a[:34]}: {v:g} ({_pct(v, total)})" for a, v in rows], loc="center left", bbox_to_anchor=(1.06, .5), frameon=False, fontsize=11, labelcolor=INK)
+        ax.legend(wedges, [f"{a[:34]}: {v:g} ({_pct(v, total)})" for a, v in rows], loc="center left", bbox_to_anchor=(1.06, .5), frameon=False, fontsize=11, labelcolor=C.INK)
     else:
-        ax.plot(range(len(rows)), [v for _, v in rows], color=MID, linewidth=2, marker="o", markersize=6, markeredgecolor="white")
+        ax.plot(range(len(rows)), [v for _, v in rows], color=C.MID, linewidth=2, marker="o", markersize=6, markeredgecolor="white")
         every = -(-len(rows) // 15) if len(rows) != 24 else 1
-        ax.set_xticks(range(0, len(rows), every), [a for a, _ in rows][::every], fontsize=9, color=MUTED)
+        ax.set_xticks(range(0, len(rows), every), [a for a, _ in rows][::every], fontsize=9, color=C.MUTED)
         ax.yaxis.set_major_locator(MaxNLocator(nbins=5, integer=True))
         ax.yaxis.grid(True, color="#e1e8eb", linewidth=.8)
         ax.set_ylim(bottom=0)
         for s in ("top", "right", "left"):
             ax.spines[s].set_visible(False)
-        ax.tick_params(colors=MUTED, length=0)
+        ax.tick_params(colors=C.MUTED, length=0)
     if title:
-        ax.set_title(title, loc="left", color=INK, fontsize=13, fontweight="bold")
+        ax.set_title(title, loc="left", color=C.INK, fontsize=13, fontweight="bold")
     out = io.BytesIO()
     fig.savefig(out, format="png")
     return out.getvalue()
@@ -565,7 +565,7 @@ def _species_html(R: dict, live: bool) -> str:
     if live and len(classes) > 1:
         rule = "".join(f'#cl{k}:checked~.rows>.sp:not(.c{k}){{display:none}}' for k in range(len(classes)))
         lit = "".join(f'#cl{k}:checked~.pick>[for=cl{k}],' for k in range(len(classes))) + "#cla:checked~.pick>[for=cla]"
-        out.append(f'<style>{rule}{lit}{{background:{MID};color:#fff}}</style><input class="r" type="radio" name="cl" id="cla" checked>'
+        out.append(f'<style>{rule}{lit}{{background:{C.MID};color:#fff}}</style><input class="r" type="radio" name="cl" id="cla" checked>'
                    + "".join(f'<input class="r" type="radio" name="cl" id="cl{k}">' for k in range(len(classes)))
                    + '<div class="pick"><label for="cla">Todas</label>' + "".join(f'<label for="cl{k}">{_e(c)}</label>' for k, c in enumerate(classes)) + "</div>")
     out.append(f'<div class="rows{" live" if live else ""}">')
@@ -599,7 +599,7 @@ def _activity_html(R: dict, live: bool) -> str:
     if len(views) < 3:
         return draw(R["horas"]) + note
     ids = range(len(views))
-    css = "".join(f"#ac{k}:checked~.p{k}{{display:block}}" for k in ids) + ",".join(f"#ac{k}:checked~.pick>[for=ac{k}]" for k in ids) + f"{{background:{MID};color:#fff}}@media print{{.pan{{display:none!important}}.p0{{display:block!important}}}}"
+    css = "".join(f"#ac{k}:checked~.p{k}{{display:block}}" for k in ids) + ",".join(f"#ac{k}:checked~.pick>[for=ac{k}]" for k in ids) + f"{{background:{C.MID};color:#fff}}@media print{{.pan{{display:none!important}}.p0{{display:block!important}}}}"
     return (f"<div><style>{css}</style>" + "".join(f'<input class="r" type="radio" name="ac" id="ac{k}"{" checked" if not k else ""}>' for k in ids) + '<div class="pick">'
             + "".join(f'<label for="ac{k}">{_e(v[0])}</label>' for k, v in enumerate(views)) + "</div>" + "".join(f'<div class="pan p{k}">{draw(v[1])}</div>' for k, v in enumerate(views)) + f"</div>{note}")
 
@@ -674,29 +674,31 @@ def _is_time(rows: list[tuple]) -> bool:
     return len(rows) > 2 and all(re.fullmatch(r"\d{1,2}|\d{4}-\d{2}(-\d{2})?", a) for a, _ in rows)
 
 
-@functools.lru_cache(1)
-def _logo() -> bytes:
-    return (STATIC / "icono_256.png").read_bytes()
-
-
-def _foot() -> str:
-    return " • ".join(x for x in ("Informe automatizado generado por crAIX", organizacion.label(), "Conservación & biodiversidad") if x)
-
-
 def _camp(R: dict) -> str:
     return " • ".join(x for x in (f"Campaña: {R['campana']}", organizacion.label()) if x)
 
 
 def _tech(R: dict) -> str:
-    return f"crAIX v{__version__} • MegaDetector y SpeciesNet" + (f" • {R['agente']}" if R["agente"] else "") + f" • ID proceso: {R['proceso']} • {R['creado']} • Uso confidencial e institucional"
+    return f"crAIX v{__version__} • MegaDetector y SpeciesNet" + (f" • {R['agente']}" if R["agente"] else "") + f" • ID proceso: {R['proceso']} • {R['creado']}"
 
 
 def _chips(R: dict) -> list[str]:
-    return [f"ID: {R['codigo']}", f"Período: {R['periodo']}", f"INGA · crAIX v{__version__}", *([] if "filtros" in R["ocultar"] else R["filtros"])]
+    return [f"ID: {R['codigo']}", f"Período: {R['periodo']}", *([] if "filtros" in R["ocultar"] else R["filtros"])]
 
 
 def _said(R: dict) -> tuple[str, str]:
     return ("Análisis de INGA (IA)", R["analisis"]) if R["analisis"] else ("Resumen de los datos", _summary(R))
+
+
+def _methods(R: dict) -> list[str]:
+    """Con que se hizo, para poder repetirlo o citarlo. Solo lo que crAIX sabe que hizo."""
+    m, num = R["metodo"], lambda v: f"{v:g}".replace(".", ",")
+    return [f"Detección: MegaDetector v5a, con puntaje mínimo de {num(m['deteccion'])}. Cada archivo cuenta el máximo de animales visibles a la vez.",
+            f"Identificación: SpeciesNet {m['version']}, con puntaje mínimo de {num(m['especies'])} y geocerca de {m['pais']}. Por debajo de ese puntaje se informa el género, la familia o el orden.",
+            f"Verificación: {R['validados']} de {len(R['archivos'])} archivos revisados por una persona. Las predicciones sin confirmar se señalan aparte.",
+            "Registro: archivo en que aparece una especie. No equivale a un individuo ni a un evento independiente, y no estima abundancia ni densidad.",
+            "Beery, S., Morris, D. y Yang, S. (2019). Efficient Pipeline for Camera Trap Image Review. arXiv:1907.06772.",
+            "Gadot, T. et al. (2024). To crop or not to crop: Comparing whole-image and cropped classification on a large dataset of camera trap images. IET Computer Vision."]
 
 
 def _name(R: dict, b: dict) -> str:
@@ -708,8 +710,19 @@ def _rows(R: dict, s: str) -> list[tuple]:
             "tendencia": lambda: R["tendencia"], "camaras": lambda: R["camaras"]}[s]()
 
 
+# Cientifica: papel blanco, letra con remates, secciones numeradas y tablas de tres lineas, como en una revista.
+PAPER = """body{font:14.5px/1.55 Cambria,Georgia,"Times New Roman",serif;background:#fff;counter-reset:s}.head{background:none;color:%(INK)s;border:0;border-top:1.5px solid %(INK)s;border-bottom:.75px solid %(INK)s;margin:0 44px;padding:16px 0 14px}
+h1{text-transform:none;font-size:27px}h2{font-size:18px;border:0}h2::before,.box>b::before,.key .cap::before{counter-increment:s;content:counter(s) ". "}.camp{font-size:14.5px}.chips{gap:4px 22px}.chips span{border:0;padding:0;font-size:13px;color:%(MUTED)s}
+.kpi,.key{background:none;border-radius:0;border:0;border-top:1px solid %(INK)s}.kpi{padding:10px 2px}.kpi svg,.kpi .bar{display:none}.big{font-size:32px}.cap,.box b{text-transform:none;font-size:14px}.bar,.bar i{border-radius:0}.bar i{background:%(MID)s}.key{padding:12px 0}
+.two{display:block}.box{background:none;border:0;padding:0;margin-top:18px;font-size:14.5px}.box b,.key .cap{font-size:18px;font-weight:700;margin-bottom:6px}.th,.shot,figure img,.map{border-radius:0}.pill{background:none;border-radius:0}
+table{border-top:1.5px solid %(INK)s;border-bottom:1.5px solid %(INK)s}th{background:none;color:%(INK)s;border-bottom:.75px solid %(INK)s}td{border:0}.refs p{font-size:12.5px;margin-bottom:5px}"""
+
 # La pagina nunca trae nada de afuera ni ejecuta programas, aunque un bloque libre lo intente.
 LOCKED = "<meta http-equiv='Content-Security-Policy' content=\"default-src 'none';img-src data:;style-src 'unsafe-inline'\">"
+
+
+def _css() -> str:
+    return CSS % C + (PAPER % C if estilo.scientific() else "")
 
 
 def page(R: dict, live: bool) -> str:
@@ -738,6 +751,8 @@ def page(R: dict, live: bool) -> str:
             else:
                 boxes.append(f'<div class="two">{box}</div>')
                 out.append(boxes[-1])
+        elif s == "metodos":
+            out.append(f'<section class="refs"><h2>{_e(_name(R, b))}</h2>{"".join(f"<p>{_e(x)}</p>" for x in _methods(R))}</section>')
         elif s in FREE:
             out.append(f"<section>{_part_html(b['listo'], live)}</section>")
         elif s == "fotos":
@@ -754,10 +769,10 @@ def page(R: dict, live: bool) -> str:
                         "tendencia": lambda: _columns(R["tendencia"]) if R["tendencia"] else "<p>Los archivos no tienen fecha de captura.</p>"}.get(s, lambda: _grid(*_tables(R, s)))()
             out.append(f"<section><h2>{_e(_name(R, b))}</h2>{body}</section>")
     chips = "".join(f"<span>{_e(c)}</span>" for c in _chips(R))
-    return (f'<!doctype html><html lang="es"><head><meta charset="utf-8">{LOCKED}<meta name="viewport" content="width=device-width,initial-scale=1"><title>{_e(R["titulo"])}</title><style>{CSS % globals()}</style></head><body>'
-            f'<div class="top"><div class="logo"><img src="{_src(_logo(), "png")}" alt=""></div><div><div class="name">crAIX</div><div class="sub">SISTEMA DE INTELIGENCIA ARTIFICIAL PARA BIODIVERSIDAD</div></div></div>'
-            f'<div class="head"><h1>{_e(R["titulo"])}</h1><p class="camp">{_e(_camp(R))}</p><div class="chips">{chips}</div></div><main>{"".join(out)}</main>'
-            f"<footer>{_e(_foot().upper()).replace('CRAIX', 'crAIX')}<small>{_e(_tech(R))}</small></footer></body></html>")
+    return idioma.page(estilo.recolor(
+            f'<!doctype html><html lang="es"><head><meta charset="utf-8">{LOCKED}<meta name="viewport" content="width=device-width,initial-scale=1"><title>{_e(R["titulo"])}</title><style>{_css()}</style></head><body>'
+            f'{estilo.mast()}<div class="head"><h1>{_e(R["titulo"])}</h1><p class="camp">{_e(_camp(R))}</p><div class="chips">{chips}</div></div><main>{"".join(out)}</main>'
+            f"<footer>{estilo.signature()}<small>{_e(_tech(R))}</small></footer></body></html>"))
 
 
 # ------------------------------------------------------------------ Word
@@ -769,13 +784,13 @@ def _paint(kind: str, part: float, size: tuple[int, int]) -> bytes:
     d, part = ImageDraw.Draw(im), max(0.0, min(1.0, part))
     if kind == "ring":
         box = (3 * k, 3 * k, (w - 3) * k, (h - 3) * k)
-        d.arc(box, 0, 360, TRACK, 6 * k)
+        d.arc(box, 0, 360, C.TRACK, 6 * k)
         if part:
-            d.arc(box, -90, -90 + 360 * part, MID, 6 * k)
+            d.arc(box, -90, -90 + 360 * part, C.MID, 6 * k)
     else:
-        d.rounded_rectangle((0, 0, w * k - 1, h * k - 1), h * k // 2, TRACK)
+        d.rounded_rectangle((0, 0, w * k - 1, h * k - 1), h * k // 2, C.TRACK)
         if part:
-            a, b = (tuple(int(c[i:i + 2], 16) for i in (1, 3, 5)) for c in (DARK, LIGHT))
+            a, b = (tuple(int(c[i:i + 2], 16) for i in (1, 3, 5)) for c in (C.DARK, C.DARK if estilo.scientific() else C.END))
             long = max(h * k, int(w * k * part))
             strip = Image.new("RGB", (long, 1))
             strip.putdata([tuple(round(x + (y - x) * p / long) for x, y in zip(a, b)) for p in range(long)])
@@ -787,24 +802,6 @@ def _paint(kind: str, part: float, size: tuple[int, int]) -> bytes:
     return out.getvalue()
 
 
-def _badge() -> bytes:
-    from PIL import Image, ImageDraw
-    im = Image.new("RGBA", (560, 560), DARK)
-    d = ImageDraw.Draw(im)
-    d.ellipse((4, 4, 556, 556), LIGHT)
-    d.ellipse((12, 12, 548, 548), MID)
-    d.ellipse((34, 34, 526, 526), "#ffffff")
-    bird = Image.open(io.BytesIO(_logo())).convert("RGBA").resize((470, 470), Image.LANCZOS)
-    mask = Image.new("L", im.size, 0)
-    ImageDraw.Draw(mask).ellipse((40, 40, 520, 520), 255)
-    layer = Image.new("RGBA", im.size, (0, 0, 0, 0))
-    layer.paste(bird, (45, 66))
-    im.paste(layer, (0, 0), Image.composite(layer.getchannel("A"), Image.new("L", im.size, 0), mask))
-    out = io.BytesIO()
-    im.resize((280, 280), Image.LANCZOS).convert("RGB").save(out, "PNG")
-    return out.getvalue()
-
-
 def _docx(R: dict, out: Path) -> None:
     from . import reports
     from .stats import _bars
@@ -812,9 +809,10 @@ def _docx(R: dict, out: Path) -> None:
     pics: list[tuple[str, bytes]] = []
     hx = lambda c: c.lstrip("#").upper()                                                                                   # noqa: E731
 
-    def run(text, size=20, bold=False, color=INK, font="", italic=False, caps=False):
+    def run(text, size=20, bold=False, color="", font="", italic=False, caps=False):
+        font = font or serif
         face = f'<w:rFonts w:ascii="{font}" w:hAnsi="{font}" w:cs="{font}"/>' if font else ""
-        return (f'<w:r><w:rPr>{face}{"<w:b/>" if bold else ""}{"<w:i/>" if italic else ""}{"<w:caps/>" if caps else ""}<w:color w:val="{hx(color)}"/><w:sz w:val="{size}"/></w:rPr>'
+        return (f'<w:r><w:rPr>{face}{"<w:b/>" if bold else ""}{"<w:i/>" if italic else ""}{"<w:caps/>" if caps else ""}<w:color w:val="{hx(color or C.INK)}"/><w:sz w:val="{size}"/></w:rPr>'
                 f'<w:t xml:space="preserve">{reports.xml(text)}</w:t></w:r>')
 
     def para(*runs, after=60, align="", keep=False, before=0):
@@ -834,8 +832,10 @@ def _docx(R: dict, out: Path) -> None:
         body = "".join(f'<w:tr><w:trPr><w:cantSplit/>{"<w:tblHeader/>" if head and not k else ""}</w:trPr>{r}</w:tr>' for k, r in enumerate(rows))
         return (f'<w:tbl><w:tblPr><w:tblW w:w="{sum(widths)}" w:type="dxa"/><w:tblInd w:w="{indent}" w:type="dxa"/><w:tblBorders>{edge}</w:tblBorders><w:tblLayout w:type="fixed"/></w:tblPr>'
                 f'<w:tblGrid>{"".join(f"""<w:gridCol w:w="{w}"/>""" for w in widths)}</w:tblGrid>{body}</w:tbl>' + (para(run("", 8), after=0) if gap else ""))
-    title = lambda t: para(run(t, 28, True, font="Cambria"), before=160, after=100, keep=True)                               # noqa: E731
-    small = lambda t, **k: para(run(t, 16, color=MUTED), **k)                                                               # noqa: E731
+    paper, count = estilo.scientific(), iter(range(1, 200))
+    serif, soft = ("Cambria", "") if paper else ("", "#f3f8f5")
+    title = lambda t: para(run(f"{next(count)}. {t}" if paper else t, 26 if paper else 28, True, font="Cambria"), before=160, after=100, keep=True)           # noqa: E731
+    small = lambda t, **k: para(run(t, 16, color=C.MUTED), **k)                                                               # noqa: E731
 
     def hbars(rows):
         top = max([v for _, v in rows] or [1]) or 1
@@ -846,8 +846,8 @@ def _docx(R: dict, out: Path) -> None:
         if not rows:
             return para(run("No hay datos."))
         w, size = W // len(cols), 17 if len(cols) <= 6 else 14
-        made = [("".join(cell(para(run(c, size, True, "#ffffff"), after=0), w, DARK) for c in cols))] + ["".join(cell(para(run(v, size), after=0), w) for v in r) for r in rows[:MAX_ROWS]]
-        return table(made, [w] * len(cols), "#c9d8d2", head=True) + (small(f"Se muestran {MAX_ROWS} de {len(rows)} filas. Pida la versión en Excel para tenerlas todas.") if len(rows) > MAX_ROWS else "")
+        made = [("".join(cell(para(run(c, size, True, "" if paper else "#ffffff"), after=0), w, "" if paper else C.DARK) for c in cols))] + ["".join(cell(para(run(v, size), after=0), w) for v in r) for r in rows[:MAX_ROWS]]
+        return table(made, [w] * len(cols), "#c9d8d2", head=True, only="top bottom insideH" if paper else "") + (small(f"Se muestran {MAX_ROWS} de {len(rows)} filas. Pida la versión en Excel para tenerlas todas.") if len(rows) > MAX_ROWS else "")
 
     def photos(items, per=3):
         w = W // per
@@ -856,10 +856,12 @@ def _docx(R: dict, out: Path) -> None:
         return table(["".join(cells[k:k + per]) for k in range(0, len(cells), per)], [w] * per) if items else para(run("No hay fotos para mostrar."))
 
     def columns(name, rows, note=""):
-        return para(pic(_bars(name, note, [(a, v) for a, v in rows], False), "png", 17), after=80)
+        return para(pic(_bars(idioma.t(name), idioma.t(note), [(a, v) for a, v in rows], False, C.MID), "png", 17), after=80)
 
-    body = [para(run(R["titulo"], 36, True, font="Cambria", caps=True), before=60, after=40), para(run(_camp(R), 22), after=80),
-            para(run("   |   ".join(_chips(R)), 18, color=MID), after=160)]
+    on = "" if paper else "#ffffff"
+    intro = (para(run(R["titulo"], 36, True, on, "Cambria", caps=not paper), before=60, after=40) + para(run(_camp(R), 22, color=on), after=80)
+             + para(run("   |   ".join(_chips(R)), 18, color=C.MUTED if paper else on), after=60))
+    body = [table([cell(intro, W, "" if paper else C.DARK, pad=40 if paper else 160)], [W], C.INK if paper else "", only="top bottom" if paper else "")]
     boxes: list[str] = []
 
     def flush():
@@ -883,10 +885,10 @@ def _docx(R: dict, out: Path) -> None:
             for at in range(0, len(cards), 3):
               trio = cards[at:at + 3]
               w = W // len(trio)
-              body.append(table(["".join(cell(table([cell(para(run(c["valor"], 56, True, font="Cambria"), *([run(f" / {c['de']}", 30, color=MUTED, font="Cambria")] if c.get("de") else []), after=0), 2250, "#f3f8f5", True, 0)
-                                                         + cell(para(pic(_paint("ring", c["parte"], (48, 48)), "png", 1.1), align="right", after=0), 750, "#f3f8f5", True, 0)], [2250, 750], gap=False)
-                                                  + para(run(c["nombre"], 18, True, caps=True), after=50) + para(pic(_paint("bar", c["parte"], (260, 7)), "png", 5.2), after=60) + para(run(c["nota"], 17), after=20),
-                                                  w, "#f3f8f5", pad=140) for c in trio)], [w] * len(trio), "#c3d2cc"))
+              body.append(table(["".join(cell(table([cell(para(run(c["valor"], 56, True, font="Cambria"), *([run(f" / {c['de']}", 30, color=C.MUTED, font="Cambria")] if c.get("de") else []), after=0), 2250, soft, True, 0)
+                                                         + cell(para(pic(_paint("ring", c["parte"], (48, 48)), "png", 1.1), align="right", after=0), 750, soft, True, 0)], [2250, 750], gap=False)
+                                                  + para(run(c["nombre"], 18, True, caps=not paper), after=50) + para(pic(_paint("bar", c["parte"], (260, 7)), "png", 5.2), after=60) + para(run(c["nota"], 17), after=20),
+                                                  w, soft, pad=140) for c in trio)], [w] * len(trio), "#c3d2cc"))
         elif b.get("forma") and s in ("especies", "actividad", "tendencia", "camaras") and (s, b["forma"]) != ("especies", "barras"):
             body += [title(_name(R, b)), chart(_rows(R, s), b["forma"])]
         elif s == "mapa":
@@ -899,32 +901,37 @@ def _docx(R: dict, out: Path) -> None:
                 rows.append({"cientifico": f"Otras {len(rest)}", "comun": ", ".join(g["comun"] for g in rest[:3]) + ("…" if len(rest) > 3 else ""), "registros": sum(g["registros"] for g in rest), "obs": sum(g["obs"] for g in rest), "persona": None, "estatus": ""})
             top = max([g["registros"] for g in rows] or [1])
             made = [cell(para(pic(g["mini"], "jpeg", cm), after=0) if g.get("mini") and "miniaturas" not in hide else para(after=0), tw, "" if g.get("mini") or "miniaturas" in hide else "#eef4f1", True, 40)
-                    + cell(para(run(g["cientifico"] or g["comun"], 20, True), after=0) + para(run(g["comun"] if g["cientifico"] else "", 17, color=MUTED), after=0), 2350, mid=True)
-                    + cell(para(run(f"{_n(g['registros'], 'registro', 'registros')}" + ("" if "porcentajes" in hide else f" ({_pct(g['registros'], R['registros'])})"), 18), *([run(f"  · {_loose(g)}", 16, color=MUTED)] if g["persona"] is not None and "sin_confirmar" not in hide and _loose(g) else []), after=30)
+                    + cell(para(run(g["cientifico"] or g["comun"], 20, True), after=0) + para(run(g["comun"] if g["cientifico"] else "", 17, color=C.MUTED), after=0), 2350, mid=True)
+                    + cell(para(run(f"{_n(g['registros'], 'registro', 'registros')}" + ("" if "porcentajes" in hide else f" ({_pct(g['registros'], R['registros'])})"), 18), *([run(f"  · {_loose(g)}", 16, color=C.MUTED)] if g["persona"] is not None and "sin_confirmar" not in hide and _loose(g) else []), after=30)
                            + para(pic(_paint("bar", g["registros"] / top, (330, 11)), "png", 8 - (tw - 820) / 567), after=0), 5570 - tw, mid=True)
-                    + cell((para(run(f"{g['estatus']} • {IUCN.get(g['estatus'], '')}", 14, True, "#7a4a12", caps=True), align="right", after=0) if g["estatus"] else "") + para(run("" if "obs" in hide else f"{g['obs']} obs", 20, True, MID), align="right", after=0), 1986, mid=True) for g in rows]
+                    + cell((para(run(f"{g['estatus']} • {IUCN.get(g['estatus'], '')}", 14, True, "#7a4a12", caps=True), align="right", after=0) if g["estatus"] else "") + para(run("" if "obs" in hide else f"{g['obs']} obs", 20, True, C.MID), align="right", after=0), 1986, mid=True) for g in rows]
             body.append(table(made, [tw, 2350, 5570 - tw, 1986]) if made else para(run("Todavía no hay especies identificadas con esos filtros.")))
             body.append(small((f"Actividad circadiana: pico {R['pico']}. " if R["pico"] and "actividad_circadiana" not in hide else "") + ("" if "nota" in hide else NOTE), after=140))
         elif s == "registro_clave" and R["clave"]:
             i, t = R["clave"]["item"], R["clave"]["item"]["taxon"]
-            words = para(run(b.get("titulo") or "Registro clave", 20, True, caps=True), after=80) + para(run(t["nombre_cientifico"] or t["nombre_comun"], 32, True, MID, "Cambria", True), after=20) + (
+            words = para(run(b.get("titulo") or "Registro clave", 20, True, caps=not paper), after=80) + para(run(t["nombre_cientifico"] or t["nombre_comun"], 32, True, C.MID, "Cambria", True), after=20) + (
                 para(run(t["nombre_comun"], 22), after=100) if t["nombre_cientifico"] else "") + "".join(para(run(x, 18)) for x in _story(R, i))
             words += small(" · ".join([i["camera"], *([f"{_date(i['when'])}, {i['when']:%H:%M:%S}"] if i["when"] else []), i["video"]]))
             if SIZES[b.get("tamano") or R["tamano"]] < 3:
-                body.append(table([cell(para(pic(R["clave"]["foto"], "jpeg", 16.9), after=80) + words, W, "#f3f8f5", pad=120)], [W]))
+                body.append(table([cell(para(pic(R["clave"]["foto"], "jpeg", 16.9), after=80) + words, W, soft, pad=120)], [W]))
                 continue
-            body.append(table([cell(para(pic(R["clave"]["foto"], "jpeg", 8.6), after=0), 5160, "#f3f8f5", pad=120) + cell(words, 4746, "#f3f8f5", pad=120)], [5160, 4746]))
+            body.append(table([cell(para(pic(R["clave"]["foto"], "jpeg", 8.6), after=0), 5160, soft, pad=120) + cell(words, 4746, soft, pad=120)], [5160, 4746]))
         elif s in ("analisis", "estatus"):
             name, text = _said(R) if s == "analisis" else ("Estatus de la campaña", _status(R))
+            if paper:
+                body += [title(b.get("titulo") or name), *(para(run(x)) for x in text.splitlines() if x.strip())]
+                continue
             boxes.append(cell(para(run(b.get("titulo") or name, 20, True, caps=True), after=50) + "".join(para(run(x, 18)) for x in text.splitlines() if x.strip()), W // len(texts), "#eff5f2", pad=140))
         elif s == "actividad":
-            body.append(columns(_name(R, b), [(f"{h:02d}", v) for h, v in enumerate(R["horas"])], "Hora local de la cámara." + (f" Mayor actividad: {R['pico']}." if R["pico"] else "")) if any(R["horas"]) else "")
+            body.append((title(_name(R, b)) if paper else "") + columns("" if paper else _name(R, b), [(f"{h:02d}", v) for h, v in enumerate(R["horas"])], "Hora local de la cámara." + (f" Mayor actividad: {R['pico']}." if R["pico"] else "")) if any(R["horas"]) else "")
         elif s == "tendencia":
             body.append((columns if len(R["tendencia"]) <= 16 else lambda n, r: title(n) + grid([R["paso"].capitalize(), "Registros"], [x for x in r if x[1]]))(_name(R, b), R["tendencia"]) if R["tendencia"] else "")
         elif s == "camaras":
             body += [title(_name(R, b)), hbars(R["camaras"])]
         elif s == "fotos":
             body += [title(_name(R, b)), photos(b["listo"], SIZES[b.get("tamano") or R["tamano"]])] if b["listo"] else []
+        elif s == "metodos":
+            body += [title(_name(R, b)), *(para(run(x, 18)) for x in _methods(R))]
         elif s in TITLES:
             body += [title(_name(R, b)), grid(*_tables(R, s))]
         elif s in FREE:
@@ -937,12 +944,19 @@ def _docx(R: dict, out: Path) -> None:
             else:
                 body.append(grid(p["columnas"], p["filas"]) if s == "tabla" or not p["filas"] else chart(*_shape(p)))
     flush()
-    body += [para(run(_foot(), 16), align="center", before=160, after=20), small(_tech(R), align="center", after=0)]
-    page_pics, pics = pics, []
-    band = table([cell(para(pic(_badge(), "png", 2.5), align="center", after=0), 2300, DARK, True) + cell(
-        para(run("crAIX", 60, True, "#ffffff"), after=0) + para(run("SISTEMA DE INTELIGENCIA ARTIFICIAL PARA BIODIVERSIDAD", 18, color="#a9d8c8"), after=0), 9606, DARK, True)], [2300, 9606], indent=-1000, gap=False)
-    line = table([cell(para(run("", 2), after=0), 11906, LIGHT, pad=0)], [11906], indent=-1000, gap=False)
-    reports.pack_docx(out, "".join(body), page_pics, head=(band + line.replace("<w:cantSplit/>", '<w:cantSplit/><w:trHeight w:val="70" w:hRule="exact"/>') + para(run("", 8), after=0), pics))
+    extra = estilo.active()["pie"]
+    body.append(small(_tech(R), align="center", before=160, after=0))
+    shown, pics = pics, []
+    logo = estilo.logo()
+    from PIL import Image
+    with Image.open(io.BytesIO(logo)) as im:
+        wide = min(6.5, 2 * im.width / im.height)            # 2 cm de alto, sin pasar de 6,5 de ancho
+    words = estilo.active()["lema"]
+    band = table([cell(para(pic(logo, "png", wide), after=0), 4200, mid=True) + cell(para(run(words, 18), align="right", after=0), W - 4200, mid=True)], [4200, W - 4200])
+    top, pics = (band, pics), []
+    foot = (para(run(extra, 16, color=C.MUTED), align="center", after=20) if extra else "") + para(
+        run(estilo.MADE + " ", 15, color=C.MUTED), pic(estilo.mark(), "png", .42), run(" crAIX", 15, True, C.MUTED), align="center", after=0)
+    reports.pack_docx(out, idioma.word(estilo.recolor("".join(body))), shown, head=top, foot=(idioma.word(estilo.recolor(foot)), pics))
 
 
 # ------------------------------------------------------------------ crear
@@ -971,7 +985,7 @@ def _picture(R: dict, out: Path) -> None:
 
 
 def _free_image(body: str) -> bytes:
-    return _shoot(f"<!doctype html><html><head><meta charset=\"utf-8\">{LOCKED}<style>{CSS % globals()} body{{background:#fff}}</style></head><body><div>{body}</div></body></html>")[0]
+    return _shoot(f"<!doctype html><html><head><meta charset=\"utf-8\">{LOCKED}<style>{_css()} body{{background:#fff}}</style></head><body><div>{body}</div></body></html>")[0]
 
 
 def _excel(R: dict, out: Path) -> None:
@@ -990,6 +1004,8 @@ def _excel(R: dict, out: Path) -> None:
             ready += [{"tipo": "fotos", "titulo": "Registro clave", "fotos": [(R["clave"]["foto"], _caption(R["clave"]["item"]))]}] if R["clave"] else []
         elif s == "mapa":
             ready.append({"tipo": "fotos", "titulo": "Mapa", "fotos": [(b["listo"]["imagen"], b["listo"]["nota"])], "ancho": 900} if b["listo"]["imagen"] else {"tipo": "texto", "titulo": "Mapa", "texto": b["listo"]["nota"]})
+        elif s == "metodos":
+            ready.append({"tipo": "texto", "titulo": _name(R, b), "texto": "\n".join(_methods(R))})
         elif s == "libre":
             R["notas"].append("El bloque libre no va en Excel.")
         elif s in FREE:
@@ -999,7 +1015,8 @@ def _excel(R: dict, out: Path) -> None:
             if s == "especies":
                 ready.append({"tipo": "grafico", "titulo": "Registros por especie", "columnas": ["Especie", "Registros"], "filas": [list(r) for r in _rows(R, s)[:30]], "forma": b.get("forma")})
             ready.append({"tipo": "grafico" if s in ("actividad", "tendencia", "camaras") else "tabla", "titulo": {"especies": "Especies"}.get(s, _name(R, b)), "columnas": cols, "filas": rows, "forma": b.get("forma")})
-    reports._xlsx(f"crAIX · {R['titulo']}", f"{_camp(R)} · {_tech(R)}", ready, out, True)
+    ready.append({"tipo": "texto", "titulo": "", "texto": "\n".join(x for x in (estilo.active()["pie"], f"{estilo.MADE} crAIX") if x)})
+    reports._xlsx(R["titulo"], f"{_camp(R)} · {_tech(R)}", ready, out, True)
 
 
 # ------------------------------------------------------------------ bloques: que lleva el reporte y en que orden
@@ -1044,7 +1061,7 @@ def plan(o: dict, fmt: str, notes: list[str]) -> dict:
     o = {k: v for k, v in o.items() if v is not None}
     parts = [_block(p) for p in o.pop("partes", None) or []]
     blocks = []
-    for x in o.pop("secciones", None) or (LIVE if fmt == "html" else DEFAULT):
+    for x in o.pop("secciones", None) or (SCIENCE if estilo.scientific() else LIVE if fmt == "html" else DEFAULT):
         if x == "partes":
             blocks += parts
             parts = []
@@ -1145,6 +1162,23 @@ def cameras_map(svc, folder: Path, R: dict, b: dict) -> dict:
 
 
 def create(svc, folder: Path, o: dict, agent: dict) -> dict:
+    with estilo.use(), idioma.use(o.pop("idioma", None) if "idioma" in (o := dict(o)) else None):
+        return _create(svc, folder, o, agent)
+
+
+def _country(code) -> str:
+    import json
+    rows = json.loads((Path(__file__).resolve().parents[1] / "species" / "paises.json").read_text(encoding="utf-8"))
+    return next((c["nombre"] for c in rows if c["codigo"] == code), code or "ningún país")
+
+
+def _method(svc) -> dict:
+    det, sp = svc.settings.section("detector"), svc.settings.section("species")
+    return {"deteccion": float(det.get("confidence_threshold", .5)), "especies": float(sp.get("threshold", .5)), "pais": _country(sp.get("country")),
+            "version": svc.engine.taxonomy().version}
+
+
+def _create(svc, folder: Path, o: dict, agent: dict) -> dict:
     from . import reports
     store, notes = AgentStore(folder), []
     o, before = {k: v for k, v in o.items() if v not in (None, "", [])}, {}
@@ -1164,6 +1198,7 @@ def create(svc, folder: Path, o: dict, agent: dict) -> dict:
     blocks = [dict(b) for b in o["secciones"]]
     kinds = [b["tipo"] for b in blocks]
     R["notas"] += notes
+    R["metodo"] = _method(svc) if "metodos" in kinds else None
     R.update(bloques=blocks, tarjetas=o["indicadores"], ocultar=o["ocultar"], tamano=size, analisis=str(o.get("analisis") or "").strip()[:3000], clave=None)
     top = max(1, min(int(o.get("max_especies") or (12 if fmt == "html" else 4)), 60))
     R["mostradas"], R["resto"] = (R["especies"], []) if len(R["especies"]) <= top + 1 else (R["especies"][:top], R["especies"][top:])
@@ -1234,3 +1269,23 @@ def _scope(svc, folder: Path, R: dict) -> dict:
         cols, rows = reports._load(svc, folder, source)
         cache[source] = cols, [r for r in rows if keep(r)]
     return cache
+
+
+
+# ------------------------------------------------------------------ muestra para la ventana «Plantilla de informes»
+def sample(d: dict | None = None) -> str:
+    """El informe con datos inventados: para ver los cambios sin esperar y sin abrir una campaña."""
+    made = [("Pecari tajacu", "Pecarí de collar", "Mamíferos", 46, 61, ""), ("Leopardus pardalis", "Ocelote", "Mamíferos", 21, 21, ""), ("Crax alberti", "Paujil de pico azul", "Aves", 14, 19, "CR"),
+            ("Cuniculus paca", "Lapa", "Mamíferos", 11, 11, "")]
+    cams = [("CAM-03", 41), ("CAM-01", 30), ("CAM-02", 21)]
+    groups = [{"cientifico": a, "comun": b, "clase": c, "registros": n, "obs": o, "persona": o, "ia": 0, "prediccion": 0, "nivel": "especie", "estatus": s, "camaras": dict(cams), "horas": [0] * 24, "dias": [], "items": []}
+              for a, b, c, n, o, s in made]
+    hours = [6, 5, 4, 3, 5, 9, 11, 7, 4, 2, 1, 1, 0, 1, 1, 2, 3, 6, 9, 8, 6, 5, 4, 3]
+    with estilo.use(d):
+        R = {"campana": "Campaña de ejemplo", "titulo": TITLE, "periodo": "3 mar – 28 abr 2026", "agente": "", "codigo": "CAMP-2026-EJEM", "proceso": "R-ejemplo", "creado": "2026-05-04 09:30", "filtros": [], "ocultar": [],
+             "tarjetas": list(CARDS[:3]), "tamano": "normal", "analisis": "", "archivos": [None] * 128, "con_animales": 92, "animales": [None] * 112, "especies": groups, "exactas": groups, "mostradas": groups, "resto": [], "registros": 92,
+             "confianza": .91, "medidos": 92, "validados": 128, "corregidos": 7, "revisores": ["Ana Ruiz"], "por_ia": 0, "pendientes": 0, "propuestas": 0, "confirmadas": 4, "horas": hours, "pico": _peak(hours), "camaras": cams, "n_camaras": 3,
+             "dias": 56, "tendencia": [], "paso": "semana", "clave": None, "metodo": {"deteccion": .5, "especies": .5, "pais": "Colombia", "version": "4.0.3a"}}
+        kinds = SCIENCE if estilo.scientific() else (*DEFAULT[:2], "actividad", *DEFAULT[3:])
+        R["bloques"] = [{"tipo": k} for k in kinds if k != "registro_clave"]
+        return page(R, False)

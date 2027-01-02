@@ -59,7 +59,7 @@ function drawShrink() {
   b.hidden = !shrinking && !(on && n >= BIG); b.disabled = !!shrinking;
   b.textContent = shrinking ? "Resumiendo…" : `Resumir para ahorrar (${short(n)})`; b.title = "Claude resume lo anterior y sigue con eso. Aquí se conserva todo lo que se ve.";
 }
-function shrunk() { clearTimeout(shrinking); shrinking = 0; drawShrink(); if ($("msg").textContent.startsWith("Claude está resumiendo")) say(""); }
+function shrunk() { clearTimeout(shrinking); shrinking = 0; drawShrink(); if (craixOriginal($("msg")).startsWith("Claude está resumiendo")) say(""); }
 $("shrink").onclick = async () => {
   if (!$("busy").hidden) return say("Claude está trabajando. Resuma cuando termine.");
   if (menuOpen) return say("Primero responda la pregunta de arriba.");

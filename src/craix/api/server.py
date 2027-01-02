@@ -11,7 +11,7 @@ from fastapi.responses import HTMLResponse, FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from .. import __version__, compilacion, organizacion
+from .. import __version__, compilacion, estilo, idioma, organizacion
 from ..paths import project_root
 from ..config import Settings
 from ..pipeline.jobs import JobBusyError, JobManager
@@ -129,6 +129,19 @@ class Organization(BaseModel):
     nombre: str = ""
     limpio: bool = True
     quitar: bool = False
+
+
+class Language(BaseModel):
+    idioma: str
+
+
+class ReportStyle(BaseModel):
+    """Lo que no llega queda igual; un color vacio vuelve al del logo."""
+    estilo: str | None = None
+    principal: str | None = None
+    acento: str | None = None
+    lema: str | None = None
+    pie: str | None = None
 
 
 class DetectorSettings(BaseModel):
@@ -323,6 +336,10 @@ def create_app(settings: Settings) -> FastAPI:
         return bool(jobs.is_running() and job and Path(job.data_folder).resolve() == folder.resolve())
     app.state.jobs = jobs
 
+    def _help(name):
+        return lambda: Response(idioma.help_file(name), media_type="text/plain; charset=utf-8" if name.endswith(".md") else "application/json")
+    for name in ("ayuda.json", "ayuda_articulos.md", "ayuda_recorrido.json", "ayuda_lugares.json"):        # en el idioma de la pantalla
+        app.get(f"/static/{name}", include_in_schema=False)(_help(name))
     app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
     @app.middleware("http")
@@ -334,12 +351,29 @@ def create_app(settings: Settings) -> FastAPI:
             response.headers["Cache-Control"] = "no-cache"
         return response
 
+    @app.get("/api/idioma.js", include_in_schema=False)
+    def language_script():
+        return Response(idioma.script(), media_type="text/javascript; charset=utf-8", headers={"Cache-Control": "no-store"})
+
+    @app.get("/api/idioma")
+    def language():
+        return {"idioma": idioma.current(), "idiomas": idioma.NAMES}
+
+    @app.post("/api/idioma")
+    def language_save(req: Language):
+        try:
+            return {"idioma": idioma.save(req.idioma)}
+        except idioma.LanguageError as exc:
+            raise HTTPException(400, str(exc)) from exc
+        except OSError as exc:
+            raise HTTPException(500, f"No se pudo guardar el idioma: {exc}") from exc
+
     @app.get("/", include_in_schema=False)
     def index():
         # Cada version de app.js y styles.css lleva su propia marca en la URL, asi nunca se mezcla
         # una pagina nueva con un script viejo.
         html = (STATIC_DIR / "index.html").read_text(encoding="utf-8")
-        for name in ("tips.js", "overlay.js", "celebrate.js", "app.js", "species.js", "chatdock.js", "agentlive.js", "summary.js", "comportamiento.js", "analytics.js", "ecology.js", "styles.css", "dark.css"):
+        for name in ("tips.js", "overlay.js", "celebrate.js", "app.js", "species.js", "chatdock.js", "agentlive.js", "summary.js", "comportamiento.js", "analytics.js", "plantilla.js", "ecology.js", "styles.css", "dark.css"):
             stamp = int((STATIC_DIR / name).stat().st_mtime)
             html = html.replace(f'/static/{name}"', f'/static/{name}?v={stamp}"')
         own = organizacion.current()              # ya en la pagina: el logo anterior no alcanza a verse
@@ -800,6 +834,32 @@ def create_app(settings: Settings) -> FastAPI:
         except OSError as exc:
             raise HTTPException(500, f"No se pudo guardar el logo: {exc}") from exc
         return {**o, "src": organizacion.src(o)}
+
+    @app.get("/api/informe/plantilla")
+    def report_style():
+        d = estilo.resolved()
+        return {k: v for k, v in d.items() if k != "gama"}
+
+    @app.post("/api/informe/plantilla")
+    def report_style_save(req: ReportStyle):
+        try:
+            estilo.save(req.model_dump())
+        except estilo.StyleError as exc:
+            raise HTTPException(400, str(exc)) from exc
+        except OSError as exc:
+            raise HTTPException(500, f"No se pudo guardar la plantilla: {exc}") from exc
+        return report_style()
+
+    @app.post("/api/informe/vista")
+    def report_style_view(req: ReportStyle):
+        """Como quedaria, sin guardar nada."""
+        from ..agent.plantilla import sample
+        d = {k: v for k, v in req.model_dump().items() if v is not None}
+        try:
+            look = estilo.resolved(d)
+            return {**{k: v for k, v in look.items() if k != "gama"}, "html": sample(d)}
+        except estilo.StyleError as exc:
+            raise HTTPException(400, str(exc)) from exc
 
     @app.post("/api/settings/detector")
     def settings_detector(req: DetectorSettings):

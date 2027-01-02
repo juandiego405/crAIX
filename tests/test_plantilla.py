@@ -248,4 +248,58 @@ def test_reports_name_the_organization_of_this_computer(full, monkeypatch):
         monkeypatch.setattr(organizacion, "current", lambda: {"nombre": name})
         page = text(full, secciones=["especies"])[0]
         assert shown in page.split('class="camp">')[1][:200] and "mineros" not in page.lower()
-    assert "GENERADO POR crAIX • CONSERVACIÓN &amp; BIODIVERSIDAD" in page
+    assert "Informe realizado mediante" in page.split("<footer>")[1] and "crAIX" not in page.split("<main>")[0].split("</style>")[1]           # crAIX solo firma al pie
+
+
+@pytest.fixture
+def own_look(tmp_path, monkeypatch):
+    """Un equipo limpio: sin logo ni plantilla guardados."""
+    from craix import organizacion
+    monkeypatch.setattr(organizacion, "_path", lambda name: tmp_path / "org" / name)
+    from craix import estilo
+    monkeypatch.setattr(estilo, "_file", lambda: tmp_path / "org" / "informe.json")
+    return estilo
+
+
+def _flag(*colors):
+    import base64
+    from PIL import Image, ImageDraw
+    im = Image.new("RGB", (600, 200), "white")
+    for k, (c, wide) in enumerate(colors):
+        ImageDraw.Draw(im).rectangle((20 + 190 * k, 40, 20 + 190 * k + wide, 160), c)
+    out = io.BytesIO()
+    im.save(out, "PNG")
+    return base64.b64encode(out.getvalue()).decode()
+
+
+def test_the_colors_come_from_the_logo_and_a_person_can_change_them(own_look):
+    from craix import organizacion
+    assert own_look.resolved()["usa"] == {"principal": "#0D3B33", "acento": "#2BB184"}                         # sin logo propio, la de siempre
+    organizacion.save(_flag(("#0057b8", 170), ("#ffb000", 90)), "Reserva Norte")
+    auto = own_look.resolved()
+    assert own_look.contrast(auto["usa"]["principal"], "#0057B8") < 1.1 and own_look.contrast(auto["usa"]["acento"], "#FFB000") < 1.1 and len(auto["del_logo"]) == 2
+    own_look.save({"principal": "#8a1f5c", "lema": "Cuidamos el bosque"})
+    page = plantilla.sample()
+    assert "#8A1F5C" in page and "Cuidamos el bosque" in page and "#0D3B33" not in page and "#f3f8f5" not in page
+    assert own_look.save({"principal": "", "acento": ""})["lema"] == "Cuidamos el bosque" and own_look.resolved()["usa"] == auto["usa"]
+
+
+@pytest.mark.parametrize("color", ["#FFD100", "#FFFFFF", "#7FE0A0", "#000000", "#E30613"])
+def test_white_letters_can_always_be_read_over_the_main_color(own_look, color):
+    assert own_look.contrast(own_look.palette(color, "#FF8800")["DARK"]) >= 4.5
+
+
+def test_a_wrong_color_or_a_damaged_file_does_not_break_the_reports(own_look):
+    for bad in ({"principal": "azul"}, {"estilo": "otra"}):
+        with pytest.raises(own_look.StyleError):
+            own_look.save(bad)
+    own_look._file().parent.mkdir(parents=True, exist_ok=True)
+    own_look._file().write_text("{roto", encoding="utf-8")
+    assert own_look.saved() == own_look.DEFAULT and "<main>" in plantilla.sample()
+
+
+def test_the_scientific_style_says_how_it_was_done(full, own_look):
+    got = full.op("run_app_action", accion="cambiar_plantilla_informe", datos={"estilo": "cientifica"}, agente=AGENT)
+    assert "cientifica" in str(got)
+    page = text(full)[0]
+    assert "Métodos y fuentes" in page and "MegaDetector v5a" in page and "arXiv:1907.06772" in page

@@ -73,6 +73,9 @@ de comportamiento local ni la terminal de Claude Code. En macOS no se ha probado
 **¿Qué no hace?** No calcula densidad ni ocupación corregida por detectabilidad: entrega las tablas para hacerlo en R. No reconoce individuos. No publica datos por su
 cuenta.
 
+**¿En qué idiomas está?** Español, inglés, portugués y francés: pantalla, ayuda, nombres de especies e informes. Se cambia arriba a la derecha o pidiéndoselo a
+INGA, que conversa en el idioma en que le escriban. Las traducciones se hicieron con ayuda de IA: si ve un error, avísenos.
+
 ## Instalación
 
 **Requisitos:** Windows 10 u 11 de 64 bits y unos 10 GB libres en disco. Recomendado: 16 GB de memoria y una tarjeta NVIDIA.
@@ -107,6 +110,7 @@ El botón **?** abre la ayuda completa, con buscador y ejemplos.
 
 | Documento | Contenido |
 |---|---|
+| **[Todo lo que hace crAIX](docs/funciones.md)** | Lista completa de funciones, y lo que no hace |
 | [Manual de uso](docs/uso.md) | Cada etapa paso a paso, archivos que crea y configuración |
 | [Analítica](docs/analitica.md) | Esfuerzo, eventos, índices, mapas y exportación, con sus fórmulas |
 | [INGA](docs/inga.md) y [chat](docs/chat.md) | Qué puede pedirle, cómo conectarla y cuánto consume |
@@ -117,6 +121,7 @@ El botón **?** abre la ayuda completa, con buscador y ejemplos.
 | [Integridad](docs/integridad.md) | Cortes de luz, varias ventanas y carpetas compartidas |
 | [Plantilla del SiB](docs/plantilla_sib.md) | Campos de la entrega para el SiB Colombia |
 | [Entregar crAIX](docs/entrega.md) | Armar el instalador y restablecer campañas de prueba |
+| [Referencia](docs/referencia.md) | Cada herramienta MCP y cada acción que INGA puede hacer |
 | [Arquitectura](docs/arquitectura.md) | Decisiones técnicas |
 
 ## Para desarrolladores

@@ -280,7 +280,7 @@ function think(show = true) {
 }
 function busy(b) {
   if (b && !clock) { since = Date.now(); clock = setInterval(tick, 1000); tick(); }
-  if (!b) { clearInterval(clock); clock = 0; if ($("msg").textContent.startsWith("La IA está trabajando.")) say(""); }
+  if (!b) { clearInterval(clock); clock = 0; if (craixOriginal($("msg")).startsWith("La IA está trabajando.")) say(""); }
   $("orb").classList.toggle("on", b); if (!b) think(false);
   $("busy").hidden = !b; $("stop").hidden = !b; $("send").hidden = b; $("stop").disabled = false; $("stop").textContent = "Detener";
   pill();
@@ -484,7 +484,9 @@ function nameBox() {
   return { box: i, take() { if (!i.hidden) { $("who").value = i.value; store.set("craix.agente.quien", i.value); } const ok = !!$("who").value.trim(); if (!ok) i.focus(); return ok; } };
 }
 /* La persona decidió en la pantalla de crAIX y no aquí: esa sugerencia sale sola y se sigue con la próxima. Si lo decidido fue otra cosa, no se toca nada. */
-async function outside() {
+let telling = Promise.resolve();      // dos correcciones seguidas: una tras otra, y con la tarjeta ya dibujada
+const outside = () => (telling = telling.then(() => drawing).then(followed).catch(() => {}));
+async function followed() {
   const folder = $("folder").value, was = single, ask = await fetch("/api/agent/bandeja?carpeta=" + encodeURIComponent(folder)).catch(() => null), d = ask && ask.ok ? await ask.json() : null;
   if (!d || folder !== $("folder").value) return; log.querySelectorAll("[data-id]").forEach(s => showProposal(s, s.dataset.id)); pendKey = ""; nextStep();
   if ($("deck").hidden) return refreshPending();
@@ -495,7 +497,8 @@ async function outside() {
   const next = queue.slice(at).map(home), gone = next[0] === null, same = next[0] === now && (split.has(now) ? true : size(old) === size(rows.find(p => p.id === now)));
   queue = [...new Set([...queue.slice(0, at), ...next.filter(Boolean)])]; at = Math.min(at, queue.length); bag = Object.fromEntries(rows.map(p => [p.id, p]));
   if (same) { const n = $("deck").querySelector(".dtop b"); if (n) n.textContent = `${at + 1} de ${queue.length}`; return; }
-  await showDecision(gone ? "✓ Ya la decidió usted. Siguiente sugerencia." : count(rows.find(p => p.id === queue[at])) > count(old) ? "Volvió lo que usted deshizo." : "✓ Salió lo que usted ya decidió.");
+  const n = count(rows.find(p => p.id === queue[at])), less = count(old) - n;
+  await showDecision(gone ? "✓ Ya la decidió usted. Siguiente sugerencia." : less < 0 ? "Volvió lo que usted deshizo." : `✓ Usted ya decidió ${Math.max(1, less)}. ${n === 1 ? "Falta 1" : `Faltan ${n}`} de esta sugerencia.`, !gone);
 }
 async function one(ids, i) { queue = ids; at = i; done = 0; await showDecision(); }
 /* Una decisión a la vez, con la foto grande. */
@@ -506,7 +509,10 @@ async function deck(open) {
   setup(false); $("deck").replaceChildren(el("div", "Buscando decisiones…", "load")); $("deck").hidden = false; await refreshPending(); $("pend").hidden = $("others").hidden = true; marks = {}; await tray();
 }
 let single = "";                     // la tarjeta abierta en grande; vacío en la lista o mientras se pregunta otra cosa
-async function showDecision(note) {
+let drawing = Promise.resolve();
+const showDecision = (note, stay) => (drawing = drawDecision(note, stay));
+/* `stay`: la misma sugerencia con menos recortes; la pantalla principal se queda donde la persona está corrigiendo. */
+async function drawDecision(note, stay) {
   const box = $("deck"), top = el("div", null, "dtop"), close = el("button", null, "ghost"); close.append(icon("x")); close.title = "Volver a Decisiones"; close.setAttribute("aria-label", "Volver a Decisiones"); close.onclick = tray;
   const bar = el("div", null, "dbar"), fill = el("i"); fill.style.width = (queue.length ? 100 * at / queue.length : 100) + "%"; bar.append(fill);
   top.append(el("b", at < queue.length ? `${at + 1} de ${queue.length}` : ""), bar, close);
@@ -514,7 +520,7 @@ async function showDecision(note) {
   const id = queue[at], folder = $("folder").value; let p;
   const pack = !split.has(id) && bag[id] && bag[id].ids.length > 1 ? bag[id] : null;
   try { p = await loadCard(folder, id); if (pack && p.estado === "pendiente") p = pack; } catch (e) { box.replaceChildren(top, el("div", e.message, "note")); return; }
-  if (p.estado !== "pendiente") { if (queue.length > 1) { at++; return showDecision(); } box.replaceChildren(top, proposalCard(p, folder)); return; }
+  if (p.estado !== "pendiente") { if (queue.length > 1) { at++; return drawDecision(); } box.replaceChildren(top, proposalCard(p, folder)); return; }
   const info = el("div", null, "err"), acts = el("div", null, "dacts"), who = el("input"), told = el("div", typeof note === "string" ? note : "", "dnote"); info.setAttribute("role", "alert"); told.setAttribute("role", "status"); told.hidden = !told.textContent;
   who.placeholder = "Su nombre, para el registro"; who.autocomplete = "name"; who.className = "dwho"; who.hidden = !!$("who").value.trim(); who.onchange = () => { $("who").value = who.value; store.set("craix.agente.quien", who.value); };
   let named = null;                    // la especie que eligió la persona
@@ -538,7 +544,7 @@ async function showDecision(note) {
   if (p.video_otros) more.append(btn("ok", wholeText(p), "", decide("aprobar", mine, { aplicar: true, con_alertas: true, todo_el_video: true })));
   if (pack) more.append(btn("", "Decidir una por una", "link", () => { pack.ids.forEach(x => split.add(x)); queue.splice(at, 1, ...pack.ids); showDecision(); }));
   box.replaceChildren(top, told, proposalCard(p, folder), ...pick, who, info, acts, more); single = id;
-  box.scrollTop = 0; mirror(p);
+  box.scrollTop = 0; if (stay !== true) mirror(p);
 }
 /* La IA llegó cerca y la persona sabe cuál es: la elige aquí mismo, sin pedírselo a la IA. Al abrirlo salen las del mismo grupo. */
 const canName = p => p.estado === "pendiente" && (p.tipo === "especie" || p.tipo === "especie_lote" || (p.tipo === "aceptar_especies" && Object.keys(p.datos.especies).length === 1));

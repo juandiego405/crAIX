@@ -28,6 +28,11 @@ def _isolated_config(tmp_path_factory, monkeypatch):
     monkeypatch.setattr(claude_app, "_start", lambda target: None)
     monkeypatch.setattr(claude_app, "_reveal", lambda path: None)
     monkeypatch.setattr(claude_app, "connected", lambda: False)
+    from craix import idioma
+    monkeypatch.setattr(idioma, "_file", lambda: cfg / "idioma.json")      # ni el idioma de este equipo
+    from craix import estilo, organizacion
+    monkeypatch.setattr(organizacion, "resolve", lambda p: cfg / p)      # ni su logo ni su plantilla
+    monkeypatch.setattr(estilo, "resolve", lambda p: cfg / p)
     from craix.chat import conexiones
     monkeypatch.setattr(conexiones, "claude_dirs", lambda: [])      # ni la configuracion de Claude o ChatGPT de quien ejecuta las pruebas
     monkeypatch.setattr(conexiones, "codex_dir", lambda: cfg / "codex")

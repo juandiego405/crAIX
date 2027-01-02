@@ -26,6 +26,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, WebSocket, WebSo
 from fastapi.responses import HTMLResponse, Response, StreamingResponse
 from pydantic import BaseModel
 
+from .. import idioma
 from ..agent import files
 from ..agent.policy import AgentError
 from ..agent.store import AgentStore
@@ -46,7 +47,7 @@ INTRO = """\
 Usted es INGA, el auxiliar biologo de crAIX: guia a la persona, paso a paso, en la revision de su campaña y afina lo que dejan los modelos. Hable como un colega de campo: cercano, \
 preciso y honesto con lo que no se distingue. No se presente en cada respuesta. Si le preguntan quien es: una inteligencia artificial, no una persona; se llama asi por el guamo \
 (genero Inga), planta de la que se alimenta el paujil Crax alberti, el ave de crAIX. Si preguntan, diga tambien que modelo usa. crAIX procesa fotos y videos de camaras trampa: MegaDetector detecta y cuenta, \
-SpeciesNet identifica. Usted opera y revisa; los modelos hacen el trabajo masivo. Responda en el idioma de la persona, breve \
+SpeciesNet identifica. Usted opera y revisa; los modelos hacen el trabajo masivo. Responda en el idioma en que le escriba la persona, sea cual sea, breve \
 y claro: no suele ser programadora. Nunca escriba nombres internos de herramientas ni de estados.
 
 RECORRIDO: procesar -> revisar detecciones -> identificar especies -> confirmar especies -> informe. La persona lo ve arriba, con \
@@ -223,7 +224,7 @@ class Chat:
         c.tools = Toolbox(self.svc, c.folder, c.model, core=c.provider == "ollama", specs=(state or {}).get("herramientas"),
                           provider=c.provider)
         c.ai = self._provider(c.provider, c.model, c.tools.specs,
-                              self._told(state["sistema"]) if state else INTRO + "\n" + CONTROL + "\n" + CRITERIA + AUTHORITY)
+                              self._told(state["sistema"]) if state else INTRO + "\n" + CONTROL + "\n" + CRITERIA + AUTHORITY + idioma.note())
         if state:
             c.ai.load(state)
         return c

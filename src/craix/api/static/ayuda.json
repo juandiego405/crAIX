@@ -61,6 +61,10 @@
   "pasos": ["Pulse «Tiempo humano», en la barra de arriba, cuando esté visible.", "Escriba su nombre y pulse «Iniciar», o registre tiempo ya trabajado."]},
  {"id": "agente", "grupo": "INGA y otros", "titulo": "Hablar con INGA", "busca": "inga agente chat ia preguntar conectar claude chatgpt asistente", "sel": "#chatBtn",
   "pasos": ["Pulse «INGA», arriba a la derecha.", "Pregunte o pida un cambio. Lo que cambia datos queda como propuesta hasta que usted la apruebe."]},
+ {"id": "plantilla-informe", "grupo": "INGA y otros", "titulo": "Cambiar la plantilla de los informes", "busca": "plantilla informe reporte colores marca empresa cientifica estilo pie lema logo", "sel": "#orgLogo", "agente": "run_app_action: cambiar_plantilla_informe",
+  "pasos": ["Haga clic en el logo de la parte de arriba y pulse «Plantilla de informes».", "Elija «Con su marca» o «Científica». Los colores salen de su logo; puede cambiarlos.", "A la derecha ve cómo queda. Pulse «Guardar»."]},
+ {"id": "idioma", "grupo": "INGA y otros", "titulo": "Cambiar el idioma", "busca": "idioma lenguaje ingles portugues frances español traducir language english", "sel": "#langSel", "agente": "run_app_action: cambiar_idioma",
+  "pasos": ["Arriba a la derecha, elija el idioma.", "La pantalla, la ayuda, los nombres de las especies y los informes salen en ese idioma. Lo que usted escribió queda igual."]},
  {"id": "logo", "grupo": "INGA y otros", "titulo": "Poner el logo de mi organización", "busca": "logo organizacion empresa corporacion institucion imagen marca cabecera configuracion cambiar subir", "sel": "#orgLogo", "pasos": ["Haga clic en el logo de la parte de arriba.", "En «Logo de la organización», pulse «Subir logo» y elija la imagen.", "crAIX le quita el fondo y aclara las letras oscuras. Si prefiere la imagen tal cual, desmarque «Quitar el fondo y aclarar lo oscuro»."]},
  {"id": "tema", "grupo": "INGA y otros", "titulo": "Usar el modo oscuro", "busca": "oscuro claro tema noche colores", "sel": "#themeBtn", "agente": "run_app_action: cambiar_tema",
   "pasos": ["Pulse el sol o la luna, arriba a la derecha."]}

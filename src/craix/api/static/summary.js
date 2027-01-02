@@ -372,7 +372,7 @@
         g.setLineDash([]);
         if (sm.showLabels) {
           const text = `${a.animal} · ${spName(a.species)}${verified(a) ? "  ✓" : ""}`;
-          const tw = g.measureText(text).width + 16, th = 22;
+          const tw = g.measureText(T(text)).width + 16, th = 22;
           const lx = Math.min(Math.max(x, ox), ox + r.w - tw);
           // Arriba del recuadro; si choca con otra etiqueta, dentro del recuadro, debajo, o apilada hacia arriba.
           const tries = [y - th - 3, y + 3, y + h + 3];
@@ -383,7 +383,7 @@
           g.fillStyle = col;
           g.beginPath(); g.roundRect ? g.roundRect(lx, ly, tw, th, 6) : g.rect(lx, ly, tw, th); g.fill();
           g.fillStyle = "#fff";
-          g.fillText(text, lx + 8, ly + th / 2 + 0.5);
+          g.fillText(T(text), lx + 8, ly + th / 2 + 0.5);
         }
         g.globalAlpha = 1;
       });

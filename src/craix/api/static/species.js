@@ -187,7 +187,7 @@
       : !cams.length ? "Elija al menos una cámara"
       : allDone ? "Todo identificado"
       : `Identificar especies (${pending} recortes)`;
-    btn.closest(".card").classList.toggle("sp-run-done", btn.textContent === "Todo identificado");
+    btn.closest(".card").classList.toggle("sp-run-done", craixOriginal(btn) === "Todo identificado");
     btn.title = allDone ? "Todos los recortes de las cámaras elegidas ya tienen especie. Para cambiar país o umbral use «Aplicar país y umbral»." : "";
     // "Aplicar" aparece cuando ya hay resultados y se cambio el pais o el umbral
     const used = sp.items.find((i) => cams.includes(i.camera));

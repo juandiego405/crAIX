@@ -12,6 +12,10 @@ Solo lo que nota quien usa crAIX. El detalle técnico está en el historial de G
 - Conexión automática con Claude y ChatGPT, con guía ilustrada.
 - Análisis de comportamiento de un solo video y análisis detallado.
 - Logo de cada organización.
+- **Idiomas**: español, inglés, portugués y francés, en la pantalla, la ayuda, las especies y los informes. También se lo puede pedir a INGA.
+- **Plantilla de informes**: con el logo y los colores de la organización, o científica. crAIX firma al pie.
+- Si corrige uno de los recortes que INGA agrupó, su sugerencia sigue abierta y dice cuántos faltan.
+- Resumen: más espacio para la lista de archivos.
 - Instalador experimental para Linux.
 
 ## 0.4.2

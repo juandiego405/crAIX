@@ -272,11 +272,12 @@ def _xlsx(title: str, about: str, parts: list[dict], out: Path, brand: bool = Fa
         return wb.create_sheet(n)
     put(first, 1, 1, title, bold=True, size=16)
     put(first, 2, 1, about, color="667077")
-    if brand:                                                # los colores de la plantilla (plantilla.py)
+    if brand:
+        from ..estilo import C                               # los colores de la plantilla (plantilla.py)
         for r, tall in ((1, 40), (2, 22)):
-            put(first, r, 1, first.cell(r, 1).value, bold=r == 1, size=20 if r == 1 else 10, color="FFFFFF" if r == 1 else "A9D8C8").fill = PatternFill("solid", fgColor="0D3B33")
+            put(first, r, 1, first.cell(r, 1).value, bold=r == 1, size=20 if r == 1 else 10, color="FFFFFF").fill = PatternFill("solid", fgColor=C.DARK[1:])
             first.cell(r, 1).alignment, first.row_dimensions[r].height = Alignment(vertical="center", indent=1), tall
-        first.sheet_view.showGridLines, first.sheet_properties.tabColor = False, "2BB184"
+        first.sheet_view.showGridLines, first.sheet_properties.tabColor = False, C.LIGHT[1:]
     first.column_dimensions["A"].width = 110
     line = 4
     for p in parts:
@@ -444,8 +445,9 @@ def _docx(title: str, about: str, parts: list[dict], out: Path) -> None:
     pack_docx(out, "".join(body), pics, page)
 
 
-def pack_docx(out: Path, body: str, pics: list, page: str = '<w:pgSz w:w="11906" w:h="16838"/>', head: tuple | None = None) -> None:
-    """`head`: encabezado de la primera hoja y sus imagenes."""
+def pack_docx(out: Path, body: str, pics: list, page: str = '<w:pgSz w:w="11906" w:h="16838"/>', head: tuple | None = None, foot: tuple | None = None) -> None:
+    """`head`: encabezado de la primera hoja y sus imagenes. `foot`: pie de todas."""
+    extra = [(n, k, f) for n, k, f in (("header", "hdr", head), ("footer", "ftr", foot)) if f]
     top, rel = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>', "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
     kind = "application/vnd.openxmlformats-officedocument.wordprocessingml"
     space = f'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="{rel}" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"'
@@ -454,15 +456,15 @@ def pack_docx(out: Path, body: str, pics: list, page: str = '<w:pgSz w:w="11906"
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
         z.writestr("[Content_Types].xml", top + '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
                    f'<Default Extension="png" ContentType="image/png"/><Default Extension="jpeg" ContentType="image/jpeg"/><Override PartName="/word/document.xml" ContentType="{kind}.document.main+xml"/>'
-                   + (f'<Override PartName="/word/header1.xml" ContentType="{kind}.header+xml"/>' if head else "") + "</Types>")
+                   + "".join(f'<Override PartName="/word/{n}1.xml" ContentType="{kind}.{n}+xml"/>' for n, _, _ in extra) + "</Types>")
         z.writestr("_rels/.rels", top + f'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="d" Type="{rel}/officeDocument" Target="word/document.xml"/></Relationships>')
-        z.writestr("word/_rels/document.xml.rels", links(pics, "", f'<Relationship Id="h1" Type="{rel}/header" Target="header1.xml"/>' if head else ""))
-        if head:
-            z.writestr("word/header1.xml", top + f"<w:hdr {space}>{head[0]}</w:hdr>")
-            z.writestr("word/_rels/header1.xml.rels", links(head[1], "h_"))
-        z.writestr("word/document.xml", top + f'<w:document {space}><w:body>{body}<w:sectPr>{"""<w:headerReference w:type="first" r:id="h1"/>""" if head else ""}{page}'
-                   f'<w:pgMar w:top="1000" w:right="1000" w:bottom="{800 if head else 1000}" w:left="1000" w:header="{0 if head else 500}" w:footer="500" w:gutter="0"/>{"<w:titlePg/>" if head else ""}</w:sectPr></w:body></w:document>')
-        for where, files in (("", pics), ("h_", head[1] if head else [])):
+        z.writestr("word/_rels/document.xml.rels", links(pics, "", "".join(f'<Relationship Id="{n}1" Type="{rel}/{n}" Target="{n}1.xml"/>' for n, _, _ in extra)))
+        for n, k, (inner, files) in extra:
+            z.writestr(f"word/{n}1.xml", top + f"<w:{k} {space}>{inner}</w:{k}>")
+            z.writestr(f"word/_rels/{n}1.xml.rels", links(files, n[0] + "_"))
+        z.writestr("word/document.xml", top + f'<w:document {space}><w:body>{body}<w:sectPr>{"".join(f"""<w:{n}Reference w:type="{t}" r:id="{n}1"/>""" for n, _, _ in extra for t in (("first",) if n == "header" else ("default", "first")))}{page}'
+                   f'<w:pgMar w:top="1000" w:right="1000" w:bottom="1000" w:left="1000" w:header="500" w:footer="400" w:gutter="0"/>{"<w:titlePg/>" if head else ""}</w:sectPr></w:body></w:document>')
+        for where, files in (("", pics), *((n[0] + "_", f[1]) for n, _, f in extra)):
             for name, raw in files:
                 z.writestr(f"word/media/{where}{name}", raw)
 

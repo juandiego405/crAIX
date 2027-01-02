@@ -42,6 +42,15 @@ def _fold(text: str) -> str:
     return "".join(c for c in unicodedata.normalize("NFD", text.lower()) if unicodedata.category(c) != "Mn")
 
 
+def _other_names() -> dict[str, str]:
+    """Nombres en los demas idiomas (idiomas/especies.*.json), para que «jaguatirica» u «ocelot» tambien encuentren al ocelote."""
+    out: dict[str, str] = {}
+    for f in sorted((Path(__file__).resolve().parents[1] / "idiomas").glob("especies.*.json")):
+        for k, v in json.loads(f.read_text(encoding="utf-8")).items():
+            out[k] = f"{out.get(k, '')} {v}"
+    return out
+
+
 def uuid_of(label: str) -> str:
     return label.split(";", 1)[0]
 
@@ -126,8 +135,9 @@ class Taxonomy:
                 self.by_uuid.setdefault(old, self.by_uuid[new])
         self.custom: dict[str, dict] = {}              # uuid -> especie agregada a mano
         self.custom_path: Path | None = None
+        other = _other_names()
         self._index = [(Taxon.parse(l), _fold(Taxon.parse(l).nombre_comun),
-                        _fold(" ".join(l.split(";")[1:6]))) for l in self.labels
+                        _fold(" ".join(l.split(";")[1:6]) + " " + other.get(";".join(l.split(";")[1:6]), ""))) for l in self.labels
                        if uuid_of(l) not in NOT_ANIMAL]
 
     def find_scientific(self, name: str) -> str | None:

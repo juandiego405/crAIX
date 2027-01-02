@@ -167,3 +167,6 @@ main > #foot { order:3 }
 
 /* Lo que se decidió en la pantalla de crAIX salió de aquí solo. */
 .dnote { margin: 0 0 10px; font-size: 12.5px; color: var(--muted); }
+
+/* otros idiomas: un estado más largo se recorta, no empuja los botones */
+header .pill { flex:0 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap } header nav { flex:none }

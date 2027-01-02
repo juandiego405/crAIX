@@ -21,6 +21,7 @@ ROOT = Path(SPECPATH).resolve().parent          # noqa: F821 (SPECPATH lo define
 SRC = ROOT / "src"
 
 datas = [(str(SRC / "craix" / "api" / "static"), "craix/api/static"),   # interfaz web
+         (str(SRC / "craix" / "idiomas"), "craix/idiomas"),
          (str(SRC / "craix" / "species" / "paises.json"), "craix/species"),   # paises para la geocerca
          (str(SRC / "craix" / "ecology" / "data"), "craix/ecology/data")]     # municipios DIVIPOLA (Analitica)
 datas += copy_metadata("mcp") + copy_metadata("anthropic")

@@ -58,7 +58,7 @@ def compute(svc, folder: Path, kind: str) -> dict:
     raise AgentError(f"Tipo no valido: use {', '.join(KINDS)}.")
 
 
-def _bars(title: str, note: str, rows: list[tuple[str, float]], horizontal: bool) -> bytes:
+def _bars(title: str, note: str, rows: list[tuple[str, float]], horizontal: bool, color: str = "") -> bytes:
     from matplotlib.backends.backend_agg import FigureCanvasAgg      # sin pyplot: seguro entre hilos
     from matplotlib.figure import Figure
     n = len(rows)
@@ -68,11 +68,11 @@ def _bars(title: str, note: str, rows: list[tuple[str, float]], horizontal: bool
     ax = fig.add_subplot()
     names, vals = [r[0] for r in rows], [r[1] for r in rows]
     if horizontal:
-        bars = ax.barh(names, vals, color=BAR, height=0.62)
+        bars = ax.barh(names, vals, color=color or BAR, height=0.62)
         ax.invert_yaxis()
         ax.xaxis.grid(True, color=GRID, linewidth=0.8)
     else:
-        bars = ax.bar(names, vals, color=BAR, width=0.8)
+        bars = ax.bar(names, vals, color=color or BAR, width=0.8)
         ax.yaxis.grid(True, color=GRID, linewidth=0.8)
     ax.bar_label(bars, labels=[f"{v:g}" if v else "" for v in vals], padding=3, color=INK, fontsize=9)
     ax.set_axisbelow(True)

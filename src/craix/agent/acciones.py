@@ -358,6 +358,38 @@ def _theme(ctx, folder, d, who):
     return {"tema": d["tema"]}
 
 
+def _language(ctx, folder, d, who):
+    from .. import idioma
+    try:
+        v = idioma.save(d["idioma"])
+    except idioma.LanguageError as exc:
+        raise AgentError(str(exc)) from exc
+    ctx.svc.activity.note("idioma", folder, idioma=v)
+    return {"idioma": idioma.NAMES[v], "nota": "La pantalla se recarga sola en ese idioma; la conversacion sigue. Nombre los botones como se leen ahora."}
+
+
+def _look(ctx, folder, d, who):
+    from .. import estilo
+    now = estilo.resolved()
+    return {**{k: now[k] for k in ("estilo", "lema", "pie")}, "colores": now["usa"], "elegidos_por_la_persona": bool(now["principal"] or now["acento"]), "colores_del_logo": now["del_logo"]}
+
+
+def _restyle(ctx, folder, d, who):
+    """Solo cambia el aspecto y se deshace igual de facil: no espera aprobacion."""
+    from .. import estilo
+    new = {"estilo": d.get("estilo"), "principal": d.get("color"), "acento": d.get("acento"), "lema": d.get("lema"), "pie": d.get("pie")}
+    if d.get("colores_del_logo"):
+        new.update(principal="", acento="")
+    if all(v is None for v in new.values()):
+        raise AgentError("Diga que cambiar: estilo, color, acento, lema, pie o colores_del_logo.")
+    try:
+        estilo.save(new)
+    except estilo.StyleError as exc:
+        raise AgentError(str(exc)) from exc
+    ctx.svc.activity.note("plantilla", folder)
+    return {**_look(ctx, folder, d, who), "nota": "Vale para los informes nuevos. Para rehacer el ultimo: create_report con sobre_el_anterior=true."}
+
+
 def _data(ctx, folder, d, who):
     """La ficha de la campaña. De cada camara dice si tiene ubicacion, no cual es."""
     data = _project(folder)
@@ -445,6 +477,11 @@ ACTIONS: dict[str, Action] = {
     # ---- pantalla
     "mostrar_pantalla": Action("Abre una pestaña de crAIX", NOW, run=_show, params={"pantalla*": "procesar, revisar, especies, resumen o analitica"}),
     "cambiar_tema": Action("Modo claro u oscuro", NOW, run=_theme, params={"tema*": "claro u oscuro"}),
+    "cambiar_idioma": Action("Cambia el idioma de la pantalla, la ayuda y los informes de crAIX", NOW, run=_language, params={"idioma*": "español, ingles, portugues o frances"}),
+    "ver_plantilla_informe": Action("Estilo, colores, lema y pie con que salen los informes, y los colores del logo", LOOK, run=_look),
+    "cambiar_plantilla_informe": Action("Cambia como salen los informes: colores de la organizacion, estilo, lema o pie", NOW, run=_restyle, params={
+        "estilo": "corporativa (con los colores de la organizacion) o cientifica (sobria, numerada, con metodos y referencias)", "color": "el principal, como #1F6F5C", "acento": "el segundo color, como #F2A600",
+        "colores_del_logo": "true para volver a los que crAIX toma del logo", "lema": "frase junto al logo; vacio la quita", "pie": "texto propio al pie; vacio lo quita"}),
     "abrir_carpeta": Action("Abre en el explorador la carpeta de la campaña o una de adentro", NOW, run=_open, params={"carpeta": "ruta desde la carpeta madre"}),
     # ---- archivos y entregas
     "exportar_entrega": Action("Entrega para el SiB Colombia, Darwin Core o Camtrap DP", NOW, "/api/eco/export", {

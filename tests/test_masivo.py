@@ -148,7 +148,7 @@ def test_documents_can_be_read_inside(env, fmt):  # noqa: F811
     name = env.op("create_document", titulo="Doc", formato=fmt, partes=parts, agente=AGENT)["archivo"]
     r = env.http.get("/api/agent/archivo/ver", params={"carpeta": str(env.data), "nombre": name})
     assert r.status_code == 200 and "sandbox" in r.headers["content-security-policy"] and "attachment" not in r.headers.get("content-disposition", "")
-    assert "dos.jpg" in r.text and "<script" not in r.text and r.text.count("data:image/") == {"csv": 0, "docx": 4}.get(fmt, 3)
+    assert "dos.jpg" in r.text and "<script" not in r.text and r.text.count("data:image/") == {"csv": 0, "xlsx": 3}.get(fmt, 4)          # con el logo arriba y crAIX al pie
 
 
 def test_a_file_outside_the_campaign_is_not_shown(env):  # noqa: F811

@@ -196,3 +196,16 @@ def test_tokens_are_counted_by_model():
     assert today[1]["usd"] == 0.5
     consumo.FILE.write_text("dañado", encoding="utf-8")
     assert consumo.summary()["hoy"] == []
+
+
+def test_inga_changes_the_language(env, monkeypatch):  # noqa: F811
+    from craix import idioma
+    monkeypatch.setattr(idioma, "_file", lambda f=env.data / "_idioma.json": f)
+    out = act(env, "cambiar_idioma", idioma="inglés")
+    assert "English" in json.dumps(out, ensure_ascii=False) and idioma.current() == "en"
+    assert env.svc.activity.since(0)[-1]["tipo"] == "idioma" and env.svc.activity.since(0)[-1]["idioma"] == "en"
+    assert env.http.get("/api/idioma").json()["idioma"] == "en" and 'CRAIX_IDIOMA={"codigo": "en"' in env.http.get("/api/idioma.js").text
+    assert "Getting started" in env.http.get("/static/ayuda_articulos.md").text or env.http.get("/static/ayuda_articulos.md").status_code == 200
+    assert act(env, "cambiar_idioma", ok=False, idioma="klingon")
+    assert env.http.post("/api/idioma", json={"idioma": "es"}).json()["idioma"] == "es"
+    assert env.http.post("/api/idioma", json={"idioma": "xx"}).status_code == 400

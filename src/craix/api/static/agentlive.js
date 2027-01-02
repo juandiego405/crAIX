@@ -192,6 +192,8 @@
     const seen = mine.filter((e) => e.tipo === "comportamiento").pop();
     if (seen) { await window.craixComp.load(); tell(`Análisis guardado como sugerencia: ${seen.nombre}`, "Ver y confirmar", () => window.craixComp.show(seen.id)); }
     const dark = events.filter((e) => e.tipo === "tema").pop(), view = mine.filter((e) => e.tipo === "ver").pop();
+    if (events.some((e) => e.tipo === "idioma" && e.idioma !== window.craixIdioma.codigo)) { setTimeout(() => location.reload(), 1200); return; }
+    if (events.some((e) => e.tipo === "plantilla")) { window.craixPlantilla.refresh(); toast("INGA cambió la plantilla de informes."); }
     if (dark && document.documentElement.getAttribute("data-theme") !== dark.tema) $("themeBtn").click();
     if (view && currentView !== view.vista) queue(() => showView(view.vista));      // lo pidió la persona: respeta las etapas bloqueadas
     const begun = mine.filter((e) => e.tipo === "inicio").pop();

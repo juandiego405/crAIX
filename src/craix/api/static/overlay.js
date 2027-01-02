@@ -88,7 +88,7 @@
       [...shown].reverse().forEach((e) => {       // primero la etiqueta del resaltado
         if (!e.text) return;
         g.font = e.small ? "600 11px Inter, 'Segoe UI', system-ui, sans-serif" : "600 13px Inter, 'Segoe UI', system-ui, sans-serif";
-        const tw = g.measureText(e.text).width + (e.small ? 12 : 16), th = e.small ? 17 : 22;
+        const tw = g.measureText(T(e.text)).width + (e.small ? 12 : 16), th = e.small ? 17 : 22;
         const lx = Math.min(Math.max(e.x, r.x), r.x + r.w - tw);
         const tries = [e.y - th - 3, e.y + 3, e.y + e.h + 3];
         for (let i = 1; i < 6; i++) tries.push(e.y - th - 3 - i * (th + 2));
@@ -102,7 +102,7 @@
         g.fillStyle = e.col;
         g.beginPath(); g.roundRect ? g.roundRect(lx, ly, tw, th, e.small ? 5 : 6) : g.rect(lx, ly, tw, th); g.fill();
         g.fillStyle = "#fff";
-        g.fillText(e.text, lx + (e.small ? 6 : 8), ly + th / 2 + 0.5);
+        g.fillText(T(e.text), lx + (e.small ? 6 : 8), ly + th / 2 + 0.5);
       });
     }
     g.restore();

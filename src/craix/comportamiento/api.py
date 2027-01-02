@@ -32,6 +32,13 @@ class Decision(BaseModel):
     seen: str | None = None
 
 
+class Many(BaseModel):
+    carpeta: str
+    persona: str = ""
+    videos: dict[str, str]              # id -> la version que la persona tenia a la vista
+    aprobar: bool
+
+
 class Who(BaseModel):
     carpeta: str
     persona: str = ""
@@ -80,6 +87,14 @@ def install(app, svc, guard) -> Behavior:
     @router.post("/decidir")
     def decide(d: Decision):
         return run(lambda: b.decide(d.carpeta, d.id, d.persona, d.conductas, d.descripcion, d.seen, d.detalle))
+
+    @router.get("/por_confirmar")
+    def to_decide(carpeta: str):
+        return run(lambda: b.to_decide(carpeta))
+
+    @router.post("/decidir_varios")
+    def decide_many(d: Many):
+        return run(lambda: b.decide_many(d.carpeta, d.videos, d.persona, d.aprobar))
 
     @router.post("/elegir")
     def choose(d: Decision):

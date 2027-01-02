@@ -2544,6 +2544,10 @@ button.ec { cursor: pointer; }
 .cp-card.editing { max-height: 74%; }
 .cp-det summary { cursor: pointer; font-weight: 600; } .cp-card .cp-det p { white-space: pre-line; }
 .cp-new { margin-top: 10px; padding: 10px; border: 1px solid var(--green-line); border-radius: 8px; } .cp-note { margin: 5px 0 0; } .cp-again { display: block; margin-top: 9px; } .cp-busy { display: flex; align-items: center; gap: 8px; margin-top: 8px; } .cp-busy .btn { margin-left: auto; }
+/* analisis en curso: el boton crece y muestra la barra */
+#viewSummary #smCompBtn.running .sm-impact-txt { flex-direction: column; align-items: stretch; gap: 3px; } #viewSummary #smCompBtn.running small { white-space: normal; }
+#smCompBar { margin: 2px 0 4px; } #smCompBar[hidden] { display: none; } #smCompBar.wait i { width: 35%; animation: cp-wait 1.5s ease-in-out infinite alternate; }
+@keyframes cp-wait { to { transform: translateX(186%); } } @media (prefers-reduced-motion: reduce) { #smCompBar.wait i { animation: none; } }
 .cp-run { margin: 8px 0 2px; } .cp-run i { transition: width 1.6s linear; }
 .cp-notice { position: fixed; left: 18px; bottom: 18px; z-index: 860; display: flex; align-items: center; gap: 12px; max-width: min(460px, calc(100vw - 36px)); padding: 11px 12px 11px 14px;
   border-radius: 10px; background: #0d3b44; color: #fff; font-size: 14px; box-shadow: 0 8px 26px rgba(0, 0, 0, .28); }

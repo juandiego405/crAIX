@@ -23,6 +23,11 @@ Solo lo que nota quien usa crAIX. El detalle técnico está en el historial de G
 - Si no se pueden leer los registros de una campaña, crAIX lo avisa en vez de mostrarla vacía.
 - Resumen: más espacio para la lista de archivos.
 - Si pidió un plan a INGA (por ejemplo, solo 3 cámaras), el botón principal es **Aprobar el plan y empezar**. Antes decía «Procesar ahora» y arrancaba todas las cámaras.
+- El comportamiento por confirmar sale en el chat de INGA: se aprueba o rechaza todo junto o video por video.
+- Los informes en PDF ya no fallan después de tener crAIX abierto un rato; si Edge no puede, se usa Chrome.
+- Los botones de decisión de INGA ya no quedan pegados.
+- El análisis de comportamiento usa siempre la especie confirmada, toma la dirección del recorrido medido por crAIX y se escribe en el idioma de la pantalla.
+- El análisis de comportamiento muestra su barra de avance en Resumen aunque se cierre la ventana.
 - Instalador experimental para Linux.
 
 ## 0.4.2

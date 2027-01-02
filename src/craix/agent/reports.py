@@ -12,6 +12,7 @@ import csv
 import datetime as dt
 import html
 import io
+import logging
 import os
 import re
 import subprocess
@@ -22,6 +23,8 @@ from pathlib import Path
 from .files import OUT, Table, _num, _test, locate
 from .policy import AI_PREFIX, AgentError
 from .store import AgentStore
+
+log = logging.getLogger("craix.agent.reports")
 
 SOURCES = {
     "archivos": "una fila por foto o video procesado; `individuos` es el conteo vigente del archivo",
@@ -365,23 +368,28 @@ def _html(title: str, about: str, parts: list[dict]) -> str:
 
 
 def browser(page: str, kind: str, *more: str) -> bytes:
-    """PDF o imagen de una pagina, con el navegador de Windows, sin abrir ventana ni usar internet."""
+    """PDF o imagen de una pagina, con el navegador de Windows, sin abrir ventana ni usar internet. Si Edge falla, se prueba con Chrome."""
     roots = [os.environ.get(k) for k in ("ProgramFiles(x86)", "ProgramFiles", "LOCALAPPDATA")]
-    exe = next((p for r in roots if r for p in (Path(r) / "Microsoft/Edge/Application/msedge.exe", Path(r) / "Google/Chrome/Application/chrome.exe") if p.is_file()), None)
-    if exe is None:
+    found = [p for name in ("Microsoft/Edge/Application/msedge.exe", "Google/Chrome/Application/chrome.exe") for r in roots if r and (p := Path(r) / name).is_file()]
+    if not found:
         raise AgentError(f"No encontré Edge ni Chrome para crear el {kind.upper()}. Use formato docx o html.")
-    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
-        src, made = Path(tmp) / "informe.html", Path(tmp) / f"informe.{kind}"
-        src.write_text(page, encoding="utf-8")
-        try:
-            subprocess.run([str(exe), "--headless=new", "--disable-gpu", "--no-first-run", "--disable-extensions", "--no-pdf-header-footer", f"--user-data-dir={Path(tmp) / 'perfil'}",
-                            *more, f"--{'print-to-pdf' if kind == 'pdf' else 'screenshot'}={made}", src.as_uri()], timeout=90, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                           creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
-        except (OSError, subprocess.TimeoutExpired):
-            pass
-        if not made.is_file() or not made.stat().st_size:
-            raise AgentError(f"No se pudo crear el {kind.upper()}. Use formato docx o html.")
-        return made.read_bytes()
+    for exe in found:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+            src, made = Path(tmp) / "informe.html", Path(tmp) / f"informe.{kind}"
+            src.write_text(page, encoding="utf-8")
+            try:                                         # stdin: sin el, Windows rechaza el arranque cuando crAIX (sin consola) tiene una entrada que ya no vale
+                end = subprocess.run([str(exe), "--headless=new", "--disable-gpu", "--no-first-run", "--disable-extensions", "--no-pdf-header-footer",
+                                      f"--user-data-dir={Path(tmp) / 'perfil'}", *more, f"--{'print-to-pdf' if kind == 'pdf' else 'screenshot'}={made}", src.as_uri()],
+                                     timeout=90, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                     creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+                why = f"terminó con código {end.returncode}"
+            except (OSError, subprocess.TimeoutExpired) as exc:
+                why = repr(exc)
+            if made.is_file() and made.stat().st_size:
+                return made.read_bytes()
+        log.warning(f"{exe.name} no creó el {kind.upper()}: {why}")
+    raise AgentError(f"No se pudo crear el {kind.upper()} esta vez; crAIX sí lo admite. Hágalo con esta misma herramienta en formato docx, que queda con el botón Descargar. "
+                     "No lo fabrique por fuera de crAIX. Si la persona necesita el PDF, que cierre y abra crAIX y lo pida otra vez.")
 
 
 def _pdf(page: str, out: Path) -> None:

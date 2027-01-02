@@ -6,12 +6,12 @@ Generado con `python scripts/generar_atlas.py`. Usa `--check` para detectar dife
 
 Inventario estático de declaraciones. Excluye rutas automáticas, montajes estáticos y registros dinámicos. La disponibilidad depende de la instalación y del modo. Las anotaciones MCP describen las herramientas. Los permisos se comprueban por separado.
 
-- [Módulos Python (130)](#grupo-0)
+- [Módulos Python (131)](#grupo-0)
 - [Operaciones AgentOps (77)](#grupo-1)
 - [Rutas de agent/api.py (17)](#grupo-2)
 - [Rutas de api/server.py (132)](#grupo-3)
 - [Rutas de chat/service.py (47)](#grupo-4)
-- [Rutas de comportamiento/api.py (13)](#grupo-5)
+- [Rutas de comportamiento/api.py (15)](#grupo-5)
 - [Herramientas MCP (80)](#grupo-6)
 - [Interfaz (32)](#grupo-7)
 - [Pruebas (46)](#grupo-8)
@@ -21,7 +21,7 @@ Inventario estático de declaraciones. Excluye rutas automáticas, montajes est�
 ## Módulos Python
 
 <details>
-<summary>Mostrar 130 entradas</summary>
+<summary>Mostrar 131 entradas</summary>
 
 Código | Referencia
 --- | ---
@@ -84,6 +84,7 @@ Código | Referencia
 [`comportamiento/analisis.py`](../src/craix/comportamiento/analisis.py) | Que se le pregunta a la IA de cada video y como se junta con lo que crAIX ya sabe.
 [`comportamiento/api.py`](../src/craix/comportamiento/api.py) | Rutas de «Analizar comportamiento» (pestaña Resumen). Solo las usa la pagina de crAIX: unas gastan dinero y otra descarga 3,4 GB.
 [`comportamiento/motor.py`](../src/craix/comportamiento/motor.py) | Motor local para mirar videos: Qwen3.5 4B servido por llama.cpp (Vulkan: NVIDIA, AMD o Intel), sin instalar nada mas.
+[`comportamiento/nombres.py`](../src/craix/comportamiento/nombres.py) | Como se nombra al animal en la descripcion, en cada idioma, y hacia que lado va.
 [`comportamiento/servicio.py`](../src/craix/comportamiento/servicio.py) | Recorre los videos con especie confirmada y guarda una sugerencia de comportamiento por video, en este equipo o con la IA que la persona elija.
 [`config.py`](../src/craix/config.py) | Carga de la configuracion desde config/settings.yaml (sin variables de entorno).
 [`detection/__init__.py`](../src/craix/detection/__init__.py) | 
@@ -484,23 +485,25 @@ Código | Referencia
 ## Rutas de comportamiento/api.py
 
 <details>
-<summary>Mostrar 13 entradas</summary>
+<summary>Mostrar 15 entradas</summary>
 
 Código | Referencia
 --- | ---
-[`GET /api/comportamiento/avance`](../src/craix/comportamiento/api.py#L57) | `progress`
-[`GET /api/comportamiento/opciones`](../src/craix/comportamiento/api.py#L53) | `options`
-[`GET /api/comportamiento/resultados`](../src/craix/comportamiento/api.py#L61) | `results`
-[`GET /api/comportamiento/tabla.csv`](../src/craix/comportamiento/api.py#L101) | `table`
-[`POST /api/comportamiento/decidir`](../src/craix/comportamiento/api.py#L81) | `decide`
-[`POST /api/comportamiento/descargar/detener`](../src/craix/comportamiento/api.py#L77) | `cancel`
-[`POST /api/comportamiento/descargar`](../src/craix/comportamiento/api.py#L73) | `download`
-[`POST /api/comportamiento/deshacer`](../src/craix/comportamiento/api.py#L93) | `undo`
-[`POST /api/comportamiento/detener`](../src/craix/comportamiento/api.py#L69) | `stop`
-[`POST /api/comportamiento/elegir`](../src/craix/comportamiento/api.py#L85) | `choose`
-[`POST /api/comportamiento/eliminar`](../src/craix/comportamiento/api.py#L89) | `remove`
-[`POST /api/comportamiento/iniciar`](../src/craix/comportamiento/api.py#L65) | `start`
-[`POST /api/comportamiento/rehacer`](../src/craix/comportamiento/api.py#L97) | `redo`
+[`GET /api/comportamiento/avance`](../src/craix/comportamiento/api.py#L64) | `progress`
+[`GET /api/comportamiento/opciones`](../src/craix/comportamiento/api.py#L60) | `options`
+[`GET /api/comportamiento/por_confirmar`](../src/craix/comportamiento/api.py#L92) | `to_decide`
+[`GET /api/comportamiento/resultados`](../src/craix/comportamiento/api.py#L68) | `results`
+[`GET /api/comportamiento/tabla.csv`](../src/craix/comportamiento/api.py#L116) | `table`
+[`POST /api/comportamiento/decidir_varios`](../src/craix/comportamiento/api.py#L96) | `decide_many`
+[`POST /api/comportamiento/decidir`](../src/craix/comportamiento/api.py#L88) | `decide`
+[`POST /api/comportamiento/descargar/detener`](../src/craix/comportamiento/api.py#L84) | `cancel`
+[`POST /api/comportamiento/descargar`](../src/craix/comportamiento/api.py#L80) | `download`
+[`POST /api/comportamiento/deshacer`](../src/craix/comportamiento/api.py#L108) | `undo`
+[`POST /api/comportamiento/detener`](../src/craix/comportamiento/api.py#L76) | `stop`
+[`POST /api/comportamiento/elegir`](../src/craix/comportamiento/api.py#L100) | `choose`
+[`POST /api/comportamiento/eliminar`](../src/craix/comportamiento/api.py#L104) | `remove`
+[`POST /api/comportamiento/iniciar`](../src/craix/comportamiento/api.py#L72) | `start`
+[`POST /api/comportamiento/rehacer`](../src/craix/comportamiento/api.py#L112) | `redo`
 
 </details>
 

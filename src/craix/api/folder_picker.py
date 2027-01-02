@@ -78,7 +78,7 @@ def _pick(initial: str | None, prefix: str):
     try:
         with _lock:
             try:
-                res = subprocess.run(cmd, capture_output=True, text=True, timeout=3600,
+                res = subprocess.run(cmd, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=3600,
                                      creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
             except (OSError, subprocess.TimeoutExpired) as exc:
                 raise PickerError(f"No se pudo abrir el selector de carpetas: {exc}") from exc

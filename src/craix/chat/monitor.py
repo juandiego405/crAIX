@@ -20,7 +20,7 @@ def gpu() -> dict | None:
         if exe:
             try:
                 r = subprocess.run([exe, "--query-gpu=name,utilization.gpu,memory.used,memory.total,temperature.gpu",
-                                    "--format=csv,noheader,nounits"], capture_output=True, text=True, timeout=5,
+                                    "--format=csv,noheader,nounits"], stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=5,
                                    creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
                 name, *nums = [v.strip() for v in r.stdout.splitlines()[0].split(",")]
                 use, used, total, temp = [float(v) if v.replace(".", "", 1).isdigit() else None for v in nums]

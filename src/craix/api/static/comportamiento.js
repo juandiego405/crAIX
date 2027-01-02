@@ -29,9 +29,13 @@
 
   function line() {
     const done = Object.keys(C.videos).length, w = waiting().length, r = C.run;
-    $("smCompLine").textContent = C.running && r ? `${r.titulo || "Analizando"}: ${r.hechos} de ${r.total}`
+    $("smCompLine").textContent = C.running && r ? `${r.titulo || "Analizando"}: ${r.hechos} de ${r.total}${r.faltan_s ? ` · faltan ${mins(r.faltan_s)}` : ""}`
       : C.engine && C.engine.bajando ? (C.engine.paso === "Descargando" ? `Descargando ${Math.round(C.engine.avance * 100)} %` : "Preparando el análisis, una sola vez")
       : w ? `${w} por confirmar` : done ? `${done} videos analizados` : "Qué hace cada animal en los videos";
+    // Cerrada la ventana, el avance se sigue viendo aquí. Mientras abre el modelo no hay cuenta: la barra solo se mueve.
+    const loading = !C.running && C.engine && C.engine.bajando, on = !!(C.running && r) || !!loading, bar = $("smCompBar"), pc = !on ? 0 : loading ? (C.engine.paso === "Descargando" ? Math.round(C.engine.avance * 100) : 0) : share();
+    $("smCompBtn").classList.toggle("running", on); bar.hidden = !on; bar.classList.toggle("wait", on && !pc); bar.firstChild.style.width = pc ? `${pc}%` : "";
+    if (pc) bar.setAttribute("aria-valuenow", pc); else bar.removeAttribute("aria-valuenow");
     const o = $("smStateFilter").querySelector('[value="comportamiento"]'); o.hidden = o.disabled = !w;
     if (!w && $("smStateFilter").value === "comportamiento") { $("smStateFilter").value = "todos"; $("smStateFilter").dispatchEvent(new Event("change")); }
   }
@@ -236,7 +240,8 @@
   const known = (f) => (f.animals || []).every((a) => ["aceptado", "corregido"].includes(a.status));
   const deepen = (f) => window.craixAgente.escribir(`Analice a fondo el comportamiento en el video ${f.name} (id: ${f.id}). Mírelo completo, por tramos, y de cerca donde haga falta. `
     + "Diga qué hace el animal y en qué segundo, qué es seguro y qué es dudoso. "
-    + (known(f) ? "Al terminar, guárdelo como sugerencia en la tarjeta Comportamiento; yo lo confirmo. No cambie nada más." : "No cambie nada: la especie todavía no está verificada."));
+    + (known(f) ? "Al terminar, guárdelo como sugerencia en la tarjeta Comportamiento; yo lo confirmo. No cambie nada más." : "No cambie nada: la especie todavía no está verificada.")
+    + (window.craixIdioma && craixIdioma.codigo !== "es" ? ` Escriba el análisis en ${craixIdioma.nombres[craixIdioma.codigo]}.` : ""));
   $("smComp").addEventListener("input", (e) => { if (e.target.id === "cpText" && C.edit) C.edit.text = e.target.value; if (e.target.id === "cpMore" && C.edit) C.edit.more = e.target.value; });
   $("smComp").addEventListener("click", async (e) => {
     const b = e.target.closest("button"), r = C.file && C.videos[C.file.id];
@@ -300,5 +305,10 @@
     $("smCameraFilter").value = ""; $("smStateFilter").value = "todos";
     await window.summaryView.refresh(); window.summaryView.go(id); card();
   }
+  window.addEventListener("message", (e) => {                 // lo que la persona hace en las decisiones de INGA
+    if (e.origin !== location.origin || !e.data) return;
+    if (e.data.craix === "comportamiento" && e.data.id) load().then(() => show(String(e.data.id)));
+    if (e.data.craix === "cambio" && Object.keys(C.videos).length) load();
+  });
   window.craixComp = { load, card, show, waiting: pending, rank: (id) => (important(id) ? 0 : 1) };
 })();

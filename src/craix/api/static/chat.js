@@ -365,7 +365,7 @@ async function refreshPending() {
   waiting = r && r.ok ? await r.json() : { ids: [], simples: [], total: 0 };
   drawMade(waiting.archivos || []);
   drawOthers(waiting.otras || []);
-  await drawPending();
+  await drawPending(); await drawBehavior();
 }
 /* El agente pudo dejar decisiones en otra campaña durante esta conversación: se dice cuál y se abre desde aquí. */
 function drawOthers(list) {
@@ -423,6 +423,44 @@ async function drawPending() {
   top.append(face, el("b", n === 1 ? "1 decisión lo espera" : `${n} decisiones lo esperan`), all, fold); list.append(see); list.hidden = !open; box.replaceChildren(top, who.box, info, list); who.box.hidden = true;
   if (was) nextStep(); if (end) toEnd();
 }
+/* El comportamiento que propuso una IA también se decide aquí: todo junto o video por video. Para corregir el texto se abre el video en Resumen. */
+let behKey = "";
+async function drawBehavior() {
+  const box = $("behav"), folder = $("folder").value, w = waiting.comportamiento || { total: 0 }; if (!w.total || !$("deck").hidden) { box.hidden = true; behKey = ""; return; }
+  const key = folder + "|" + w.clave; if (key === behKey) { box.hidden = false; return; }
+  const r = await fetch("/api/comportamiento/por_confirmar?carpeta=" + encodeURIComponent(folder)).catch(() => null), rows = r && r.ok ? (await r.json()).datos : []; if (folder !== $("folder").value || !$("deck").hidden) return;
+  if (!rows.length) { box.hidden = true; return; }
+  const end = atEnd(), n = rows.length, saved = store.get("craix.comportamiento.lista"), open = saved ? saved !== "no" : !waiting.total;      // con otras decisiones a la vista empieza plegada
+  const top = el("div", null, "ptop"), face = el("span", null, "face"), list = el("div", null, "plist"), info = el("div", null, "err"), who = nameBox(), all = el("button", n > 1 ? `Aprobar todos (${n})` : "Aprobar", "ok"), fold = el("button", null, "ghost");
+  behKey = key; box.hidden = false; info.setAttribute("role", "alert"); face.append(icon("inga")); all.type = fold.type = "button";
+  fold.textContent = open ? "▾" : "▴"; fold.title = open ? "Ocultar la lista" : "Mostrar la lista"; fold.setAttribute("aria-label", fold.title); fold.setAttribute("aria-expanded", open); fold.onclick = () => { store.set("craix.comportamiento.lista", open ? "no" : "si"); behKey = ""; drawBehavior(); };
+  const run = async (some, yes) => {
+    if (!who.take()) { info.textContent = "Escriba su nombre: queda en el registro."; who.box.hidden = false; who.box.focus(); return; }
+    info.textContent = ""; box.querySelectorAll("button").forEach(x => { x.disabled = true; });
+    try {
+      const d = (await post("/api/comportamiento/decidir_varios", { carpeta: folder, persona: $("who").value, aprobar: yes, videos: Object.fromEntries(some.map(x => [x.id, x.version])) })).datos;
+      if (parent !== window) parent.postMessage({ craix: "cambio" }, location.origin);
+      behKey = ""; await refreshPending(); if (d.fallidas.length) say(d.fallidas.slice(0, 3).map(f => f.error).join(" "));
+    } catch (e) { info.textContent = e.message; box.querySelectorAll("button").forEach(x => { x.disabled = false; }); }
+  };
+  const sure = (title, text, yes, go) => {
+    const c = el("div", null, "pcare"), a = el("button", yes, "ok"), no = el("button", "Volver"), acts = el("div", null, "acts"); a.type = no.type = "button"; a.onclick = go; no.onclick = () => c.remove(); acts.append(a, no);
+    box.querySelectorAll(".pcare").forEach(x => x.remove()); c.append(el("b", title), el("span", text), acts); top.after(c); a.focus();
+  };
+  const some = rows.filter(x => x.destacado).length;
+  all.onclick = () => n === 1 ? run(rows, true) : sure(`¿Aprobar los ${n} análisis?`, "Quedan confirmados a su nombre." + (some ? ` Revise antes los primeros de la lista (${some}): tienen cría, presa o interacción, donde la IA más se equivoca.` : ""), "Sí, aprobar", () => run(rows, true));
+  rows.forEach(x => {
+    const p = el("div", null, "prow beh"), b = el(parent === window ? "div" : "button", null, "open"), t = el("span"), img = el("img"); img.alt = ""; img.loading = "lazy"; img.onerror = () => { img.style.visibility = "hidden"; };
+    img.src = x.foto ? `/api/review/file?data_folder=${encodeURIComponent(folder)}&id=${encodeURIComponent(x.foto)}` : "/static/craix_ave.png";
+    t.append(el("b", x.especie), el("small", x.conductas.join(" · ") || "Sin conductas marcadas."), el("small", x.se_ve, "said"), el("small", `${x.nombre} · ${x.camara}`)); if (x.reemplaza) t.append(el("small", "Usted ya había revisado este video: al aprobar, queda este análisis.", "said"));
+    if (parent !== window) { b.type = "button"; b.title = "Ver el video en Resumen"; b.onclick = () => parent.postMessage({ craix: "comportamiento", id: x.id }, location.origin); }
+    b.append(img, t); p.append(b);
+    [["si", "ok", "Aprobar"], ["no", "x", "Rechazar"]].forEach(([v, ic, w]) => { const m = el("button", null, "mk " + v); m.type = "button"; m.append(icon(ic)); m.title = w; m.setAttribute("aria-label", w + ": " + x.nombre); m.onclick = () => run([x], v === "si"); p.append(m); });
+    list.append(p);
+  });
+  if (n > 1) { const none = el("button", "Rechazar todos", "link see"); none.type = "button"; none.onclick = () => sure(`¿Rechazar los ${n} análisis?`, "Los videos quedan otra vez por analizar; no se borra ninguno.", "Sí, rechazar", () => run(rows, false)); list.append(none); }
+  top.append(face, el("b", n === 1 ? "1 comportamiento" : `${n} comportamientos`), all, fold); list.hidden = !open; box.replaceChildren(top, who.box, info, list); who.box.hidden = true; if (end) toEnd();
+}
 /* Bandeja: las sugerencias se acumulan aquí. Se marca cada una (aprobar o rechazar) y se aplican juntas cuando la persona quiera. */
 let marks = {}, tab = "pendientes";
 async function tray() {
@@ -477,13 +515,14 @@ async function tray() {
     : open.length ? [...group("INGA las ve claras", "Sugiere aprobarlas", d.claras, "Aprobar todas", "si"), ...group("Mírelas con calma", "Dudosas o con alerta: quizá haya que rechazarlas", d.dudosas, "Rechazar todas", "no", true)] : [empty(d.otras, d.rechazados, d.decididas.length)];
   foot.append(who.box, go); box.replaceChildren(top, info, ...list, foot); paint();
 }
-function empty(others = [], no = 0, some = 0) { const end = el("div", null, "hello"), ave = el("img", null, "big"), b = el("button", "Volver", "ok"); ave.src = "/static/inga.svg"; ave.alt = ""; b.onclick = () => deck(false); end.append(ave, el("h2", others.length ? "En esta campaña no hay nada por decidir" : "Todo decidido"));
-  others.forEach(o => { const go = el("button", `Ver ${o.total} en «${base(o.carpeta)}»`, "ok"); go.onclick = () => openOther(o.carpeta); end.append(go); });
+function empty(others = [], no = 0, some = 0) { const end = el("div", null, "hello"), ave = el("img", null, "big"), b = el("button", "Volver", "ok"), acts = el("div", null, "dacts2"); ave.src = "/static/inga.svg"; ave.alt = ""; b.onclick = () => deck(false); end.append(ave, el("h2", others.length ? "En esta campaña no hay nada por decidir" : "Todo decidido"));
+  others.forEach(o => { const go = el("button", `Ver ${o.total} en «${base(o.carpeta)}»`, "ok"); go.onclick = () => openOther(o.carpeta); acts.append(go); });
   if (no || some) {
     const go = el("button", no ? `Revisar los rechazados (${no})` : "Repaso rápido desde la primera especie", "ok"); go.onclick = () => review_(!no);
-    if (no) end.append(el("p", "Al terminar, crAIX vuelve a la primera especie para el repaso rápido.", "muted")); end.append(go); b.className = "";
+    if (no) end.append(el("p", "Al terminar, crAIX vuelve a la primera especie para el repaso rápido.", "muted")); acts.append(go); b.className = "";
   }
-  if (others.length) b.className = ""; end.append(b); return end; }
+  const beh = (waiting.comportamiento || {}).total; if (beh) { const go = el("button", `Ver comportamientos por confirmar (${beh})`, "ok"); go.onclick = () => { store.set("craix.comportamiento.lista", "si"); deck(false); }; acts.prepend(go); b.className = ""; }
+  if (others.length) b.className = ""; acts.append(b); end.append(acts); return end; }
 function nameBox() {
   const i = el("input"); i.placeholder = "Su nombre, para el registro"; i.autocomplete = "name"; i.className = "dwho"; i.hidden = !!$("who").value.trim();
   return { box: i, take() { if (!i.hidden) { $("who").value = i.value; store.set("craix.agente.quien", i.value); } const ok = !!$("who").value.trim(); if (!ok) i.focus(); return ok; } };
@@ -511,7 +550,7 @@ let queue = [], at = 0, done = 0;
 async function deck(open) {
   if (!open) mirror(null);
   $("deck").hidden = !open; if (!open) { $("deck").replaceChildren(); log.querySelectorAll("[data-id]").forEach(s => showProposal(s, s.dataset.id)); nextStep(); return refreshPending(); }
-  setup(false); $("deck").replaceChildren(el("div", "Buscando decisiones…", "load")); $("deck").hidden = false; await refreshPending(); $("pend").hidden = $("others").hidden = true; marks = {}; await tray();
+  setup(false); $("deck").replaceChildren(el("div", "Buscando decisiones…", "load")); $("deck").hidden = false; await refreshPending(); $("pend").hidden = $("behav").hidden = $("others").hidden = true; marks = {}; await tray();
 }
 let single = "";                     // la tarjeta abierta en grande; vacío en la lista o mientras se pregunta otra cosa
 let drawing = Promise.resolve();

@@ -529,7 +529,7 @@ def test_person_stops_second_pass(env):
 
 def test_cards_show_real_reliability_and_only_after_agent_work(env):
     get = lambda n, **q: env.http.get(f"/api/agent/{n}", params={"carpeta": str(env.data), **q}).json()       # noqa: E731
-    assert get("pendientes") == {"archivos": [], "otras": [], "activo": False, "total": 0, "ids": [], "simples": [], "propuesto": {}}
+    assert get("pendientes") == {"comportamiento": {"total": 0, "clave": ""}, "archivos": [], "otras": [], "activo": False, "total": 0, "ids": [], "simples": [], "propuesto": {}}
     p = env.missing("uno_de_dos.mp4")
     r = get("pendientes")
     assert r["activo"] and r["ids"] == [p["id"]]

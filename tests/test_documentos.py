@@ -2,6 +2,7 @@
 import io
 import json
 import zipfile
+from pathlib import Path
 from xml.dom import minidom
 
 import pytest
@@ -98,3 +99,37 @@ def test_a_loose_report_still_comes_out_with_the_template(env):  # noqa: F811
     page = get(env, r["archivo"]).text
     assert "Informe realizado mediante" in page and "INFORME AUTOMATIZADO" not in page and "Informe del águila" in page
     assert "SIEMPRE create_report" in server.INSTRUCTIONS and "Informe o tabla que pidan: create_document" not in server.INSTRUCTIONS
+
+
+def test_the_browser_starts_without_a_valid_input_and_chrome_is_the_second_chance(tmp_path, monkeypatch):
+    """crAIX corre sin consola: con la entrada heredada, Windows rechazaba el arranque y el PDF fallaba siempre."""
+    for p in ("Microsoft/Edge/Application/msedge.exe", "Google/Chrome/Application/chrome.exe"):
+        (tmp_path / p).parent.mkdir(parents=True)
+        (tmp_path / p).write_bytes(b"x")
+    monkeypatch.setenv("ProgramFiles(x86)", str(tmp_path))
+    monkeypatch.setenv("ProgramFiles", "")
+    monkeypatch.setenv("LOCALAPPDATA", "")
+    used, works = [], [True]
+
+    def run(cmd, **k):
+        assert k["stdin"] == reports.subprocess.DEVNULL
+        used.append(Path(cmd[0]).name)
+        if used[-1] == "msedge.exe" or not works[0]:
+            raise OSError(6, "Controlador no válido")
+        Path(next(c for c in cmd if c.startswith("--print-to-pdf=")).split("=", 1)[1]).write_bytes(b"%PDF-1")
+        return reports.subprocess.CompletedProcess(cmd, 0)
+    monkeypatch.setattr(reports.subprocess, "run", run)
+    assert reports.browser("<p>a</p>", "pdf") == b"%PDF-1" and used == ["msedge.exe", "chrome.exe"]
+    works[0] = False
+    with pytest.raises(reports.AgentError, match="crAIX sí lo admite"):
+        reports.browser("<p>a</p>", "pdf")
+
+
+def test_no_program_is_started_with_the_inherited_input():
+    import ast
+    import craix
+    for f in Path(craix.__file__).parent.rglob("*.py"):
+        for n in ast.walk(ast.parse(f.read_text(encoding="utf-8"))):
+            if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and getattr(n.func.value, "id", "") == "subprocess" and n.func.attr in ("run", "Popen"):
+                keys = {k.arg for k in n.keywords}
+                assert not keys & {"stdout", "stderr", "capture_output"} or "stdin" in keys or None in keys, f"{f.name}:{n.lineno}"

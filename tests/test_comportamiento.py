@@ -11,6 +11,7 @@ pytest.importorskip("mcp")
 pytest.importorskip("anthropic")
 from craix.chat.providers import ProviderError, Step  # noqa: E402
 from craix.comportamiento import analisis as A  # noqa: E402
+from craix.comportamiento import nombres
 from craix.comportamiento import motor as M  # noqa: E402
 
 from test_agent import env, model_dir  # noqa: E402,F401
@@ -391,7 +392,7 @@ def test_the_agents_detailed_analysis_waits_in_the_card_for_the_person(ready):
     confirm(ready)
     assert "no existen" in deep(ready, ok=False, si=["baila"]) and "300" in deep(ready, ok=False, que_se_ve="x" * 301)
     assert "2000" in deep(ready, ok=False, detalle="x" * 2001) and "Falta" in deep(ready, ok=False, que_se_ve=" ")
-    assert "confirme" in deep(ready)["nota"]
+    assert "aprueba" in deep(ready)["nota"]
     r = web(ready, "resultados")["videos"][vid]
     assert (r["estado"], r["proveedor"], r["detalle"]) == ("sugerido", "agente", "0–2 s: entra\n3 s: olfatea (dudoso)")
     assert "cabeza_al_suelo" in r["conductas"] and web(ready, "opciones")["pendientes"] == []
@@ -513,3 +514,94 @@ def test_the_installer_leaves_the_model_ready(monkeypatch, tmp_path, capsys):
     assert installer.main(.01) == 0
     bat = (Path(__file__).resolve().parents[1] / "instalar.bat").read_text(encoding="utf-8")
     assert "-m craix.comportamiento" in bat and bat.index("crear_acceso_directo") < bat.index("-m craix.comportamiento")
+
+
+# ---------------------------------------------------------------- el nombre, la direccion y el idioma los pone crAIX
+def taxon(name, sci, level="especie", group="mammalia"):
+    return {"nombre_comun": name, "nombre_cientifico": sci, "nivel": level, "clase": group, "etiqueta": sci}
+
+
+@pytest.mark.parametrize("name, sci, level, group, shown", [
+    ("Agutí Centroamericano", "Dasyprocta punctata", "especie", "mammalia", "El agutí centroamericano"),
+    ("Zarigüeya Común", "Didelphis marsupialis", "especie", "mammalia", "La zarigüeya común"),
+    ("Marmosa de Robinson", "Marmosa robinsoni", "especie", "mammalia", "La marmosa de Robinson"),
+    ("Puma", "Puma concolor", "especie", "mammalia", "El puma"), ("Perdiz Roja", "Alectoris rufa", "especie", "aves", "La perdiz roja"),
+    ("Especie de Penelope", "Penelope", "genero", "aves", "El ave (Penelope)"), ("Ave", "Aves", "clase", "aves", "El ave")])
+def test_the_subject_is_the_confirmed_species(name, sci, level, group, shown):
+    assert nombres.subject(taxon(name, sci, level, group)) == shown
+
+
+def test_the_subject_in_other_languages(monkeypatch):
+    names = {"en": "Ocelot", "pt": "Jaguatirica", "fr": "Ocelot"}
+    monkeypatch.setattr(nombres.idioma, "species", lambda lang: {"Ocelote": names[lang]})
+    t = taxon("Ocelote", "Leopardus pardalis")
+    assert [nombres.subject(t, x) for x in names] == ["The ocelot", "A jaguatirica", "L'ocelot"]
+    assert nombres.subject(taxon("Otro", "Felis rara"), "fr") == "Le mammifère (Felis rara)"
+
+
+def test_the_side_comes_from_the_measured_path():
+    path = lambda *xs: [[n, x, 0.5, 0.1, 0.1, 0.9] for n, x in enumerate(xs)]                                            # noqa: E731
+    assert nombres.side(path(0.8, 0.6, 0.5, 0.3, 0.1)) == "Va hacia la izquierda."
+    assert nombres.side(path(0.1, 0.3, 0.5, 0.6, 0.8), "en") == "It moves to the right."
+    assert nombres.side(path(0.1, 0.5, 0.8, 0.5, 0.15)) == "" == nombres.side(path(0.5, 0.51, 0.5, 0.52, 0.5))        # va y vuelve, o no se mueve
+    for said, left in (("El agutí camina hacia la derecha del encuadre.", "El agutí camina."), ("The agouti walks to the left.", "The agouti walks."),
+                       ("El agutí camina de derecha a izquierda, despacio.", "El agutí camina, despacio.")):
+        assert nombres.TOLD.sub("", said) == left
+
+
+def test_what_the_small_model_invents_is_not_suggested(ready):
+    f = next(f for f in ready.svc.species.summary(ready.data)["files"] if f["kind"] == "video")
+    f = {**f, "count": 1, "animals": [{**f["animals"][0], "trajectory": [[n * 10, 0.8 - n * 0.1, 0.5, 0.1, 0.1, 0.9] for n in range(8)]}], "fps": 10}
+    said = {"que_se_ve": "El venado camina hacia la derecha.", "crias": "si", "varios_animales": "si", "corre": "si"}
+    r = A.result(f, said, "es", "local")
+    assert r["que_se_ve"] == "El venado camina. Va hacia la izquierda." and r["conductas"] == ["corre", "cambia_de_lugar"]
+    assert {"crias", "varios_animales"} <= set(A.result(f, said, "es", "claude")["conductas"])                            # una IA grande si puede ver una cria sin contar
+    assert A.result(f, said, "es", "agente")["que_se_ve"] == said["que_se_ve"]
+    assert "jaguarundi" not in (A.question(f) + A.how()).lower() and A.subject(f) in A.question(f)
+    assert A.schema(f)["properties"]["que_se_ve"]["pattern"].startswith("^" + A.subject(f).split(" (")[0])
+
+
+def test_the_analysis_is_written_in_the_language_of_the_screen(ready, monkeypatch):
+    vid, lang = ready.fid("uno_de_dos.mp4"), ["es"]
+    monkeypatch.setattr("craix.comportamiento.servicio.idioma.current", lambda: lang[0])
+    confirm(ready)
+    web(ready, "iniciar", opcion="local")
+    finish(ready)
+    assert web(ready, "opciones")["pendientes"] == [] and "inglés" not in ready.asked[-1][0]
+    lang[0] = "en"                                       # lo que nadie ha confirmado se puede volver a mirar en el otro idioma
+    assert web(ready, "opciones")["pendientes"] == [vid]
+    web(ready, "iniciar", opcion="local")
+    finish(ready)
+    assert "en inglés" in ready.asked[-1][0] and "«The " in ready.asked[-1][0]
+    r = web(ready, "resultados")["videos"][vid]
+    assert r["idioma"] == "en" and web(ready, "opciones")["pendientes"] == []
+    web(ready, "decidir", id=vid, persona="Ana")
+    lang[0] = "fr"                                       # lo confirmado por una persona no se vuelve a pedir
+    assert web(ready, "opciones")["pendientes"] == []
+
+
+def test_behaviors_are_decided_from_the_chat_together_or_one_by_one(ready):
+    vid, deal = ready.fid("uno_de_dos.mp4"), ready.svc.behavior
+    wait = lambda: ready.http.get("/api/agent/pendientes", params={"carpeta": str(ready.data)}).json()["comportamiento"]  # noqa: E731
+    rows = lambda: web(ready, "por_confirmar")                                                                            # noqa: E731
+
+    def many(yes, seen, person="Ana"):
+        return ready.http.post(f"{API}/decidir_varios", json={"carpeta": str(ready.data), "persona": person, "aprobar": yes, "videos": seen})
+    assert wait() == {"total": 0, "clave": ""} and rows() == []
+    confirm(ready)
+    web(ready, "iniciar", opcion="local")
+    finish(ready)
+    (row,), key = rows(), wait()["clave"]
+    assert wait()["total"] == 1 and row["id"] == vid and row["destacado"] and "Lleva algo en la boca" in row["conductas"] and row["foto"]
+    assert many(True, {vid: row["version"]}, "IA · x").status_code == 400                                                 # solo una persona
+    assert "cambió" in many(True, {vid: "otra"}).json()["datos"]["fallidas"][0]["error"] and wait()["clave"] == key
+    assert many(False, {vid: row["version"]}).json()["datos"]["hechos"] == [vid] and wait()["total"] == 0                # rechazar: vuelve a quedar por analizar
+    assert web(ready, "opciones")["pendientes"] == [vid]
+    web(ready, "deshacer", persona="Ana")
+    assert many(True, {vid: rows()[0]["version"], "no/existe.mp4": "x"}).json()["datos"] == {"hechos": [vid], "fallidas": [{"id": "no/existe.mp4", "error": "existe.mp4: ya estaba decidido."}]}
+    assert web(ready, "resultados")["videos"][vid]["estado"] == "confirmado" and wait()["total"] == 0
+    deep(ready)                                                                                                           # otro analisis de uno ya revisado
+    (row,) = rows()
+    assert row["reemplaza"] and row["se_ve"] == "El venado olfatea el suelo."
+    many(False, {vid: row["version"]})
+    assert web(ready, "resultados")["videos"][vid]["que_se_ve"] != row["se_ve"] and deal.waiting(ready.data)["total"] == 0

@@ -18,6 +18,7 @@ import time
 import uuid
 from pathlib import Path
 
+from .. import idioma
 from ..agent.policy import AI_PREFIX, AgentError, _config_dir
 from ..agent.store import AgentStore, now
 from ..chat import claude_cli, consumo, revisor
@@ -88,6 +89,11 @@ def verified(f: dict) -> bool:
 def _wild(f: dict) -> bool:
     """Nada de personas ni de archivos en blanco."""
     return bool(A.species(f)) and not any((t.get("genero") or "").lower() == "homo" or t.get("nivel") in ("ninguno", None) for t in A.species(f))
+
+
+def _current(r: dict | None, f: dict, lang: str) -> bool:
+    """Ese analisis sirve: es de estos animales y, si nadie lo ha confirmado, esta en el idioma de la pantalla."""
+    return bool(r) and r.get("firma") == A.signature(f) and (r["estado"] != "sugerido" or r.get("proveedor") == "agente" or r.get("idioma") == lang)
 
 
 def _version(r: dict) -> str:
@@ -163,7 +169,8 @@ class Behavior:
         folder = self.svc.policy.folder(folder)
         ready, waiting, photos = self._videos(folder)
         done = AgentStore(folder).table(TABLE)
-        todo = [f["id"] for f in ready if (done.get(f["id"]) or {}).get("firma") != A.signature(f)]
+        lang = idioma.current()
+        todo = [f["id"] for f in ready if not _current(done.get(f["id"]), f, lang)]
         pace, gpu = _pace(), M.gpu()
         st = self.svc.chat.status(False)
         by = {p["id"]: p for p in st["proveedores"]}
@@ -261,7 +268,7 @@ class Behavior:
                     raise AgentError("Ese video tiene un análisis de INGA por confirmar. Confírmelo o elimínelo antes de pedir otro." if not old.get("nueva")
                                      else "Ese video ya tiene otro análisis por elegir.")
             elif ids is None:
-                todo = [f for f in ready if (done.get(f["id"]) or {}).get("firma") != A.signature(f)]
+                todo = [f for f in ready if not _current(done.get(f["id"]), f, idioma.current())]
             else:
                 want = set(ids)
                 todo = [f for f in ready if f["id"] in want]                                # pedido a proposito: se vuelve a mirar
@@ -270,7 +277,7 @@ class Behavior:
             self.halt.clear()
             self.run = {"id": uuid.uuid4().hex[:8], "carpeta": str(folder), "opcion": option, "modelo": model, "estado": "en_curso",
                         "titulo": "Abriendo el análisis" if option == "local" else "Preparando", "total": len(todo), "hechos": 0, "omitidos": 0,
-                        "importantes": 0, "tokens": 0, "usd": 0.0, "faltan_s": None, "mensaje": "", "video": video}
+                        "importantes": 0, "tokens": 0, "usd": 0.0, "faltan_s": None, "mensaje": "", "video": video, "idioma": idioma.current()}
             if option == PLAN:
                 self._open(folder, self.run, todo)
                 return self.run
@@ -351,14 +358,14 @@ class Behavior:
         for k, f in mine.items():
             try:
                 shots.append(A.sheet(self.svc.ev, folder, f))
-                told[k] = " y ".join(x["nombre_comun"] or x["nombre_cientifico"] for x in A.species(f))
+                told[k] = A.subject(f, p["run"]["idioma"])
             except (ReviewError, FileNotFoundError, ValueError) as exc:
                 with self._turn:
                     if p["held"].pop(k, None):
                         self._skip(p["run"], f, exc)
         if mine and not told:
             return self.batch(folder)
-        return ({"videos": told, "como": A.SHEET, "siga": "Las imágenes van en el mismo orden. Responda todos con save_behavior."}, shots) if told else (over, [])
+        return ({"videos": told, "como": A.how(p["run"]["idioma"]), "siga": "Las imágenes van en el mismo orden. Responda todos con save_behavior."}, shots) if told else (over, [])
 
     def save(self, folder: Path, answers: dict, model: str = "") -> dict:
         with self._turn:
@@ -426,7 +433,8 @@ class Behavior:
         claim(folder)
         r = {**self._row(f, {"que_se_ve": text, "prueba": proof, **{c: "si" for c in yes}}, model or "agente", "agente"), "detalle": detail}
         kept = self._suggest(folder, vid, r, model or "agente")
-        return {"guardado": vid, "nombre": Path(vid).name, "nota": "Quedó como sugerencia en Resumen, en la tarjeta Comportamiento de ese video. Dígale a la persona que la confirme o la corrija ahí."
+        return {"guardado": vid, "nombre": Path(vid).name, "nota": "Quedó como sugerencia. Le sale a la persona aquí mismo, encima de donde escribe, con el botón «Aprobar» o «Aprobar todos»: ahí la aprueba o la rechaza, "
+                "uno por uno o todos juntos. Para corregir el texto, se abre el video en Resumen."
                 + (" Ya había un análisis revisado por una persona: no se cambió; ella elige cuál deja." if kept else "")}
 
     def _one(self, folder: Path, vid: str) -> dict:
@@ -446,12 +454,12 @@ class Behavior:
         return kept
 
     @staticmethod
-    def _row(f: dict, said: dict, model: str, source: str) -> dict:
-        return {**A.result(f, said), "especie": ", ".join(x["nombre_comun"] or x["nombre_cientifico"] for x in A.species(f)), "estado": "sugerido", "modelo": model,
+    def _row(f: dict, said: dict, model: str, source: str, lang: str = "") -> dict:
+        return {**A.result(f, said, lang or idioma.current(), source), "especie": ", ".join(x["nombre_comun"] or x["nombre_cientifico"] for x in A.species(f)), "estado": "sugerido", "modelo": model,
                 "proveedor": source, "fecha": now()}
 
     def _done(self, folder: Path, run: dict, f: dict, said: dict, t: dict, took: float) -> None:
-        r = self._row(f, said, run["modelo"], run["opcion"])
+        r = self._row(f, said, run["modelo"], run["opcion"], run["idioma"])
         if run.get("video"):
             self._suggest(folder, f["id"], r, run["modelo"])
         else:
@@ -486,7 +494,7 @@ class Behavior:
                 run["titulo"] = "Mirando los videos"
                 began = time.monotonic()
                 shots = A.images(self.svc.ev, folder, f, cloud=False)
-                text, tokens = self.engine.ask(A.question(f), shots, A.SCHEMA, cut)
+                text, tokens = self.engine.ask(A.question(f, run["idioma"], short=True), shots, A.schema(f, run["idioma"]), cut)
                 self._done(folder, run, f, A.parse(text), t, time.monotonic() - began)
                 broke = 0
             except M.Stopped:
@@ -520,7 +528,7 @@ class Behavior:
         def one(f: dict, wait: bool = True) -> None:
             began = time.monotonic()
             ai = self.svc.chat._provider(run["opcion"], run["modelo"], [], A.SYSTEM)
-            ai.user(A.question(f), [("image/jpeg", b) for b in A.images(self.svc.ev, folder, f, cloud=True)])
+            ai.user(A.question(f, run["idioma"]), [("image/jpeg", b) for b in A.images(self.svc.ev, folder, f, cloud=True)])
             for last in (False, True):
                 said: list[str] = []
                 try:
@@ -610,6 +618,47 @@ class Behavior:
             self._remember(folder, person, vid, old, r)
         st.log("comportamiento_elegido", person, archivo=vid, elige="nuevo" if use else "anterior", deja=old if use else old["nueva"])
         return _public(r)
+
+    # ---- lo mismo, desde las decisiones de INGA: varios a la vez o uno por uno
+    def waiting(self, folder: Path) -> dict:
+        """Cuantos analisis esperan a la persona, y una huella para saber si la lista cambio. Liviano: el chat lo consulta cada pocos segundos."""
+        rows = sorted((k, _version(r)) for k, r in AgentStore(folder).table(TABLE).items() if r["estado"] == "sugerido" or r.get("nueva"))
+        return {"total": len(rows), "clave": hashlib.sha1(json.dumps(rows).encode()).hexdigest()[:12] if rows else ""}
+
+    def to_decide(self, folder: str) -> list[dict]:
+        """Los analisis por confirmar, lo mas llamativo primero."""
+        folder = self.svc.policy.folder(folder)
+        info = {f["id"]: f for f in self.svc.species.summary(folder)["files"]}
+        out = []
+        for k, r in AgentStore(folder).table(TABLE).items():
+            if (r["estado"] == "sugerido" or r.get("nueva")) and (f := info.get(k)):
+                new = r.get("nueva") or r
+                out.append({"id": k, "nombre": f["name"], "camara": f["camera"], "especie": new["especie"], "conductas": [A.NAMES[c] for c in new["conductas"] if c in A.NAMES],
+                            "se_ve": A.shown(new), "version": _version(r), "reemplaza": bool(r.get("nueva")), "foto": A.main_animal(f)["crop"] if f["animals"] else "",
+                            "destacado": any(c in A.KEY for c in new["conductas"])})
+        return sorted(out, key=lambda x: (not x["destacado"], x["id"]))
+
+    def decide_many(self, folder: str, seen: dict[str, str], person: str, yes: bool) -> dict:
+        """Aprueba o rechaza los que la persona tenia a la vista. Uno que cambio entretanto no se toca y se dice cual; los demas siguen."""
+        where, person = self.svc.policy.folder(folder), self._person(person)
+        done, failed = [], []
+        for vid, version in seen.items():
+            try:
+                r = AgentStore(where).table(TABLE).get(vid) or {}
+                if r.get("nueva"):
+                    self.choose(folder, vid, person, yes, version)
+                elif r.get("estado") != "sugerido":
+                    raise AgentError("ya estaba decidido.")
+                elif yes:
+                    self.decide(folder, vid, person, None, seen=version)
+                else:
+                    self.remove(folder, vid, person, version)
+                done.append(vid)
+            except Stale:
+                failed.append({"id": vid, "error": f"{Path(vid).name}: cambió mientras lo miraba. Revíselo otra vez."})
+            except AgentError as exc:
+                failed.append({"id": vid, "error": f"{Path(vid).name}: {exc}"})
+        return {"hechos": done, "fallidas": failed}
 
     def remove(self, folder: str, vid: str, person: str, seen: str | None = None) -> dict:
         """Borra el analisis de un video, que vuelve a quedar por analizar. Lo borrado queda en la bitacora."""

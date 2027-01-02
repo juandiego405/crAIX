@@ -157,7 +157,8 @@ def pending(svc, folder: Path) -> dict:
     active = any(r["carpeta"] == str(folder) and r["tipo"] != "inicio" for r in svc.activity.since(0)) or svc.orch.active(folder) or bool(
         chat and any(c.thread and c.folder == str(folder) for c in list(chat.open_convs.values())))
     made = [r["nombre"] for r in svc.activity.since(0) if r["tipo"] == "archivo_creado" and r["carpeta"] == str(folder)]
-    return {"archivos": list(dict.fromkeys(reversed(made)))[:3], "otras": elsewhere(folder, recent=True), "activo": active, "total": len({_key(p) for p in rows}), "propuesto": {c: p["datos"]["nombre_comun"] for p in rows if p["tipo"] in SPECIES
+    behavior = getattr(svc, "behavior", None)
+    return {"comportamiento": behavior.waiting(folder) if behavior else {"total": 0, "clave": ""}, "archivos": list(dict.fromkeys(reversed(made)))[:3], "otras": elsewhere(folder, recent=True), "activo": active, "total": len({_key(p) for p in rows}), "propuesto": {c: p["datos"]["nombre_comun"] for p in rows if p["tipo"] in SPECIES
             for c in p["datos"].get("recortes") or [p["datos"]["recorte"]]}, "ids": [p["id"] for p in rows], "simples": [p["id"] for p in rows if not p["critica"]]}
 
 

@@ -715,3 +715,23 @@ def test_a_plan_can_be_stopped_with_undo_and_does_not_restart_alone(env):
     assert env.op("get_job_status", trabajo=j["id"])["estado"] == "cancelado"
     AgentStore(env.data).update_table("trabajos", {"T-viejo": {**j, "id": "T-viejo", "estado": "esperando_revision"}})          # crAIX se cerro a mitad
     assert env.op("get_job_status", trabajo="T-viejo")["estado"] == "interrumpido"
+
+
+def test_a_waiting_plan_goes_before_processing_every_camera(env):
+    """Paso de verdad: la persona pidio 3 camaras, el plan esperaba y el boton grande procesaba todas."""
+    from craix.agent import cards
+    nxt = lambda: cards.next_step(env.svc, env.data)                                                                     # noqa: E731
+    for c in ("CAM1", "CAM8", "CAM9"):
+        (env.data / c).mkdir(exist_ok=True)
+        video(env.data / c / "nuevo.mp4", frame(("izq", 255)))
+    p = plan(env, pasos=["deteccion", "aprobar_deteccion"], camaras=["CAM8"])
+    a = nxt()["acciones"]
+    assert "CAM8" in nxt()["mensaje"] and a[0]["hacer"] == "plan" and a[0]["propuesta"] == p["id"]
+    assert not any(x.get("op") == "start_detection" for x in a) and any("a su nombre" in x for x in a[0]["detalle"])
+    env.human("rechazar", propuestas=[p["id"]])
+    assert not any(x["hacer"] == "plan" for x in nxt()["acciones"] if "hacer" in x)
+    p = plan(env, pasos=["deteccion"], camaras=["CAM8"])
+    env.apply(p["id"])
+    assert env.wait(env.op("get_job_status")[-1]["id"], "terminado", "error")["estado"] == "terminado"
+    left = {c.name for c in env.svc.folders.scan(env.data) if c.pending_videos}
+    assert "CAM8" not in left and {"CAM1", "CAM9"} <= left                                                                # solo la camara pedida

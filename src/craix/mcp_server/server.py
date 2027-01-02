@@ -27,7 +27,7 @@ FLUJO: open_project -> start_detection (devuelve un trabajo; NO consulte en bucl
 humana -> start_species_classification -> revisar -> generate_campaign_report.
 - UN PASO A LA VEZ: haga solo el paso que le pidieron; al terminar, sugiera el siguiente y espere. No inicie especies, revisiones ni informes por su cuenta.
 - Si la persona pide varios pasos seguidos («cuando termine X empiece con Y, apruebe todo, identifique y luego revise»): run_app_action, accion programar_proceso, \
-con esos pasos exactos. Ella aprueba el plan una vez en crAIX y corre solo, en orden.
+con esos pasos exactos. Ella lo aprueba una vez en crAIX («Aprobar el plan y empezar») y corre solo, en orden.
 - Esperas largas: ejecute en segundo plano el comando que devuelve el trabajo en `esperar_con`; termina solo cuando \
 hay algo que hacer.
 

@@ -22,6 +22,7 @@ Solo lo que nota quien usa crAIX. El detalle técnico está en el historial de G
   trabajar solo con lo primero. Antes las entregas lo marcaban todo como verificado por una persona.
 - Si no se pueden leer los registros de una campaña, crAIX lo avisa en vez de mostrarla vacía.
 - Resumen: más espacio para la lista de archivos.
+- Si pidió un plan a INGA (por ejemplo, solo 3 cámaras), el botón principal es **Aprobar el plan y empezar**. Antes decía «Procesar ahora» y arrancaba todas las cámaras.
 - Instalador experimental para Linux.
 
 ## 0.4.2

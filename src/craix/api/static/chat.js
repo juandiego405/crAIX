@@ -213,6 +213,10 @@ function confirmAll(a, box) {
     if (!$("who").value.trim()) { info.textContent = "Escriba su nombre."; who.focus(); return; }
     yes.disabled = no.disabled = true; yes.textContent = "Aprobando…";
     try {
+      if (a.propuesta) {
+        const r = await person("aprobar", { propuestas: [a.propuesta], aplicar: true, con_alertas: true }), bad = (r.fallidas || []).map(f => f.error).join(" · "); if (bad) throw new Error(bad);
+        doneMsg = ""; await decided(); return jobs().catch(() => {});
+      }
       const r = await person("aprobar_todo", { fase: a.fase }), n = r.propuestas + r.aprobados;
       doneMsg = `Listo: ${r.propuestas ? `${r.propuestas} propuesta(s) aplicadas y ` : ""}${r.aprobados} aprobado(s). Se puede deshacer en crAIX.`; left_ = r.pendientes || []; leftAll = r.quedan;
       if (r.fallidas.length) doneMsg += ` No se pudo: ${r.fallidas.map(f => f.error).join(" · ")}`;
@@ -237,7 +241,8 @@ function review_(todo) {
 async function act(a, b, box) {
   if (a.hacer === "repaso") return review_(a.todo);
   if (a.hacer === "revisar") return deck(true);
-  if (a.hacer === "todo") return confirmAll(a, box);
+  if (a.hacer === "todo" || a.hacer === "plan") return confirmAll(a, box);
+  if (a.hacer === "descartar") { b.disabled = true; try { await person("rechazar", { propuestas: [a.propuesta] }); return decided(); } catch (e) { b.disabled = false; return say(e.message); } }
   if (a.hacer === "ver") return parent !== window ? parent.postMessage({ craix: "ver", vista: a.vista }, location.origin) : window.open("/", "_blank");
   if (a.hacer === "afinar") { try { await person("afinar"); refreshPending(); } catch (e) { say(e.message); return nextStep(); } return directForm(a, box); }
   if (a.hacer === "agente") return directForm(a, box);
@@ -380,7 +385,7 @@ function thumb(p, folder) {
   img.src = ev ? `/api/agent/evidencia?carpeta=${encodeURIComponent(folder)}&nombre=${encodeURIComponent(ev)}` : p.fotos.length ? `/api/review/file?data_folder=${encodeURIComponent(folder)}&id=${encodeURIComponent(p.fotos[0])}` : "/static/craix_ave.png"; return img;
 }
 const score = p => { const v = Math.round(p.fiabilidad.valor * 100), c = el("em", v + "%", v >= 85 ? "alta" : v >= 60 ? "media" : "baja"); c.title = "Fiabilidad según " + p.fiabilidad.fuente; return c; };
-const whereIs = p => { if (p.tipo === "accion" && p.datos.accion === "programar_proceso") return "Empieza cuando termine lo que esté en curso. Ábralo para ver cada paso."; if (p.tipo === "accion") return p.datos.resumen.map(([k, v]) => `${k}: ${v}`).slice(0, 3).join(" · ") + (p.datos.resumen.length > 3 ? ` · y ${p.datos.resumen.length - 3} más` : ""); const at = p.lugares || []; return at.length > 1 ? `${at.length} videos o fotos` : at.length ? [base(at[0].id), at[0].camara].join(" · ") : [p.archivo && base(p.archivo), p.camara].filter(Boolean).join(" · ") || p.justificacion; };
+const whereIs = p => { if (p.tipo === "accion" && p.datos.accion === "programar_proceso") return p.datos.resumen.filter(r => r[0] === "Cámaras").map(r => `Cámaras: ${r[1]}`).join(""); if (p.tipo === "accion") return p.datos.resumen.map(([k, v]) => `${k}: ${v}`).slice(0, 3).join(" · ") + (p.datos.resumen.length > 3 ? ` · y ${p.datos.resumen.length - 3} más` : ""); const at = p.lugares || []; return at.length > 1 ? `${at.length} videos o fotos` : at.length ? [base(at[0].id), at[0].camara].join(" · ") : [p.archivo && base(p.archivo), p.camara].filter(Boolean).join(" · ") || p.justificacion; };
 const inVideo = p => (p.datos.recortes || [1]).length + p.video_otros;
 const wholeText = p => `Aplicar a los ${inVideo(p)} individuos del video`;
 function decided() { if (parent !== window) parent.postMessage({ craix: "cambio" }, location.origin); log.querySelectorAll("[data-id]").forEach(s => showProposal(s, s.dataset.id)); pendKey = ""; nextStep(); return refreshPending(); }

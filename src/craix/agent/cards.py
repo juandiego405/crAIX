@@ -9,6 +9,7 @@ from types import SimpleNamespace
 from ..storage import rutas
 from .policy import AgentError
 from . import policy
+from .campaign import PLAN
 from .store import AgentStore
 
 
@@ -329,10 +330,18 @@ def _next_step(svc, folder: Path) -> dict:
     inbox += again
     quick = [{"texto": "Repaso rápido desde la primera especie", "hacer": "repaso", "todo": True}] if any(i["prediction"] for i in crops) else []
     later = f" Hay {num(cases, 'decisión suya que puede', 'decisiones suyas que pueden')} esperar." if pend else ""
+    if plan := next((p for p in reversed(pend) if p["tipo"] == "accion" and p["datos"].get("accion") == "programar_proceso"), None):
+        # Lo que la persona pidio va antes que el recorrido: si no, «Procesar» arrancaba todas las camaras en vez de las del plan.
+        d = plan["datos"]["datos"]
+        cams = ", ".join(d.get("camaras") or []) or "todas las cámaras"
+        return say(f"El plan que pidió espera su aprobación. Cámaras: {cams}.",
+                   {"texto": "Aprobar el plan y empezar", "hacer": "plan", "propuesta": plan["id"], "titulo": "¿Aprobar el plan y empezar?",
+                    "detalle": [*(PLAN[s] for s in d["pasos"]), f"Cámaras: {cams}", *(f"Atención: {m}" for m in plan["motivos_criticos"])]},
+                   {"texto": "Descartar el plan", "hacer": "descartar", "propuesta": plan["id"]}, *inbox)
     if halted and not idle:
         return say(f"El proceso quedó en pausa. ¿Lo continuamos?{later}", {"texto": "Continuar", "hacer": "reanudar", "trabajo": last["id"]}, *inbox, *bulk)
     if now == 0:
-        return say(f"Hay {num(waiting, 'archivo', 'archivos')} sin procesar. ¿Busco los animales?{later}", run("Procesar ahora", "start_detection"), *inbox) if waiting else say("")
+        return say(f"Hay {num(waiting, 'archivo', 'archivos')} sin procesar. ¿Busco los animales?{later}", run(f"Procesar todas las cámaras ({sum(bool(n) for n in raw.values())})" if sum(bool(n) for n in raw.values()) > 1 else "Procesar ahora", "start_detection"), *inbox) if waiting else say("")
     # Lo que puede avanzar sin esperar a nadie va primero; las decisiones se acumulan en la bandeja.
     # En las detecciones la IA solo mira lo dudoso: lo claro lo confirma la persona, y mirarlo todo exige su permiso.
     seen = AgentStore(folder).table("revisados")

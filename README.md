@@ -8,7 +8,7 @@ crAIX lleva una campaña de fototrampeo desde las tarjetas de memoria hasta el i
 humana y calcula esfuerzo, eventos independientes, abundancia relativa, actividad y matrices de detección. Todo en su computador: las fotos no se suben a ninguna
 parte. Es para biólogos y equipos de monitoreo, sin programar.
 
-Autor: Juan Diego Sánchez Cardona — Mineros Aluvial S.A.S. BIC, Ecosistemas y Desarrollo Tecnológico.
+Autor: [Juan Diego Sánchez Cardona](https://www.linkedin.com/in/juan-diego-s%C3%A1nchez-cardona-973844229/) — Mineros Aluvial S.A.S. BIC, Ecosistemas y Desarrollo Tecnológico.
 
 ## Qué hace
 
